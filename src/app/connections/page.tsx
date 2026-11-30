@@ -147,10 +147,6 @@ export default function ConnectionsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
   
-  // Integração Webshare
-  const [webshareAvailable, setWebshareAvailable] = useState(false);
-  const [loadingWebshare, setLoadingWebshare] = useState(false);
-  
   // Ações de carregamento individuais por instância
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
@@ -299,23 +295,6 @@ export default function ConnectionsPage() {
     }
   };
 
-  const handleGetWebshareProxyForEdit = async () => {
-    setLoadingWebshare(true);
-    try {
-      const res = await fetch('/api/whatsapp/webshare-proxies?action=random');
-      const data = await res.json();
-      if (res.ok && data.proxy) {
-        setEditProxy(data.proxy);
-      } else {
-        alert(data.error || 'Nenhum proxy disponível na sua conta Webshare.');
-      }
-    } catch (err) {
-      alert('Falha ao conectar na API da Webshare.');
-    } finally {
-      setLoadingWebshare(false);
-    }
-  };
-
   // Estados para Proteção anti-ban por mensagens sem resposta
   const [protectionEnabled, setProtectionEnabled] = useState<Record<string, boolean>>({});
   const [protectionLimit, setProtectionLimit] = useState<Record<string, number>>({});
@@ -429,36 +408,6 @@ export default function ConnectionsPage() {
     }
   };
 
-  const checkWebshareStatus = async () => {
-    try {
-      const res = await fetch('/api/whatsapp/webshare-proxies?action=status');
-      const data = await res.json();
-      if (data.success && data.configured) {
-        setWebshareAvailable(true);
-      }
-    } catch (err) {
-      console.error('Erro ao checar status do Webshare:', err);
-    }
-  };
-
-  const handleGetWebshareProxy = async () => {
-    setLoadingWebshare(true);
-    setModalError('');
-    try {
-      const res = await fetch('/api/whatsapp/webshare-proxies?action=random');
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setProxy(data.proxy);
-      } else {
-        setModalError(data.error || 'Nenhum proxy disponível na sua conta Webshare.');
-      }
-    } catch (err) {
-      setModalError('Falha ao conectar na API da Webshare.');
-    } finally {
-      setLoadingWebshare(false);
-    }
-  };
-
   // Empresas disponíveis para vincular aos chips
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [savingCompany, setSavingCompany] = useState<Record<string, boolean>>({});
@@ -500,7 +449,6 @@ export default function ConnectionsPage() {
   useEffect(() => {
     fetchInstances();
     fetchCompanies();
-    checkWebshareStatus();
     const interval = setInterval(fetchInstances, 10000);
     return () => clearInterval(interval);
   }, []);
@@ -1108,19 +1056,6 @@ export default function ConnectionsPage() {
                                   width: '100%', outline: 'none'
                                 }}
                               />
-                              <button
-                                type="button"
-                                onClick={handleGetWebshareProxyForEdit}
-                                disabled={loadingWebshare}
-                                style={{
-                                  background: 'none', border: 'none', cursor: loadingWebshare ? 'not-allowed' : 'pointer',
-                                  color: '#3b82f6', fontSize: '0.62rem', fontWeight: 700,
-                                  textDecoration: 'underline', padding: 0, textAlign: 'left',
-                                  marginBottom: 2
-                                }}
-                              >
-                                {loadingWebshare ? 'Gerando...' : '⚡ Gerar via Webshare'}
-                              </button>
                               <div style={{ display: 'flex', gap: 4 }}>
                                 <button
                                   type="button"
@@ -1785,23 +1720,6 @@ export default function ConnectionsPage() {
                   <label style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', margin: 0 }}>
                     Proxy de Conexão (Opcional)
                   </label>
-                  <button
-                    type="button"
-                    onClick={handleGetWebshareProxy}
-                    disabled={loadingWebshare}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#10b981',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      cursor: loadingWebshare ? 'not-allowed' : 'pointer',
-                      textDecoration: 'underline',
-                      padding: 0
-                    }}
-                  >
-                    {loadingWebshare ? 'Buscando IP...' : '⚡ Gerar via Webshare'}
-                  </button>
                 </div>
                 <input
                   type="text"
