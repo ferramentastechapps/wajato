@@ -49,3 +49,4 @@ next-env.d.ts
 
 lid-mappings.json
 
+.worktrees/
