@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ filename: string }> }
 ) {
   try {
-    const { filename } = await params;
+    const filename = path.basename((await params).filename); // bloqueia ../
     const filePath = path.join(process.cwd(), 'public', 'uploads', filename);
 
     if (!fs.existsSync(filePath)) {

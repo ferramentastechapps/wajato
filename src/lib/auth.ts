@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { prisma } from './prisma';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'wajato_jwt_very_secret_key_1234abcd!';
+const JWT_SECRET = process.env.JWT_SECRET as string;
+if (!JWT_SECRET) throw new Error('JWT_SECRET não configurado no .env');
 const COOKIE_NAME = 'wajato_token';
 
 export async function hashPassword(password: string): Promise<string> {

@@ -4,7 +4,8 @@ import { sentMessagesCache } from './sent-messages-cache';
 import { recordChatMessage, getLocalContactName } from './chat-store';
 
 const EVOLUTION_API_URL = process.env.EVOLUTION_API_URL || 'http://localhost:8082';
-const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY || 'wajato_global_api_key_5544';
+const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY;
+if (!EVOLUTION_API_KEY) throw new Error('EVOLUTION_API_KEY não configurado no .env');
 
 const evolutionClient = axios.create({
   baseURL: EVOLUTION_API_URL,

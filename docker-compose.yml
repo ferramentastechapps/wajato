@@ -6,11 +6,12 @@ services:
     container_name: wajato-db
     restart: always
     environment:
-      POSTGRES_USER: wajato
-      POSTGRES_PASSWORD: wajato_secure_password_9988
-      POSTGRES_DB: wajato_db
+      POSTGRES_USER: ${POSTGRES_USER:?defina POSTGRES_USER no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${POSTGRES_DB:?defina POSTGRES_DB no .env}
+    # Só a própria máquina acessa (o app usa localhost).
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Cria os bancos do Evolution Go na primeira inicialização do volume.
@@ -23,7 +24,7 @@ services:
     container_name: wajato-redis
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
     networks:
@@ -34,7 +35,7 @@ services:
     container_name: wajato-evolution
     restart: always
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       # Evolution Go — NÃO usa as vars da v1 Node (AUTHENTICATION_API_KEY,
       # DATABASE_PROVIDER, DATABASE_CONNECTION_URI, CACHE_REDIS_*).
@@ -42,11 +43,11 @@ services:
       - CLIENT_NAME=evolution
       # Chave global da API Go (o app envia no header `apikey`).
       # Deve ser o MESMO valor de EVOLUTION_API_KEY no .env do app.
-      - GLOBAL_API_KEY=${EVOLUTION_API_KEY:-wajato_global_api_key_5544}
+      - GLOBAL_API_KEY=${EVOLUTION_API_KEY:?defina EVOLUTION_API_KEY no .env}
       # O Go exige dois bancos Postgres separados (criados pelo init em
       # docker/postgres-init na primeira subida do wajato-db).
-      - POSTGRES_AUTH_DB=postgresql://${POSTGRES_USER:-wajato}:${POSTGRES_PASSWORD:-wajato_secure_password_9988}@wajato-db:5432/evogo_auth?sslmode=disable
-      - POSTGRES_USERS_DB=postgresql://${POSTGRES_USER:-wajato}:${POSTGRES_PASSWORD:-wajato_secure_password_9988}@wajato-db:5432/evogo_users?sslmode=disable
+      - POSTGRES_AUTH_DB=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@wajato-db:5432/evogo_auth?sslmode=disable
+      - POSTGRES_USERS_DB=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@wajato-db:5432/evogo_users?sslmode=disable
       - DATABASE_SAVE_MESSAGES=false
       - WADEBUG=INFO
       - LOGTYPE=console
