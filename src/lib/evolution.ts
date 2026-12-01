@@ -114,6 +114,13 @@ export function extractEvolutionError(error: any, defaultMsg: string): string {
   return error?.message || defaultMsg;
 }
 
+/**
+ * Calcula delay proporcional ao tamanho da mensagem para simular digitação humana (60ms/char, 1-8s)
+ */
+export function computeTypingDelay(text: string): number {
+  return Math.min(8000, Math.max(1000, text.length * 60));
+}
+
 export const evolutionApi = {
   /**
    * Gera um token determinístico para a instância no Evolution Go
@@ -397,9 +404,10 @@ export const evolutionApi = {
   /**
    * Envia uma mensagem de texto simples
    */
-  async sendTextMessage(instanceName: string, phone: string, text: string, delay: number = 1200, quoted?: any): Promise<any> {
+  async sendTextMessage(instanceName: string, phone: string, text: string, delay?: number, quoted?: any): Promise<any> {
     const formattedPhone = this.formatPhone(phone);
     const token = this.getInstanceToken(instanceName);
+    const typingDelay = delay ?? computeTypingDelay(text);
 
     try {
       // 1. Tenta Evolution Go (POST /send/text com apikey: token)
@@ -409,6 +417,7 @@ export const evolutionApi = {
           {
             number: formattedPhone,
             text: text,
+            delay: typingDelay,
             ...(quoted ? { quoted } : {}),
           },
           {
@@ -432,7 +441,7 @@ export const evolutionApi = {
         text: text,
         ...(quoted ? { quoted } : {}),
         options: {
-          delay: delay,
+          delay: typingDelay,
           presence: 'composing',
         },
       });

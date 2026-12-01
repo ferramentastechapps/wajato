@@ -30,25 +30,23 @@ export function isTransientSocketError(errorMsg?: string): boolean {
   );
 }
 
-const worker = new Worker(
-  'message-queue',
-  async (job: Job<MessageJobData>) => {
-    const { messageLogId, campaignId, contactId, phone } = job.data;
-    logger.info('Processando mensagem no worker', { messageLogId, campaignId, contactId, phone });
+export async function processMessageJob(job: Job<MessageJobData>): Promise<void> {
+  const { messageLogId, campaignId, contactId, phone } = job.data;
+  logger.info('Processando mensagem no worker', { messageLogId, campaignId, contactId, phone });
 
-    // 1. Busca os detalhes da campanha e do contato
-    const log = await prisma.messageLog.findUnique({
-      where: { id: messageLogId },
-      include: {
-        contact: true,
-        campaign: {
-          include: {
-            template: true,
-            group: true,
-          },
+  // 1. Busca os detalhes da campanha e do contato
+  const log = await prisma.messageLog.findUnique({
+    where: { id: messageLogId },
+    include: {
+      contact: true,
+      campaign: {
+        include: {
+          template: true,
+          group: true,
         },
       },
-    });
+    },
+  });
 
     if (!log) {
       logger.error('Log de mensagem não encontrado no banco', { messageLogId });
@@ -330,6 +328,20 @@ const worker = new Worker(
     // 4. Seleciona dinamicamente o chip ativo / saudável respeitando a maturação
     let activeInstanceName = await getNextWhatsAppInstance([], campaignAllowedInstances, isOnlyMature);
 
+    // 4a. Daily limit gate: skip chip if it already hit today's cap
+    const chipData = await prisma.whatsAppInstance.findUnique({
+      where: { name: activeInstanceName },
+      select: { dailyMsgCount: true, dailyLimitToday: true, maxDailyLimit: true },
+    });
+    if (chipData) {
+      const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
+      if (chipData.dailyMsgCount >= cap) {
+        logger.warn(`[Worker] Chip ${activeInstanceName} atingiu limite diário (${chipData.dailyMsgCount}/${cap}). Reagendando mensagem em 60s.`, { messageLogId, phone });
+        await queueMessage({ messageLogId, campaignId, contactId, phone }, 60_000);
+        return;
+      }
+    }
+
     // 5. Executa o envio pela Evolution API com suporte a fallback de chip alternativo
     let sentSuccess = false;
     let lastErrorMsg = '';
@@ -512,12 +524,12 @@ const worker = new Worker(
 
       throw new Error(lastErrorMsg); // Lança para que o BullMQ registre a falha no job
     }
-  },
-  {
-    connection: redisConfiguration,
-    concurrency: 1, // Envia de um em um para respeitar o delay e evitar banimentos
-  }
-);
+}
+
+const worker = new Worker('message-queue', processMessageJob, {
+  connection: redisConfiguration,
+  concurrency: 1, // Envia de um em um para respeitar o delay e evitar banimentos
+});
 
 /**
  * Circuit Breaker: Pausa a campanha automaticamente se a taxa de falha técnica de envio real for excessiva
