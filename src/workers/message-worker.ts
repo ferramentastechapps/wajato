@@ -3,6 +3,7 @@ import { redisConfiguration } from '../lib/redis';
 import { prisma } from '../lib/prisma';
 import { evolutionApi } from '../lib/evolution';
 import { MessageJobData, queueMessage } from '../lib/queue';
+import { MAX_DAILY_MESSAGES_PER_CHIP } from '../lib/chip-router';
 import { getNextWhatsAppInstance, reportChipSuccess, reportChipFailure } from '../lib/chip-router';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
@@ -334,7 +335,7 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
       select: { dailyMsgCount: true, dailyLimitToday: true, maxDailyLimit: true },
     });
     if (chipData) {
-      const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
+      const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || MAX_DAILY_MESSAGES_PER_CHIP;
       if (chipData.dailyMsgCount >= cap) {
         logger.warn(`[Worker] Chip ${activeInstanceName} atingiu limite diário (${chipData.dailyMsgCount}/${cap}). Reagendando mensagem em 60s.`, { messageLogId, phone });
         await queueMessage({ messageLogId, campaignId, contactId, phone }, 60_000);
