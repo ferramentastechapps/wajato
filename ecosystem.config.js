@@ -23,5 +23,16 @@ module.exports = {
         NODE_ENV: 'production',
       },
     },
+    {
+      name: 'wajato-warmup',
+      script: './node_modules/tsx/dist/cli.mjs',
+      args: 'src/workers/warmup-worker.ts',
+      windowsHide: true,
+      autorestart: true,
+      restart_delay: 5000,
+      env: {
+        NODE_ENV: 'production',
+      },
+    },
   ],
 };

@@ -82,6 +82,8 @@ export async function POST() {
 
     const dbStatus = connectionState === 'CONNECTED' ? 'CONNECTED' : (connectionState === 'INITIALIZING' ? 'INITIALIZING' : 'DISCONNECTED');
 
+    const wasDisconnected = existingInstance.status === 'DISCONNECTED';
+
     await prisma.whatsAppInstance.update({
       where: { id: existingInstance.id },
       data: {
@@ -90,6 +92,61 @@ export async function POST() {
         updatedAt: new Date(),
       },
     });
+
+    // Auto-inicia warmup se conectou agora e flag está ativa
+    if (dbStatus === 'CONNECTED' && wasDisconnected && existingInstance.autoWarmup) {
+      try {
+        const hasWarmup = await prisma.warmupCampaign.findFirst({
+          where: {
+            sourceInstance: existingInstance.name,
+            status: { in: ['RUNNING', 'PAUSED'] }
+          },
+        });
+
+        if (!hasWarmup) {
+          // Busca outros chips conectados com telefone (exceto este)
+          const otherChips = await prisma.whatsAppInstance.findMany({
+            where: {
+              status: 'CONNECTED',
+              phone: { not: null },
+              name: { not: existingInstance.name },
+            },
+            select: { phone: true, profileName: true, name: true },
+          });
+
+          if (otherChips.length > 0) {
+            // Pega todos os telefones e cria 1 campanha com múltiplos targets
+            const targetPhones = otherChips.map(c => c.phone!).join(',');
+
+            await prisma.warmupCampaign.create({
+              data: {
+                name: `Auto: ${existingInstance.name}`,
+                sourceInstance: existingInstance.name,
+                targetInstance: null,
+                targetPhone: otherChips[0].phone!,
+                targetPhones,
+                isGroup: false,
+                isPrimaryContact: true,
+                stage: 'FOUNDATION',
+                continuousMode: true,
+                totalDays: 30,
+                currentDay: 1,
+                targetMsgsToday: 5,
+                initialMsgsPerDay: 5,
+                maxMsgsPerDay: 150,
+                startHour: 8,
+                endHour: 22,
+                morningQuota: 2,
+                afternoonQuota: 2,
+                eveningQuota: 1,
+              },
+            });
+          }
+        }
+      } catch (err) {
+        console.error('[Auto-warmup] Erro ao criar campanha:', err);
+      }
+    }
 
     return NextResponse.json({
       success: true,

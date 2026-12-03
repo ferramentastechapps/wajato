@@ -60,10 +60,10 @@ interface Template {
 interface CompanyOption { id: string; name: string; segment?: string | null; isDefault: boolean; }
 
 const DELAY_PRESETS = [
-  { id: 'safe',   label: '🛡️ Muito Seguro', min: 45, max: 120 },
-  { id: 'medium', label: '⚖️ Balanceado',   min: 20, max: 60  },
-  { id: 'fast',   label: '⚡ Rápido',        min: 8,  max: 20  },
-  { id: 'custom', label: '⚙️ Manual',        min: 20, max: 60  },
+  { id: 'safe',   label: '🛡️ Muito Seguro', min: 600, max: 1200 },  // 10-20 min
+  { id: 'medium', label: '⚖️ Balanceado',   min: 300, max: 600  },  // 5-10 min
+  { id: 'fast',   label: '⚡ Rápido',        min: 120, max: 300  },  // 2-5 min
+  { id: 'custom', label: '⚙️ Manual',        min: 300, max: 600  },
 ];
 
 const BATCH_PRESETS = [
@@ -102,8 +102,11 @@ export default function CampaignsPage() {
   const [segmentId, setSegmentId] = useState('');
   const [companyId, setCompanyId] = useState('');
   const [templateId, setTemplateId] = useState('');
-  const [delayMin, setDelayMin] = useState(20);
-  const [delayMax, setDelayMax] = useState(60);
+  const [followUpEnabled, setFollowUpEnabled] = useState(false);
+  const [followUpTemplateId, setFollowUpTemplateId] = useState('');
+  const [followUpDelayHours, setFollowUpDelayHours] = useState(24);
+  const [delayMin, setDelayMin] = useState(300);
+  const [delayMax, setDelayMax] = useState(600);
   const [delayPreset, setDelayPreset] = useState<string>('medium');
   const [startHour, setStartHour] = useState(8);
   const [endHour, setEndHour] = useState(20);
@@ -198,6 +201,9 @@ export default function CampaignsPage() {
     if (groups[0]) setGroupId(groups[0].id);
     if (segments[0]) setSegmentId(segments[0].id);
     if (templates[0]) setTemplateId(templates[0].id);
+    setFollowUpEnabled(false);
+    setFollowUpTemplateId(templates[1]?.id || templates[0]?.id || '');
+    setFollowUpDelayHours(24);
     const defComp = companies.find(c => c.isDefault) || companies[0];
     if (defComp) setCompanyId(defComp.id);
     setDelayMin(20); setDelayMax(60); setDelayPreset('medium');
@@ -217,7 +223,7 @@ export default function CampaignsPage() {
     const targetId = targetType === 'GROUP' ? groupId : segmentId;
     if (!name || !targetId || !templateId) { setErrorMsg('Todos os campos marcados são obrigatórios'); return; }
     if (isScheduled && !scheduledAt) { setErrorMsg('Selecione data e hora.'); return; }
-    if (delayMin < 5) { setErrorMsg('Delay mínimo: 5 segundos.'); return; }
+    if (delayMin < 120) { setErrorMsg('Delay mínimo: 120 segundos (2 minutos).'); return; }
     if (delayMax <= delayMin) { setErrorMsg('Delay máximo deve ser maior que o mínimo.'); return; }
     if (startHour >= endHour && !(startHour === 0 && endHour === 23)) { setErrorMsg('Horário de início deve ser menor que o horário de término.'); return; }
     if (allowedDays.length === 0) { setErrorMsg('Selecione ao menos um dia da semana permitido.'); return; }
@@ -244,6 +250,9 @@ export default function CampaignsPage() {
           instanceMode,
           instanceNames: instanceMode === 'SPECIFIC' ? selectedInstances : [],
           scheduledAt: isScheduled && scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
+          followUpEnabled,
+          followUpTemplateId: followUpEnabled ? followUpTemplateId : undefined,
+          followUpDelayHours: followUpEnabled ? followUpDelayHours : undefined,
         }),
       });
       const data = await res.json();
@@ -456,6 +465,59 @@ export default function CampaignsPage() {
                         );
                       })()}
                     </div>
+
+                    {/* BLOCO DE FOLLOW-UP AUTOMÁTICO (2º TEMPLATE) */}
+                    <div style={{background:'rgba(59,130,246,0.04)',border:'1px solid rgba(59,130,246,0.2)',borderRadius:'10px',padding:'1rem',display:'flex',flexDirection:'column',gap:'0.8rem'}}>
+                      <label style={{display:'flex',alignItems:'center',gap:'0.6rem',fontSize:'0.82rem',fontWeight:600,color:'#93c5fd',cursor:'pointer',userSelect:'none'}}>
+                        <input
+                          type="checkbox"
+                          checked={followUpEnabled}
+                          onChange={e=>setFollowUpEnabled(e.target.checked)}
+                          style={{accentColor:'#3b82f6',width:'16px',height:'16px'}}
+                        />
+                        <span>🔁 Enviar 2º Template se não responder (Follow-up automático)</span>
+                      </label>
+
+                      {followUpEnabled && (
+                        <div style={{display:'flex',flexDirection:'column',gap:'0.75rem',paddingLeft:'1.6rem',borderLeft:'2px solid rgba(59,130,246,0.3)',marginTop:'0.2rem'}}>
+                          <div>
+                            <label style={{fontSize:'0.75rem',color:'#94a3b8',display:'block',marginBottom:'0.3rem'}}>Template de Follow-up (2ª Mensagem):</label>
+                            <select
+                              className="input-control"
+                              value={followUpTemplateId}
+                              onChange={e=>setFollowUpTemplateId(e.target.value)}
+                              style={{width:'100%',fontSize:'0.8rem'}}
+                              required={followUpEnabled}
+                            >
+                              <option value="">Selecione o segundo template...</option>
+                              {templates.map(t => (
+                                <option key={t.id} value={t.id} disabled={t.id === templateId}>
+                                  {t.name} {t.id === templateId ? '(já escolhido no principal)' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div style={{display:'flex',alignItems:'center',gap:'0.5rem'}}>
+                            <span style={{fontSize:'0.75rem',color:'#94a3b8'}}>Disparar após:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={168}
+                              value={followUpDelayHours}
+                              onChange={e=>setFollowUpDelayHours(Number(e.target.value) || 24)}
+                              className="input-control"
+                              style={{width:'70px',padding:'0.3rem 0.5rem',fontSize:'0.8rem',textAlign:'center'}}
+                            />
+                            <span style={{fontSize:'0.75rem',color:'#94a3b8'}}>horas sem resposta</span>
+                          </div>
+
+                          <span style={{fontSize:'0.7rem',color:'#64748b'}}>
+                            💡 Se o contato responder antes desse prazo, o envio do 2º template é cancelado automaticamente.
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   {/* Informação sobre variações no template */}
@@ -637,11 +699,11 @@ export default function CampaignsPage() {
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'1rem'}}>
                         <div>
                           <label style={{fontSize:'0.68rem',color:'#94a3b8',display:'flex',justifyContent: 'space-between',marginBottom:'0.3rem'}}><span>Mínimo</span><strong style={{color:'#e2e8f0'}} translate="no">{delayMin} seg</strong></label>
-                          <input type="range" min={5} max={120} step={1} value={delayMin} onChange={e=>{const v=parseInt(e.target.value);setDelayMin(v);if(v>=delayMax)setDelayMax(v+5);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
+                          <input type="range" min={120} max={1200} step={10} value={delayMin} onChange={e=>{const v=parseInt(e.target.value);setDelayMin(v);if(v>=delayMax)setDelayMax(v+60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
                         </div>
                         <div>
                           <label style={{fontSize:'0.68rem',color:'#94a3b8',display:'flex',justifyContent: 'space-between',marginBottom:'0.3rem'}}><span>Máximo</span><strong style={{color:'#e2e8f0'}} translate="no">{delayMax} seg</strong></label>
-                          <input type="range" min={6} max={180} step={1} value={delayMax} onChange={e=>{const v=parseInt(e.target.value);setDelayMax(v);if(v<=delayMin)setDelayMin(v-5);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
+                          <input type="range" min={120} max={1200} step={10} value={delayMax} onChange={e=>{const v=parseInt(e.target.value);setDelayMax(v);if(v<=delayMin)setDelayMin(v-60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
                         </div>
                       </div>
                       <div style={{marginTop:'0.8rem',display:'flex',alignItems:'center',gap:'0.6rem',background:'rgba(0,0,0,0.15)',padding:'0.5rem 0.8rem',borderRadius:'8px'}}>

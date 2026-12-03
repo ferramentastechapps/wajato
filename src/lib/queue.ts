@@ -22,6 +22,7 @@ export interface MessageJobData {
   campaignId: string;
   contactId: string;
   phone: string;
+  isFollowUp?: boolean;
 }
 
 /**
@@ -39,6 +40,34 @@ export async function queueMessage(data: MessageJobData, delayMs: number) {
     jobId: data.messageLogId, // ID único do job coincide com o MessageLog ID
     removeOnComplete: true,
   });
+}
+
+/**
+ * Agenda o envio de um 2º template (follow-up) caso o contato não responda
+ */
+export async function queueFollowUpMessage(data: MessageJobData, delayMs: number) {
+  const jobId = `followup-${data.messageLogId}`;
+  const existingJob = await messageQueue.getJob(jobId);
+  if (existingJob) {
+    await existingJob.remove().catch(() => {});
+  }
+
+  return messageQueue.add(jobId, { ...data, isFollowUp: true }, {
+    delay: delayMs,
+    jobId,
+    removeOnComplete: true,
+  });
+}
+
+/**
+ * Cancela o follow-up de um contato quando ele responde
+ */
+export async function cancelFollowUpJob(messageLogId: string) {
+  const jobId = `followup-${messageLogId}`;
+  const job = await messageQueue.getJob(jobId);
+  if (job) {
+    await job.remove().catch(() => {});
+  }
 }
 
 /**

@@ -1,10 +1,382 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-generator client {
-  provider = "prisma-client-js"
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String?
+  email     String?  @unique
+  googleId  String?  @unique
+  name      String?
+  avatarUrl String?
+  role      UserRole @default(VIEWER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id])
+}
+
+model Contact {
+  id                 String         @id @default(uuid())
+  name               String?
+  phone              String         @unique
+  tags               String[]       @default([])
+  groupId            String?
+  stageId            String?
+  companyId          String?
+  chatbotPausedUntil DateTime?
+  optOut             Boolean        @default(false)
+  optOutAt           DateTime?
+  notes              String?
+  value              Float?         @default(0)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  company            Company?       @relation(fields: [companyId], references: [id])
+  group              ContactGroup?  @relation(fields: [groupId], references: [id])
+  stage              CrmStage?      @relation(fields: [stageId], references: [id])
+  logs               MessageLog[]
+  subscriptions      Subscription[]
+}
+
+model CrmStage {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  color     String    @default("#3b82f6")
+  order     Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  contacts  Contact[]
+}
+
+model ContactGroup {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  campaigns   Campaign[]
+  contacts    Contact[]
+}
+
+model Template {
+  id                String     @id @default(uuid())
+  name              String
+  body              String
+  imageUrl          String?
+  enableHook        Boolean    @default(false)
+  hookMessage       String?
+  hookVariants      String[]   @default([])
+  hookMode          String     @default("ON_REPLY")
+  hookDelay         Int        @default(15)
+  bodyVariants      String[]   @default([])
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  followUpCampaigns Campaign[] @relation("CampaignFollowUpTemplate")
+  campaigns         Campaign[] @relation("CampaignMainTemplate")
+}
+
+model Campaign {
+  id                 String          @id @default(uuid())
+  name               String
+  status             CampaignStatus  @default(DRAFT)
+  templateId         String
+  groupId            String?
+  segmentId          String?
+  companyId          String?
+  delayMin           Int             @default(5)
+  delayMax           Int             @default(15)
+  messageVariants    String[]        @default([])
+  batchSize          Int             @default(0)
+  batchCooldown      Int             @default(600)
+  startHour          Int             @default(8)
+  endHour            Int             @default(20)
+  allowedDays        Int[]           @default([1, 2, 3, 4, 5, 6])
+  instanceMode       String          @default("AUTO_MATURE")
+  instanceNames      String[]        @default([])
+  scheduledAt        DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  followUpDelayHours Int             @default(24)
+  followUpEnabled    Boolean         @default(false)
+  followUpTemplateId String?
+  company            Company?        @relation(fields: [companyId], references: [id])
+  followUpTemplate   Template?       @relation("CampaignFollowUpTemplate", fields: [followUpTemplateId], references: [id])
+  group              ContactGroup?   @relation(fields: [groupId], references: [id])
+  segment            ContactSegment? @relation(fields: [segmentId], references: [id])
+  template           Template        @relation("CampaignMainTemplate", fields: [templateId], references: [id])
+  logs               MessageLog[]
+}
+
+model ContactSegment {
+  id          String     @id @default(uuid())
+  name        String     @unique
+  description String?
+  filters     Json
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  campaigns   Campaign[]
+}
+
+model MessageLog {
+  id                   String        @id @default(uuid())
+  campaignId           String
+  contactId            String
+  status               MessageStatus @default(PENDING)
+  hookStatus           String?
+  hookSentAt           DateTime?
+  hookRepliedAt        DateTime?
+  error                String?
+  sentAt               DateTime?
+  deliveredAt          DateTime?
+  readAt               DateTime?
+  updatedAt            DateTime      @updatedAt
+  followUpScheduledFor DateTime?
+  followUpSentAt       DateTime?
+  followUpStatus       String?
+  hookMessageId        String?
+  messageId            String?
+  campaign             Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contact              Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+}
+
+model WhatsAppInstance {
+  id                    String   @id @default(uuid())
+  name                  String   @unique
+  status                String   @default("DISCONNECTED")
+  phone                 String?
+  qrCode                String?
+  profileName           String?
+  profilePicUrl         String?
+  dailyMsgCount         Int      @default(0)
+  healthScore           Int      @default(100)
+  proxy                 String?
+  unrepliedMsgCount     Int      @default(0)
+  maxUnrepliedLimit     Int      @default(20)
+  unrepliedBlockEnabled Boolean  @default(true)
+  allowCampaigns        Boolean  @default(false)
+  maxDailyLimit         Int      @default(200)
+  dailyLimitToday       Int      @default(200)
+  warmupStage           String   @default("FOUNDATION")
+  updatedAt             DateTime @updatedAt
+  companyId             String?
+  company               Company? @relation(fields: [companyId], references: [id])
+}
+
+model WarmupCampaign {
+  id                String       @id @default(uuid())
+  name              String?
+  sourceInstance    String
+  targetInstance    String?
+  targetPhone       String
+  targetPhones      String?
+  customContext     String?
+  isGroup           Boolean      @default(false)
+  isPrimaryContact  Boolean      @default(true)
+  stage             String       @default("FOUNDATION")
+  status            WarmupStatus @default(RUNNING)
+  continuousMode    Boolean      @default(true)
+  currentDay        Int          @default(1)
+  totalDays         Int          @default(30)
+  msgsSentToday     Int          @default(0)
+  targetMsgsToday   Int          @default(5)
+  initialMsgsPerDay Int          @default(5)
+  maxMsgsPerDay     Int          @default(150)
+  startHour         Int          @default(8)
+  endHour           Int          @default(22)
+  heatScore         Int          @default(0)
+  lastMessageAt     DateTime?
+  restPeriodUntil   DateTime?
+  nextRunAt         DateTime?
+  enableStatus      Boolean      @default(false)
+  statusFrequency   Int          @default(2)
+  statusType        String       @default("text")
+  morningQuota      Int          @default(0)
+  afternoonQuota    Int          @default(0)
+  eveningQuota      Int          @default(0)
+  msgsMorningSent   Int          @default(0)
+  msgsAfternoonSent Int          @default(0)
+  msgsEveningSent   Int          @default(0)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  logs              WarmupLog[]
+}
+
+model WarmupLog {
+  id           String            @id @default(uuid())
+  campaignId   String
+  fromInstance String
+  toPhone      String
+  message      String
+  messageType  WarmupMessageType @default(TEXT)
+  status       String            @default("SENT")
+  messageId    String?
+  delayUsed    Int               @default(0)
+  senderName   String?
+  createdAt    DateTime          @default(now())
+  campaign     WarmupCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+}
+
+model WarmupPool {
+  id                String          @id @default(uuid())
+  name              String
+  status            WarmupStatus    @default(RUNNING)
+  continuousMode    Boolean         @default(true)
+  instanceNames     String[]        @default([])
+  currentDay        Int             @default(1)
+  totalDays         Int             @default(30)
+  msgsSentToday     Int             @default(0)
+  targetMsgsToday   Int             @default(5)
+  initialMsgsPerDay Int             @default(5)
+  maxMsgsPerDay     Int             @default(150)
+  startHour         Int             @default(8)
+  endHour           Int             @default(22)
+  heatScore         Int             @default(0)
+  lastMessageAt     DateTime?
+  restPeriodUntil   DateTime?
+  nextRunAt         DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  logs              WarmupPoolLog[]
+}
+
+model WarmupPoolLog {
+  id           String            @id @default(uuid())
+  poolId       String
+  fromInstance String
+  toInstance   String
+  message      String
+  messageType  WarmupMessageType @default(TEXT)
+  status       String            @default("SENT")
+  messageId    String?
+  delayUsed    Int               @default(0)
+  createdAt    DateTime          @default(now())
+  pool         WarmupPool        @relation(fields: [poolId], references: [id], onDelete: Cascade)
+}
+
+model ChatbotRule {
+  id        String   @id @default(uuid())
+  trigger   String   @unique
+  matchType String   @default("EXACT")
+  response  String
+  imageUrl  String?
+  isActive  Boolean  @default(true)
+  priority  Int      @default(0)
+  category  String?
+  action    String   @default("REPLY")
+  autoTags  String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ChatbotConfig {
+  id                String   @id @default("global")
+  aiEnabled         Boolean  @default(false)
+  aiContext         String   @default("Você é um assistente de atendimento virtual prestativo e educado.")
+  geminiApiKey      String?
+  businessHoursOnly Boolean  @default(false)
+  startHour         Int      @default(8)
+  endHour           Int      @default(18)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  companyId         String?  @unique
+  flowScript        String?
+  trialPanelConfig  String?
+  agentMedia        String?
+  company           Company? @relation(fields: [companyId], references: [id])
+}
+
+model ChatbotLog {
+  id         String   @id @default(uuid())
+  phone      String
+  messageIn  String
+  messageOut String
+  source     String
+  createdAt  DateTime @default(now())
+}
+
+model ChatMessage {
+  id           String   @id @default(uuid())
+  instanceName String
+  remoteJid    String
+  phone        String?
+  pushName     String?
+  fromMe       Boolean  @default(false)
+  body         String
+  messageId    String?
+  timestamp    Int
+  createdAt    DateTime @default(now())
+
+  @@index([instanceName, remoteJid, timestamp])
+  @@index([instanceName, messageId])
+}
+
+model Subscription {
+  id          String    @id @default(uuid())
+  contactId   String?
+  phone       String
+  panel       String
+  username    String
+  planName    String?
+  connections Int?
+  expiresAt   DateTime
+  payUrl      String?
+  status      String    @default("trial")
+  warnedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  contact     Contact?  @relation(fields: [contactId], references: [id])
+
+  @@index([expiresAt, status])
+  @@index([phone])
+  @@index([phone, username])
+}
+
+model WhatsAppStatus {
+  id           String   @id @default(uuid())
+  instanceName String
+  senderJid    String
+  senderName   String?
+  mediaType    String   @default("text")
+  content      String?
+  mediaUrl     String?
+  createdAt    DateTime @default(now())
+}
+
+model Proxy {
+  id        String   @id @default(uuid())
+  url       String   @unique
+  name      String?
+  isActive  Boolean  @default(true)
+  inUse     Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Company {
+  id                String             @id @default(uuid())
+  name              String
+  segment           String?
+  description       String
+  productsServices  String
+  faq               String?
+  policies          String?
+  contactInfo       String?
+  toneOfVoice       String?
+  aiInstructions    String?
+  isDefault         Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  campaigns         Campaign[]
+  chatbotConfig     ChatbotConfig?
+  contacts          Contact[]
+  users             User[]
+  whatsAppInstances WhatsAppInstance[]
 }
 
 enum CampaignStatus {
@@ -30,207 +402,11 @@ enum UserRole {
   VIEWER
 }
 
-model User {
-  id         String   @id @default(uuid())
-  username   String   @unique
-  password   String?  // Opcional para usuários que usam apenas Google OAuth
-  email      String?  @unique // E-mail vindo do Google
-  googleId   String?  @unique // ID único do Google
-  name       String?           // Nome completo do perfil Google
-  avatarUrl  String?           // Foto de perfil do Google
-  role       UserRole @default(VIEWER)
-  companyId  String?
-  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  pushSubscriptions PushSubscription[]
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-}
-
-
-model Contact {
-  id                 String        @id @default(uuid())
-  name               String?
-  phone              String        @unique
-  tags               String[]      @default([])
-  groupId            String?
-  group              ContactGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  stageId            String?
-  stage              CrmStage?     @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  companyId          String?
-  company            Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  logs               MessageLog[]
-  subscriptions      Subscription[]
-  chatbotPausedUntil DateTime?
-  optOut             Boolean       @default(false)  // Contato optou por não receber mensagens
-  optOutAt           DateTime?                      // Quando foi registrado o opt-out
-  notes              String?                        // Notas/anotações internas sobre o contato
-  value              Float?        @default(0)      // Valor da oportunidade / negociação no CRM (R$)
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-}
-
-model CrmStage {
-  id        String    @id @default(uuid())
-  name      String    @unique
-  color     String    @default("#3b82f6")
-  order     Int       @default(0)
-  contacts  Contact[]
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-}
-
-model ContactGroup {
-  id          String    @id @default(uuid())
-  name        String    @unique
-  description String?
-  contacts    Contact[]
-  campaigns   Campaign[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-}
-
-model Template {
-  id           String     @id @default(uuid())
-  name         String
-  body         String
-  imageUrl     String?
-  enableHook   Boolean    @default(false)     // Ativa o envio prévio de mensagem curta anti-bloqueio
-  hookMessage  String?                        // Mensagem curta de saudação/gancho
-  hookVariants String[]   @default([])        // Variações alternativas de saudações curtas para rotação
-  hookMode     String     @default("ON_REPLY") // "ON_REPLY" (ao responder) ou "DELAY" (após X segundos)
-  hookDelay    Int        @default(15)        // Segundos de espera se hookMode for DELAY
-  bodyVariants String[]   @default([])        // Variações do texto principal para rotação anti-ban
-  campaigns    Campaign[]
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-}
-
-model Campaign {
-  id               String          @id @default(uuid())
-  name             String
-  status           CampaignStatus  @default(DRAFT)
-  templateId       String
-  template         Template        @relation(fields: [templateId], references: [id])
-  groupId          String?
-  group            ContactGroup?   @relation(fields: [groupId], references: [id])
-  segmentId        String?
-  segment          ContactSegment? @relation(fields: [segmentId], references: [id])
-  companyId        String?
-  company          Company?        @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  delayMin         Int             @default(5)  // mínimo em segundos
-  delayMax         Int             @default(15) // máximo em segundos
-  messageVariants  String[]        @default([]) // Variantes de texto adicionais (rotação automática)
-  batchSize        Int             @default(0)  // Nº de msgs por lote (0 = desabilitado)
-  batchCooldown    Int             @default(600) // Pausa entre lotes em segundos (padrão 10min)
-  startHour        Int             @default(8)   // Horário de início permitido (0-23, padrão 8h)
-  endHour          Int             @default(20)  // Horário de término permitido (0-23, padrão 20h)
-  allowedDays      Int[]           @default([1, 2, 3, 4, 5, 6]) // Dias permitidos: 0=Dom, 1=Seg, ..., 6=Sáb (padrão: Seg a Sáb)
-  instanceMode     String          @default("AUTO_MATURE") // "AUTO_MATURE" (Apenas chips 100% maturados) | "SPECIFIC" (Chips selecionados)
-  instanceNames    String[]        @default([]) // Se SPECIFIC, lista de instâncias permitidas
-  scheduledAt      DateTime?
-  logs             MessageLog[]
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-}
-
-model ContactSegment {
-  id          String     @id @default(uuid())
-  name        String     @unique
-  description String?
-  filters     Json       // Filtros JSON: { tags: string[], excludedTags: string[], groupId: string|null, engagement: 'ALL'|'READ'|'DELIVERED' }
-  campaigns   Campaign[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-}
-
-model MessageLog {
-  id            String        @id @default(uuid())
-  campaignId    String
-  campaign      Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  contactId     String
-  contact       Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
-  status        MessageStatus @default(PENDING)
-  messageId     String?       // ID da mensagem no WhatsApp (retornado no envio; casa os eventos de entregue/lido do webhook)
-  hookStatus    String?       // PENDING, SENT, REPLIED, SKIPPED
-  hookSentAt    DateTime?
-  hookRepliedAt DateTime?
-  error         String?
-  sentAt        DateTime?
-  deliveredAt   DateTime?
-  readAt        DateTime?
-  updatedAt     DateTime      @updatedAt
-
-  @@index([messageId])
-}
-
-model WhatsAppInstance {
-  id                    String   @id @default(uuid())
-  name                  String   @unique
-  status                String   @default("DISCONNECTED") // CONNECTED, DISCONNECTED, INITIALIZING
-  phone                 String?
-  qrCode                String?
-  profileName           String?  // Nome do perfil do WhatsApp
-  profilePicUrl         String?  // Foto de perfil do WhatsApp
-  dailyMsgCount         Int      @default(0)
-  healthScore           Int      @default(100) // 0 a 100
-  proxy                 String?  // Proxy associada à instância
-  unrepliedMsgCount     Int      @default(0)
-  maxUnrepliedLimit     Int      @default(20)
-  unrepliedBlockEnabled Boolean  @default(true)
-  allowCampaigns        Boolean  @default(false) // Permite uso em disparos em massa. Ativado automaticamente ao maturar (100%), pode ser desativado manualmente.
-  maxDailyLimit         Int      @default(200)   // Capacidade máxima base diária (ajustável pelo usuário)
-  dailyLimitToday       Int      @default(200)   // Limite dinâmico sorteado para hoje (ex: 190 a 210 para base 200)
-  warmupStage           String   @default("FOUNDATION") // FOUNDATION (Fase 1), EXPANSION (Fase 2), MATURED (Fase 3)
-  companyId             String?
-  company               Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  updatedAt             DateTime @updatedAt
-}
-
 enum WarmupStatus {
   RUNNING
   PAUSED
   STOPPED
   COMPLETED
-}
-
-model WarmupCampaign {
-  id               String       @id @default(uuid())
-  name             String?      // Nome descritivo da campanha
-  sourceInstance   String       // Nome da instância que inicia o papo
-  targetInstance   String?      // Nome da instância que responde (opcional para bidirecional)
-  targetPhone      String       // Telefone da instância destino
-  targetPhones     String?      // Lista de telefones separados por vírgula para rotação
-  customContext    String?      // Contexto ou Persona customizada de IA
-  isGroup          Boolean      @default(false) // Se o aquecimento é para um grupo
-  isPrimaryContact Boolean      @default(true)  // Contato base/fundador (true) ou contato de expansão (false)
-  stage            String       @default("FOUNDATION") // FOUNDATION, EXPANSION, MAINTENANCE
-  status           WarmupStatus @default(RUNNING)
-  continuousMode   Boolean      @default(true)  // Modo contínuo / manutenção perpétua pós-maturação
-  currentDay       Int          @default(1)
-  totalDays        Int          @default(30)
-  msgsSentToday    Int          @default(0)
-  targetMsgsToday  Int          @default(5)   // Começa conservador: 5 msgs/dia
-  initialMsgsPerDay Int         @default(5)   // Valor inicial do ramp-up
-  maxMsgsPerDay    Int          @default(150) // Teto máximo de mensagens por dia
-  startHour        Int          @default(8)   // Hora de início (0-23)
-  endHour          Int          @default(22)  // Hora de fim (0-23)
-  heatScore        Int          @default(0)   // Score de 0-100 estimado de aquecimento
-  lastMessageAt    DateTime?                  // Última mensagem enviada
-  restPeriodUntil  DateTime?                  // Período de descanso ativo até
-  nextRunAt        DateTime?
-  enableStatus     Boolean      @default(false)
-  statusFrequency  Int          @default(2)
-  statusType       String       @default("text") // "text", "image", "random"
-  // ── Controle de turnos diários (manhã / tarde / noite) ──────────────────
-  morningQuota     Int          @default(0)  // Cota de msgs alocada para o turno da manhã hoje
-  afternoonQuota   Int          @default(0)  // Cota de msgs alocada para o turno da tarde hoje
-  eveningQuota     Int          @default(0)  // Cota de msgs alocada para o turno da noite hoje
-  msgsMorningSent  Int          @default(0)  // Msgs enviadas no turno da manhã hoje
-  msgsAfternoonSent Int         @default(0)  // Msgs enviadas no turno da tarde hoje
-  msgsEveningSent  Int          @default(0)  // Msgs enviadas no turno da noite hoje
-  logs             WarmupLog[]
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
 }
 
 enum WarmupMessageType {
@@ -240,187 +416,3 @@ enum WarmupMessageType {
   STICKER
   AUDIO
 }
-
-model WarmupLog {
-  id           String            @id @default(uuid())
-  campaignId   String
-  campaign     WarmupCampaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  fromInstance String
-  toPhone      String
-  message      String
-  messageType  WarmupMessageType @default(TEXT)
-  status       String            @default("SENT") // SENT, DELIVERED, READ, FAILED
-  messageId    String?           // ID real da mensagem no WhatsApp (usado para reações)
-  delayUsed    Int               @default(0)
-  senderName   String?
-  createdAt    DateTime          @default(now())
-}
-
-model WarmupPool {
-  id                String            @id @default(uuid())
-  name              String
-  status            WarmupStatus      @default(RUNNING)
-  continuousMode    Boolean           @default(true)  // Modo contínuo / manutenção perpétua pós-maturação
-  instanceNames     String[]          @default([])
-  currentDay        Int               @default(1)
-  totalDays         Int               @default(30)
-  msgsSentToday     Int               @default(0)
-  targetMsgsToday   Int               @default(5)
-  initialMsgsPerDay Int               @default(5)
-  maxMsgsPerDay     Int               @default(150)
-  startHour         Int               @default(8)
-  endHour           Int               @default(22)
-  heatScore         Int               @default(0)
-  lastMessageAt     DateTime?
-  restPeriodUntil   DateTime?
-  nextRunAt         DateTime?
-  logs              WarmupPoolLog[]
-  createdAt         DateTime          @default(now())
-  updatedAt         DateTime          @updatedAt
-}
-
-model WarmupPoolLog {
-  id           String            @id @default(uuid())
-  poolId       String
-  pool         WarmupPool        @relation(fields: [poolId], references: [id], onDelete: Cascade)
-  fromInstance String
-  toInstance   String
-  message      String
-  messageType  WarmupMessageType @default(TEXT)
-  status       String            @default("SENT")
-  messageId    String?           // ID real da mensagem no WhatsApp (usado para reações)
-  delayUsed    Int               @default(0)
-  createdAt    DateTime          @default(now())
-}
-
-model ChatbotRule {
-  id          String   @id @default(uuid())
-  trigger     String   @unique
-  matchType   String   @default("EXACT") // EXACT, CONTAINS, STARTS_WITH, REGEX
-  response    String
-  imageUrl    String?
-  isActive    Boolean  @default(true)
-  priority    Int      @default(0)       // Menor = executado primeiro
-  category    String?                    // Ex: "vendas", "suporte", "horario"
-  action      String   @default("REPLY") // REPLY, TAG_AND_REPLY, OPTOUT_AND_REPLY, TAG_ONLY
-  autoTags    String[] @default([])      // Tags adicionadas ao contato quando regra dispara
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-}
-
-model ChatbotConfig {
-  id                String   @id @default("global")
-  // Config por empresa: companyId nulo = config GLOBAL (fallback, linha "global" histórica).
-  // Cada empresa pode ter no máximo uma config própria (@unique).
-  companyId         String?  @unique
-  company           Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  aiEnabled         Boolean  @default(false)
-  aiContext         String   @default("Você é um assistente de atendimento virtual prestativo e educado.")
-  flowScript        String?  // Roteiro do agente DESTA empresa (fluxo de atendimento); vazio = sem roteiro próprio
-  trialPanelConfig  String?  // JSON com os links dos painéis de teste DESTA empresa (formato em panel-links.ts)
-  agentMedia        String?  // JSON com as mídias que o agente DESTA empresa envia (formato em agent-media.ts)
-  geminiApiKey      String?
-  businessHoursOnly Boolean  @default(false)
-  startHour         Int      @default(8)
-  endHour           Int      @default(18)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-}
-
-model ChatbotLog {
-  id         String   @id @default(uuid())
-  phone      String
-  messageIn  String
-  messageOut String
-  source     String   // RULE ou AI
-  createdAt  DateTime @default(now())
-}
-
-// Histórico local das conversas (webhook + envios). A tela de Conversas lê
-// daqui quando a Evolution não devolve os chats/mensagens da instância.
-// Assinatura de Web Push (PWA) de um usuário do painel: um registro por
-// aparelho/navegador inscrito para receber notificações (ex.: nova mensagem
-// de cliente). O endpoint é único; 404/410 do serviço de push = inscrição
-// morta, removida no envio (ver src/lib/push.ts).
-model PushSubscription {
-  id        String   @id @default(uuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  endpoint  String   @unique
-  p256dh    String
-  auth      String
-  userAgent String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-}
-
-model ChatMessage {
-  id           String   @id @default(uuid())
-  instanceName String
-  remoteJid    String
-  phone        String?
-  pushName     String?
-  fromMe       Boolean  @default(false)
-  body         String
-  messageId    String? // id da mensagem no WhatsApp/Evolution (dedupe)
-  timestamp    Int // epoch em segundos
-  createdAt    DateTime @default(now())
-
-  @@index([instanceName, remoteJid, timestamp])
-  @@index([instanceName, messageId])
-}
-
-model Subscription {
-  id          String    @id @default(uuid())
-  contactId   String?
-  contact     Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  phone       String
-  panel       String // 'painel_plus' | 'smartplay'
-  username    String
-  planName    String?
-  connections Int?
-  expiresAt   DateTime
-  payUrl      String?
-  status      String    @default("trial") // 'trial' | 'active' | 'expired'
-  warnedAt    DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@index([expiresAt, status])
-  @@index([phone])
-  @@index([phone, username])
-}
-
-model WhatsAppStatus {
-  id           String   @id @default(uuid())
-  instanceName String
-  senderJid    String
-  senderName   String?
-  mediaType    String   @default("text") // text, image, video, audio
-  content      String?
-  mediaUrl     String?
-  createdAt    DateTime @default(now())
-}
-
-model Company {
-  id               String     @id @default(uuid())
-  name             String
-  segment          String?    // Ramo/Segmento de atuação da empresa
-  description      String     // Descrição institucional da empresa
-  productsServices String     // Produtos, serviços, planos e preços
-  faq              String?    // Perguntas e respostas frequentes (FAQ)
-  policies         String?    // Políticas de pagamento, entrega, garantia, devolução
-  contactInfo      String?    // Canais de contato, suporte humano, site, endereço
-  toneOfVoice      String?    // Tom de voz (Amigável, Formal, Consultivo, etc.)
-  aiInstructions   String?    // Instruções específicas para a IA ao atender esta empresa
-  isDefault        Boolean    @default(false)
-  campaigns        Campaign[]
-  contacts         Contact[]
-  users            User[]
-  whatsAppInstances WhatsAppInstance[]
-  chatbotConfig    ChatbotConfig?
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
-}
-
-

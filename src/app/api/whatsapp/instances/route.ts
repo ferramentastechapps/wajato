@@ -296,6 +296,8 @@ export async function GET() {
           unrepliedBlockEnabled: dbInst.unrepliedBlockEnabled,
           // Controle de disparo em massa
           allowCampaigns: dbInst.allowCampaigns,
+          // Auto-aquecimento
+          autoWarmup: dbInst.autoWarmup ?? false,
           // Empresa vinculada (agente/config do chatbot responde por esta empresa)
           companyId: dbInst.companyId ?? null,
           // Capacidade diária com jitter e estágio de aquecimento

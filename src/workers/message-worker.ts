@@ -1,9 +1,8 @@
 import { Worker, Job } from 'bullmq';
 import { redisConfiguration } from '../lib/redis';
 import { prisma } from '../lib/prisma';
-import { evolutionApi, extractSentMessageId } from '../lib/evolution';
+import { evolutionApi } from '../lib/evolution';
 import { MessageJobData, queueMessage } from '../lib/queue';
-import { MAX_DAILY_MESSAGES_PER_CHIP } from '../lib/chip-router';
 import { getNextWhatsAppInstance, reportChipSuccess, reportChipFailure } from '../lib/chip-router';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
@@ -12,6 +11,13 @@ import './warmup-pool-worker'; // Importa o worker de pool mútuo
 import './scheduler-worker'; // Importa o worker de agendamento de campanhas
 
 logger.info('Iniciando o Worker de Mensagens do WaJato...');
+
+/**
+ * Gera número aleatório entre min e max (inclusivo)
+ */
+function randomBetween(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
 /**
  * Detecta se o erro é uma oscilação temporária de socket / conexão do Baileys
@@ -31,26 +37,173 @@ export function isTransientSocketError(errorMsg?: string): boolean {
   );
 }
 
-export async function processMessageJob(job: Job<MessageJobData>): Promise<void> {
-  const { messageLogId, campaignId, contactId, phone } = job.data;
-  logger.info('Processando mensagem no worker', { messageLogId, campaignId, contactId, phone });
+const worker = new Worker(
+  'message-queue',
+  async (job: Job<MessageJobData>) => {
+    const { messageLogId, campaignId, contactId, phone } = job.data;
 
-  // 1. Busca os detalhes da campanha e do contato
-  const log = await prisma.messageLog.findUnique({
-    where: { id: messageLogId },
-    include: {
-      contact: true,
-      campaign: {
+    // ── Disparo de Follow-up (2º Template após 24h sem resposta) ───────────────
+    if (job.data.isFollowUp) {
+      logger.info('Processando disparo de follow-up (2º template)', { messageLogId, phone });
+
+      const followLog = await prisma.messageLog.findUnique({
+        where: { id: messageLogId },
         include: {
-          template: true,
-          group: true,
+          contact: true,
+          campaign: {
+            include: {
+              followUpTemplate: true,
+            },
+          },
+        },
+      });
+
+      if (!followLog || !followLog.campaign?.followUpTemplate) {
+        logger.info('[FollowUp] Log ou template de follow-up não encontrado.');
+        return;
+      }
+
+      if (followLog.followUpStatus !== 'SCHEDULED') {
+        logger.info(`[FollowUp] Status "${followLog.followUpStatus}" não é SCHEDULED. Abortando.`, { messageLogId });
+        return;
+      }
+
+      if (followLog.contact.optOut) {
+        await prisma.messageLog.update({
+          where: { id: messageLogId },
+          data: { followUpStatus: 'CANCELLED' },
+        });
+        logger.info('[FollowUp] Contato em opt-out, cancelando follow-up.');
+        return;
+      }
+
+      // Dupla checagem: o contato mandou mensagem desde o disparo principal?
+      if (followLog.sentAt) {
+        const replyCheck = await prisma.chatMessage.findFirst({
+          where: {
+            phone,
+            fromMe: false,
+            timestamp: { gte: Math.floor(followLog.sentAt.getTime() / 1000) },
+          },
+        });
+        if (replyCheck) {
+          await prisma.messageLog.update({
+            where: { id: messageLogId },
+            data: { followUpStatus: 'CANCELLED' },
+          });
+          logger.info('[FollowUp] Contato respondeu antes das 24h, cancelando follow-up.', { phone });
+          return;
+        }
+      }
+
+      const followTemplate = followLog.campaign.followUpTemplate;
+      const contactName = followLog.contact.name || 'Cliente';
+      const mainText = formatMessageText(followTemplate.body, { name: contactName });
+
+      const campaignAllowedInstances =
+        followLog.campaign.instanceMode === 'SPECIFIC' && followLog.campaign.instanceNames?.length > 0
+          ? followLog.campaign.instanceNames
+          : null;
+      const isOnlyMature = followLog.campaign.instanceMode !== 'SPECIFIC';
+
+      let instanceName = await getNextWhatsAppInstance([], campaignAllowedInstances, isOnlyMature);
+      let sentSuccess = false;
+
+      try {
+        if (followTemplate.imageUrl) {
+          await evolutionApi.sendMediaMessage(instanceName, phone, followTemplate.imageUrl, 'image', mainText);
+        } else {
+          await evolutionApi.sendTextMessage(instanceName, phone, mainText);
+        }
+        sentSuccess = true;
+        await reportChipSuccess(instanceName);
+      } catch (err: any) {
+        logger.warn('[FollowUp] Falha ao enviar follow-up com chip primário, tentando fallback...', { error: err?.message });
+        const fallback = await getNextWhatsAppInstance([instanceName], campaignAllowedInstances, isOnlyMature);
+        if (fallback && fallback !== instanceName) {
+          try {
+            if (followTemplate.imageUrl) {
+              await evolutionApi.sendMediaMessage(fallback, phone, followTemplate.imageUrl, 'image', mainText);
+            } else {
+              await evolutionApi.sendTextMessage(fallback, phone, mainText);
+            }
+            sentSuccess = true;
+            instanceName = fallback;
+            await reportChipSuccess(fallback);
+          } catch (fbErr: any) {
+            logger.error('[FollowUp] Falha total ao enviar follow-up:', fbErr?.message);
+          }
+        }
+      }
+
+      if (sentSuccess) {
+        await prisma.messageLog.update({
+          where: { id: messageLogId },
+          data: {
+            followUpStatus: 'SENT',
+            followUpSentAt: new Date(),
+          },
+        });
+
+        try {
+          const followTag = `template:${followTemplate.name.trim()}`;
+          const chipTag = instanceName ? `chip:${instanceName.trim()}` : null;
+          const curTags = followLog.contact.tags || [];
+          const merged = Array.from(new Set([...curTags, followTag, 'follow-up', ...(chipTag ? [chipTag] : [])]));
+          if (merged.length !== curTags.length) {
+            await prisma.contact.update({
+              where: { id: followLog.contactId },
+              data: { tags: merged },
+            });
+          }
+        } catch {}
+        logger.info('[FollowUp] ✅ 2º Template enviado com sucesso após 24h sem resposta!', { phone, template: followTemplate.name });
+      }
+      return;
+    }
+
+    logger.info('Processando mensagem no worker', { messageLogId, campaignId, contactId, phone });
+
+    // 1. Busca os detalhes da campanha e do contato
+    const log = await prisma.messageLog.findUnique({
+      where: { id: messageLogId },
+      include: {
+        contact: true,
+        campaign: {
+          include: {
+            template: true,
+            group: true,
+          },
         },
       },
-    },
-  });
+    });
 
     if (!log) {
       logger.error('Log de mensagem não encontrado no banco', { messageLogId });
+      return;
+    }
+
+    // 1b. VERIFICAÇÃO ANTI-DUPLICATA: Checa se contato já recebeu este template
+    const templateTag = log.campaign.template?.name ? `template:${log.campaign.template.name.trim()}` : null;
+    if (templateTag && log.contact.tags && log.contact.tags.includes(templateTag)) {
+      logger.warn('[Anti-duplicata] Contato já recebeu este template. Pulando envio.', {
+        phone: log.contact.phone,
+        template: log.campaign.template?.name,
+        existingTags: log.contact.tags
+      });
+
+      // Marca mensagem como cancelada
+      await prisma.messageLog.update({
+        where: { id: messageLogId },
+        data: {
+          status: 'FAILED',
+          error: `Duplicata prevenida: contato já recebeu template "${log.campaign.template?.name}"`
+        }
+      });
+
+      // Agenda próxima mensagem da campanha
+      const delay = randomBetween(log.campaign.delayMin * 1000, log.campaign.delayMax * 1000);
+      await scheduleNextInCampaign(delay);
       return;
     }
 
@@ -251,12 +404,14 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
 
       let hookInstanceName = await getNextWhatsAppInstance([], campaignAllowedInstances, isOnlyMature);
       let hookSentSuccess = false;
+      let hookMessageId: string | null = null;
 
       try {
-        await evolutionApi.sendTextMessage(hookInstanceName, phone, hookText);
+        const hookResp = await evolutionApi.sendTextMessage(hookInstanceName, phone, hookText);
+        hookMessageId = hookResp?.key?.id || null;
         hookSentSuccess = true;
         await reportChipSuccess(hookInstanceName);
-        logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', { messageLogId, phone, instance: hookInstanceName });
+        logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', { messageLogId, phone, instance: hookInstanceName, hookMessageId });
       } catch (hookErr: any) {
         logger.warn('Falha no envio da mensagem prévia anti-bloqueio com chip primário, tentando fallback...', { error: hookErr?.message });
         await reportChipFailure(hookInstanceName, hookErr?.message);
@@ -264,7 +419,8 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
         const fallback = await getNextWhatsAppInstance([hookInstanceName], campaignAllowedInstances, isOnlyMature);
         if (fallback && fallback !== hookInstanceName) {
           try {
-            await evolutionApi.sendTextMessage(fallback, phone, hookText);
+            const hookFbResp = await evolutionApi.sendTextMessage(fallback, phone, hookText);
+            hookMessageId = hookFbResp?.key?.id || null;
             hookSentSuccess = true;
             await reportChipSuccess(fallback);
           } catch (fbErr: any) {
@@ -278,6 +434,7 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
           where: { id: messageLogId },
           data: {
             hookStatus: 'SENT',
+            hookMessageId,
             hookSentAt: new Date(),
           },
         });
@@ -329,13 +486,13 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
     // 4. Seleciona dinamicamente o chip ativo / saudável respeitando a maturação
     let activeInstanceName = await getNextWhatsAppInstance([], campaignAllowedInstances, isOnlyMature);
 
-    // 4a. Daily limit gate: skip chip if it already hit today's cap
+    // 4a. Gate de limite diário: rejeita chip que já atingiu o teto de hoje
     const chipData = await prisma.whatsAppInstance.findUnique({
       where: { name: activeInstanceName },
       select: { dailyMsgCount: true, dailyLimitToday: true, maxDailyLimit: true },
     });
     if (chipData) {
-      const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || MAX_DAILY_MESSAGES_PER_CHIP;
+      const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
       if (chipData.dailyMsgCount >= cap) {
         logger.warn(`[Worker] Chip ${activeInstanceName} atingiu limite diário (${chipData.dailyMsgCount}/${cap}). Reagendando mensagem em 60s.`, { messageLogId, phone });
         await queueMessage({ messageLogId, campaignId, contactId, phone }, 60_000);
@@ -343,23 +500,27 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
       }
     }
 
+    // 4b. Salva contato na agenda do chip antes de disparar (reduz risco de ban)
+    // await evolutionApi.saveContactOnChip(activeInstanceName, phone, log.contact.name || phone);
+    // TODO: Método saveContactOnChip não existe na API Evolution atual
+
     // 5. Executa o envio pela Evolution API com suporte a fallback de chip alternativo
     let sentSuccess = false;
-    let sentMessageId: string | null = null;
     let lastErrorMsg = '';
+    let sentMessageId: string | null = null;
 
     try {
       if (log.campaign.template.imageUrl) {
         // Envia mensagem de mídia (Imagem) com legenda
         try {
-          const mediaRes = await evolutionApi.sendMediaMessage(
+          const mediaResp = await evolutionApi.sendMediaMessage(
             activeInstanceName,
             phone,
             log.campaign.template.imageUrl,
             'image',
             messageText
           );
-          sentMessageId = extractSentMessageId(mediaRes);
+          sentMessageId = mediaResp?.key?.id || null;
         } catch (mediaErr: any) {
           const isTransient = isTransientSocketError(mediaErr?.message);
           logger.warn(`[Worker] Falha ao enviar mídia (${mediaErr?.message}).`, {
@@ -375,17 +536,17 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
           }
 
           // Se for erro de mídia (ex: formato/url), tenta texto simples de segurança no mesmo chip
-          const textRes = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
-          sentMessageId = extractSentMessageId(textRes);
+          const textResp = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+          sentMessageId = textResp?.key?.id || null;
         }
       } else {
         // Envia texto simples
-        const textRes = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
-        sentMessageId = extractSentMessageId(textRes);
+        const textResp = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+        sentMessageId = textResp?.key?.id || null;
       }
 
       sentSuccess = true;
-      logger.info('Mensagem enviada com sucesso', { messageLogId, phone, instance: activeInstanceName });
+      logger.info('Mensagem enviada com sucesso', { messageLogId, phone, instance: activeInstanceName, messageId: sentMessageId });
       await reportChipSuccess(activeInstanceName);
     } catch (primaryError: any) {
       lastErrorMsg = primaryError?.message || 'Falha no envio primário';
@@ -412,30 +573,30 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
         try {
           if (log.campaign.template.imageUrl) {
             try {
-              const mediaRes = await evolutionApi.sendMediaMessage(
+              const fbMediaResp = await evolutionApi.sendMediaMessage(
                 fallbackInstance,
                 phone,
                 log.campaign.template.imageUrl,
                 'image',
                 messageText
               );
-              sentMessageId = extractSentMessageId(mediaRes);
+              sentMessageId = fbMediaResp?.key?.id || null;
             } catch (mediaFbErr: any) {
               if (isTransientSocketError(mediaFbErr?.message)) {
                 throw mediaFbErr;
               }
               logger.warn(`[Worker Fallback] Falha na mídia no chip reserva (${mediaFbErr?.message}). Enviando texto simples.`);
-              const textRes = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
-              sentMessageId = extractSentMessageId(textRes);
+              const fbTextResp = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+              sentMessageId = fbTextResp?.key?.id || null;
             }
           } else {
-            const textRes = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
-            sentMessageId = extractSentMessageId(textRes);
+            const fbTextResp = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+            sentMessageId = fbTextResp?.key?.id || null;
           }
 
           sentSuccess = true;
           activeInstanceName = fallbackInstance;
-          logger.info('Mensagem enviada com sucesso via chip fallback!', { messageLogId, phone, instance: fallbackInstance });
+          logger.info('Mensagem enviada com sucesso via chip fallback!', { messageLogId, phone, instance: fallbackInstance, messageId: sentMessageId });
           await reportChipSuccess(fallbackInstance);
         } catch (fallbackError: any) {
           lastErrorMsg = fallbackError?.message || lastErrorMsg;
@@ -445,27 +606,68 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
     }
 
     if (sentSuccess) {
-      // 6. Atualiza o status no banco local para SENT (com o messageId do
-      // WhatsApp, que é a chave dos eventos de entregue/lido do webhook)
+      // 6. Atualiza o status no banco local para SENT
       await prisma.messageLog.update({
         where: { id: messageLogId },
         data: {
           status: 'SENT',
+          messageId: sentMessageId,
           sentAt: new Date(),
           error: null,
-          ...(sentMessageId ? { messageId: sentMessageId } : {}),
         },
       });
 
-      // Atualiza a empresa do contato com a empresa da campanha para contextualizar o chatbot IA
-      if (log.campaign.companyId && log.contact.companyId !== log.campaign.companyId) {
+      // Atualiza tags (template enviado + chip utilizado) e empresa do contato
+      try {
+        const templateTag = log.campaign.template?.name ? `template:${log.campaign.template.name.trim()}` : null;
+        const chipTag = activeInstanceName ? `chip:${activeInstanceName.trim()}` : null;
+        const tagsToAdd = [templateTag, chipTag].filter(Boolean) as string[];
+
+        const contactRow = await prisma.contact.findUnique({
+          where: { id: log.contactId },
+          select: { tags: true, companyId: true },
+        });
+
+        if (contactRow) {
+          const currentTags = contactRow.tags || [];
+          const mergedTags = Array.from(new Set([...currentTags, ...tagsToAdd]));
+          const updateData: any = {};
+
+          if (mergedTags.length !== currentTags.length) {
+            updateData.tags = mergedTags;
+          }
+          if (log.campaign.companyId && contactRow.companyId !== log.campaign.companyId) {
+            updateData.companyId = log.campaign.companyId;
+          }
+
+          if (Object.keys(updateData).length > 0) {
+            await prisma.contact.update({
+              where: { id: log.contactId },
+              data: updateData,
+            });
+          }
+        }
+      } catch (tagErr: any) {
+        logger.warn?.('[Worker] Aviso ao aplicar tags/empresa no contato:', tagErr?.message);
+      }
+
+      // Se a campanha tiver follow-up automático ativado, agenda o 2º template
+      if (log.campaign.followUpEnabled && log.campaign.followUpTemplateId) {
         try {
-          await prisma.contact.update({
-            where: { id: log.contactId },
-            data: { companyId: log.campaign.companyId },
+          const { queueFollowUpMessage } = await import('@/lib/queue');
+          const delayHours = log.campaign.followUpDelayHours || 24;
+          const delayMs = delayHours * 3600 * 1000;
+          await queueFollowUpMessage({ messageLogId, campaignId, contactId, phone }, delayMs);
+          await prisma.messageLog.update({
+            where: { id: messageLogId },
+            data: {
+              followUpStatus: 'SCHEDULED',
+              followUpScheduledFor: new Date(Date.now() + delayMs),
+            },
           });
-        } catch (compErr: any) {
-          logger.warn?.('[Worker] Aviso ao associar empresa ao contato:', compErr?.message);
+          logger.info(`[Worker] ⏰ Follow-up agendado para daqui a ${delayHours}h caso não responda.`, { phone });
+        } catch (fErr: any) {
+          logger.warn?.('[Worker] Erro ao agendar follow-up:', fErr?.message);
         }
       }
 
@@ -534,12 +736,12 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
 
       throw new Error(lastErrorMsg); // Lança para que o BullMQ registre a falha no job
     }
-}
-
-const worker = new Worker('message-queue', processMessageJob, {
-  connection: redisConfiguration,
-  concurrency: 1, // Envia de um em um para respeitar o delay e evitar banimentos
-});
+  },
+  {
+    connection: redisConfiguration,
+    concurrency: 1, // Envia de um em um para respeitar o delay e evitar banimentos
+  }
+);
 
 /**
  * Circuit Breaker: Pausa a campanha automaticamente se a taxa de falha técnica de envio real for excessiva

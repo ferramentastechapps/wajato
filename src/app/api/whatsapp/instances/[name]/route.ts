@@ -155,7 +155,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const { name } = await params;
     const body = await req.json();
-    const { proxy, profileName, profileStatus, profilePic, allowCampaigns, maxDailyLimit, warmupStage, companyId } = body;
+    const { proxy, profileName, profileStatus, profilePic, allowCampaigns, maxDailyLimit, warmupStage, companyId, autoWarmup } = body;
 
     const dbInst = await prisma.whatsAppInstance.findUnique({
       where: { name },
@@ -222,6 +222,9 @@ export async function PATCH(req: Request, { params }: Params) {
     }
     if (companyId !== undefined) {
       dataToUpdate.companyId = companyId || null;
+    }
+    if (autoWarmup !== undefined) {
+      dataToUpdate.autoWarmup = Boolean(autoWarmup);
     }
 
     const updatedInst = await prisma.whatsAppInstance.update({

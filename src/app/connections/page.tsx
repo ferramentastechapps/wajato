@@ -69,6 +69,8 @@ interface Instance {
   // Controle de disparo em massa
   allowCampaigns: boolean;
   isMatured?: boolean;
+  // Auto-aquecimento ao conectar
+  autoWarmup?: boolean;
   // Empresa vinculada (define qual agente/config do chatbot responde neste chip)
   companyId: string | null;
 }
@@ -143,6 +145,8 @@ export default function ConnectionsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newInstanceName, setNewInstanceName] = useState('');
   const [proxy, setProxy] = useState('');
+  const [selectedProxyId, setSelectedProxyId] = useState('');
+  const [availableProxies, setAvailableProxies] = useState<Array<{id: string; url: string; name: string | null; inUse: boolean}>>([]);
   const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
@@ -382,6 +386,59 @@ export default function ConnectionsPage() {
     }
   };
 
+  // Estados para controle de Auto-Warmup por chip
+  const [autoWarmupState, setAutoWarmupState] = useState<Record<string, boolean>>({});
+  const [savingAutoWarmup, setSavingAutoWarmup] = useState<Record<string, boolean>>({});
+
+  const handleToggleAutoWarmup = async (name: string, value: boolean) => {
+    setAutoWarmupState(prev => ({ ...prev, [name]: value }));
+    setSavingAutoWarmup(prev => ({ ...prev, [name]: true }));
+    try {
+      const res = await fetch(`/api/whatsapp/instances/${name}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoWarmup: value }),
+      });
+      if (!res.ok) {
+        setAutoWarmupState(prev => {
+          const next = { ...prev };
+          delete next[name];
+          return next;
+        });
+        const data = await res.json();
+        alert(data.error || 'Erro ao atualizar auto-aquecimento.');
+      } else {
+        // Se ativou e chip está conectado, cria campanha agora
+        if (value) {
+          try {
+            await fetch('/api/warmup/auto-create', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ instanceName: name }),
+            });
+          } catch (err) {
+            console.error('Erro ao criar campanha automática:', err);
+          }
+        }
+        await fetchInstances();
+        setAutoWarmupState(prev => {
+          const next = { ...prev };
+          delete next[name];
+          return next;
+        });
+      }
+    } catch {
+      setAutoWarmupState(prev => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+      alert('Erro de conexão ao atualizar auto-aquecimento.');
+    } finally {
+      setSavingAutoWarmup(prev => ({ ...prev, [name]: false }));
+    }
+  };
+
   const fetchInstances = async () => {
     try {
       const res = await fetch('/api/whatsapp/instances');
@@ -449,9 +506,22 @@ export default function ConnectionsPage() {
   useEffect(() => {
     fetchInstances();
     fetchCompanies();
+    fetchAvailableProxies();
     const interval = setInterval(fetchInstances, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const fetchAvailableProxies = async () => {
+    try {
+      const res = await fetch('/api/proxies');
+      if (res.ok) {
+        const data = await res.json();
+        setAvailableProxies(data.filter((p: any) => p.isActive));
+      }
+    } catch (err) {
+      console.error('Erro ao buscar proxies:', err);
+    }
+  };
 
   const handleCreateInstance = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -462,14 +532,30 @@ export default function ConnectionsPage() {
       return;
     }
 
+    // Determina qual proxy usar
+    let finalProxy = proxy.trim();
+    if (selectedProxyId === 'auto') {
+      // Pega primeiro proxy livre
+      const freeProxy = availableProxies.find(p => !p.inUse);
+      if (freeProxy) {
+        finalProxy = freeProxy.url;
+      }
+    } else if (selectedProxyId) {
+      // Usa proxy selecionado
+      const selected = availableProxies.find(p => p.id === selectedProxyId);
+      if (selected) {
+        finalProxy = selected.url;
+      }
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch('/api/whatsapp/instances', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           name: newInstanceName.trim(),
-          proxy: proxy.trim() || null
+          proxy: finalProxy || null
         }),
       });
       const data = await res.json();
@@ -477,7 +563,9 @@ export default function ConnectionsPage() {
         setIsModalOpen(false);
         setNewInstanceName('');
         setProxy('');
+        setSelectedProxyId('');
         await fetchInstances();
+        await fetchAvailableProxies(); // Atualiza lista de proxies
       } else {
         setModalError(data.error || 'Erro ao criar instância.');
       }
@@ -571,6 +659,23 @@ export default function ConnectionsPage() {
     navigator.clipboard.writeText(text);
     setCopiedInstance(name);
     setTimeout(() => setCopiedInstance(null), 2000);
+  };
+
+  const handleForceSync = async (name: string) => {
+    setActionLoading(name);
+    try {
+      const res = await fetch(`/api/whatsapp/instances/${name}/sync`, { method: 'POST' });
+      if (res.ok) {
+        await fetchInstances();
+      } else {
+        alert('Falha ao sincronizar status da instância');
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao sincronizar');
+    } finally {
+      setActionLoading(null);
+    }
   };
 
   // Estatísticas do topo
@@ -1338,6 +1443,81 @@ export default function ConnectionsPage() {
                         );
                       })()}
 
+                      {/* ── Toggle: Auto-Aquecimento ao Conectar ── */}
+                      {(() => {
+                        const autoWarmup = autoWarmupState[inst.name] !== undefined
+                          ? autoWarmupState[inst.name]
+                          : (inst.autoWarmup ?? false);
+                        const isSaving = savingAutoWarmup[inst.name];
+                        return (
+                          <div style={{
+                            padding: '0.6rem 0.8rem',
+                            background: autoWarmup
+                              ? 'rgba(251,146,60,0.06)'
+                              : 'rgba(100,116,139,0.06)',
+                            border: `1px solid ${autoWarmup ? 'rgba(251,146,60,0.2)' : 'rgba(100,116,139,0.12)'}`,
+                            borderRadius: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            transition: 'all 0.3s ease',
+                          }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                color: autoWarmup ? '#fb923c' : 'rgba(255,255,255,0.55)',
+                                display: 'flex', alignItems: 'center', gap: '5px',
+                                marginBottom: '2px',
+                              }}>
+                                <Flame size={13} style={{ color: autoWarmup ? '#fb923c' : 'rgba(255,255,255,0.4)' }} />
+                                {autoWarmup ? 'Auto-Aquecimento Ativo' : 'Auto-Aquecimento Desligado'}
+                                {isSaving && <span style={{ fontSize: '0.6rem', color: '#94a3b8' }}>Salvando...</span>}
+                              </div>
+                              <div style={{ fontSize: '0.62rem', color: '#9ca3af' }}>
+                                {autoWarmup
+                                  ? '✓ Inicia campanha de aquecimento automaticamente ao conectar'
+                                  : 'Você terá que criar campanhas de aquecimento manualmente'}
+                              </div>
+                            </div>
+                            {/* Toggle Switch */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleAutoWarmup(inst.name, !autoWarmup)}
+                              disabled={isSaving}
+                              title={autoWarmup ? 'Desativar auto-aquecimento' : 'Ativar auto-aquecimento'}
+                              style={{
+                                position: 'relative',
+                                width: '40px',
+                                height: '22px',
+                                borderRadius: '11px',
+                                border: 'none',
+                                cursor: isSaving ? 'not-allowed' : 'pointer',
+                                background: autoWarmup ? '#fb923c' : 'rgba(255,255,255,0.15)',
+                                transition: 'background 0.3s ease',
+                                padding: 0,
+                                flexShrink: 0,
+                                opacity: isSaving ? 0.6 : 1,
+                              }}
+                            >
+                              <span style={{
+                                position: 'absolute',
+                                top: '3px',
+                                left: autoWarmup ? '21px' : '3px',
+                                width: '16px',
+                                height: '16px',
+                                borderRadius: '50%',
+                                background: 'white',
+                                transition: 'left 0.3s ease',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                                display: 'block',
+                              }} />
+                            </button>
+                          </div>
+                        );
+                      })()}
+
                       {/* ── Empresa vinculada (agente do chatbot) ── */}
                       <div style={{
                         padding: '0.6rem 0.8rem',
@@ -1650,15 +1830,44 @@ export default function ConnectionsPage() {
                   display: 'flex',
                   gap: '0.5rem',
                 }}>
+                  {isInitializing && (
+                    <div style={{
+                      flex: 1,
+                      padding: '0.5rem',
+                      background: 'rgba(251,191,36,0.1)',
+                      border: '1px solid rgba(251,191,36,0.3)',
+                      borderRadius: '6px',
+                      fontSize: '0.7rem',
+                      color: '#fbbf24',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                    }}>
+                      <AlertTriangle size={12} />
+                      <span>Travado em "Iniciando"? Clique para forçar sincronização →</span>
+                    </div>
+                  )}
+
                   {isConnected ? (
                     <button
                       className="btn btn-secondary"
-                      style={{ flex: 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                      style={{ flex: isInitializing ? 'none' : 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
                       onClick={() => handleLogout(inst.name)}
                       disabled={isActLoading}
                     >
                       <LogOut size={13} />
                       Desconectar
+                    </button>
+                  ) : isInitializing ? (
+                    <button
+                      className="btn btn-primary"
+                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                      onClick={() => handleForceSync(inst.name)}
+                      disabled={isActLoading}
+                      title="Forçar sincronização de status"
+                    >
+                      <RefreshCw size={13} className={isActLoading ? 'spin' : ''} />
+                      {isActLoading ? 'Sincronizando...' : 'Forçar Sync'}
                     </button>
                   ) : (
                     <button
@@ -1701,53 +1910,131 @@ export default function ConnectionsPage() {
             </div>
 
             <form onSubmit={handleCreateInstance} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
+              {/* Alerta de Proxy PRIMEIRO */}
+              <div style={{
+                padding: '0.75rem',
+                background: 'rgba(239,68,68,0.08)',
+                border: '1px solid rgba(239,68,68,0.25)',
+                borderRadius: '8px',
+                fontSize: '0.75rem',
+                color: 'rgba(255,255,255,0.75)',
+                display: 'flex', alignItems: 'flex-start', gap: '0.5rem',
+              }}>
+                <AlertTriangle size={16} color="#ef4444" style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  <strong style={{ color: '#ef4444', display: 'block', marginBottom: 4 }}>⚠️ Configure proxy ANTES de conectar!</strong>
+                  <span style={{ fontSize: '0.7rem', lineHeight: 1.4 }}>
+                    Sem proxy dedicado, todos os chips usam o mesmo IP do servidor — a Meta detecta e bane em cascata. Proxy protege cada número com IP único.
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                  <label style={{ fontSize: '0.8rem', color: '#10b981', fontWeight: 700, margin: 0 }}>
+                    🌐 Proxy de Conexão (Recomendado)
+                  </label>
+                </div>
+
+                {availableProxies.length > 0 ? (
+                  <>
+                    <select
+                      className="form-control"
+                      style={{
+                        width: '100%',
+                        padding: '0.5rem',
+                        background: 'rgba(16,185,129,0.05)',
+                        border: `2px solid ${selectedProxyId ? '#10b981' : 'rgba(239,68,68,0.3)'}`,
+                        borderRadius: '6px',
+                        color: '#fff',
+                        outline: 'none',
+                        marginBottom: '0.5rem',
+                        fontSize: '0.85rem'
+                      }}
+                      value={selectedProxyId}
+                      onChange={e => {
+                        setSelectedProxyId(e.target.value);
+                        setProxy(''); // Limpa input manual
+                      }}
+                    >
+                      <option value="" style={{ background: '#1a1a1a', color: '#fff' }}>
+                        Selecione um proxy cadastrado ou digite abaixo
+                      </option>
+                      <option value="auto" style={{ background: '#1a1a1a', color: '#10b981', fontWeight: 700 }}>
+                        🎯 Usar próximo proxy livre automaticamente ({availableProxies.filter(p => !p.inUse).length} disponíveis)
+                      </option>
+                      {availableProxies.map(p => (
+                        <option key={p.id} value={p.id} disabled={p.inUse} style={{ background: '#1a1a1a', color: p.inUse ? '#666' : '#fff' }}>
+                          {p.inUse ? '🔴 ' : '🟢 '}
+                          {p.name || p.url.split('@')[1] || p.url.substring(0, 30)}
+                          {p.inUse ? ' (em uso)' : ''}
+                        </option>
+                      ))}
+                    </select>
+
+                    {!selectedProxyId && (
+                      <>
+                        <div style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', marginBottom: '0.5rem', textAlign: 'center' }}>
+                          ou digite manualmente:
+                        </div>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Ex: http://usuario:senha@ip:porta"
+                          value={proxy}
+                          onChange={e => setProxy(e.target.value)}
+                          style={{
+                            width: '100%',
+                            padding: '0.5rem',
+                            background: 'rgba(16,185,129,0.05)',
+                            border: `2px solid ${proxy ? '#10b981' : 'rgba(239,68,68,0.3)'}`,
+                            borderRadius: '6px',
+                            color: '#fff',
+                            outline: 'none'
+                          }}
+                        />
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="Ex: http://usuario:senha@ip:porta"
+                    value={proxy}
+                    onChange={e => setProxy(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '0.5rem',
+                      background: 'rgba(16,185,129,0.05)',
+                      border: `2px solid ${proxy ? '#10b981' : 'rgba(239,68,68,0.3)'}`,
+                      borderRadius: '6px',
+                      color: '#fff',
+                      outline: 'none'
+                    }}
+                  />
+                )}
+
+                <small style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.68rem', marginTop: 4, display: 'block' }}>
+                  Suporta HTTP, HTTPS ou SOCKS5. Formato: http://user:pass@host:port
+                </small>
+              </div>
+
               <div>
                 <label style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', marginBottom: 6, display: 'block' }}>
-                  Nome Identificador da Instância (Apenas letras e números)
+                  Nome Identificador da Instância
                 </label>
                 <input
                   type="text"
                   className="form-input"
                   required
-                  placeholder="Ex: vendas-1, suporte-sp"
+                  placeholder="Ex: vendas-1, suporte-sp, carolina"
                   value={newInstanceName}
                   onChange={e => setNewInstanceName(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))}
                 />
-              </div>
-
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)', margin: 0 }}>
-                    Proxy de Conexão (Opcional)
-                  </label>
-                </div>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="Ex: http://usuario:senha@ip:porta"
-                  value={proxy}
-                  onChange={e => setProxy(e.target.value)}
-                  style={{ width: '100%', padding: '0.5rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '6px', color: '#fff', outline: 'none' }}
-                />
                 <small style={{ color: 'rgba(255,255,255,0.3)', fontSize: '0.68rem', marginTop: 2, display: 'block' }}>
-                  Suporta HTTP ou SOCKS5 para evitar bloqueios de IP pela Meta.
+                  Apenas letras minúsculas, números, hífen e underscore
                 </small>
-              </div>
-
-              {/* Dica de proteção no modal */}
-              <div style={{
-                padding: '0.5rem 0.7rem',
-                background: 'rgba(59,130,246,0.06)',
-                border: '1px solid rgba(59,130,246,0.12)',
-                borderRadius: '6px',
-                fontSize: '0.7rem',
-                color: 'rgba(255,255,255,0.5)',
-                display: 'flex', alignItems: 'flex-start', gap: '0.4rem',
-              }}>
-                <Info size={14} color="#3b82f6" style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>
-                  <strong style={{ color: '#3b82f6' }}>Dica:</strong> Configure um proxy ao cadastrar para proteger seu número desde o início. Chips sem proxy compartilham o IP do servidor.
-                </span>
               </div>
 
               {modalError && (

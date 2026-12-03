@@ -15,6 +15,7 @@ export async function GET() {
         group: { select: { id: true, name: true } },
         segment: { select: { id: true, name: true } },
         template: { select: { id: true, name: true, imageUrl: true } },
+        followUpTemplate: { select: { id: true, name: true, imageUrl: true } },
         company: { select: { id: true, name: true, segment: true } },
         _count: {
           select: { logs: true },
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { name, templateId, groupId, segmentId, companyId, delayMin, delayMax, messageVariants, batchSize, batchCooldown, startHour, endHour, allowedDays, instanceMode, instanceNames, scheduledAt } = result.data;
+    const { name, templateId, groupId, segmentId, companyId, delayMin, delayMax, messageVariants, batchSize, batchCooldown, startHour, endHour, allowedDays, instanceMode, instanceNames, scheduledAt, followUpEnabled, followUpTemplateId, followUpDelayHours } = result.data;
 
     // Se companyId não foi informado, busca a empresa padrão
     let finalCompanyId = companyId;
@@ -105,6 +106,9 @@ export async function POST(request: Request) {
       data: {
         name,
         templateId,
+        followUpEnabled: !!followUpEnabled,
+        followUpTemplateId: followUpEnabled && followUpTemplateId ? followUpTemplateId : null,
+        followUpDelayHours: followUpDelayHours || 24,
         groupId: groupId || null,
         segmentId: segmentId || null,
         companyId: finalCompanyId || null,
@@ -125,6 +129,7 @@ export async function POST(request: Request) {
         group: { select: { name: true } },
         segment: { select: { name: true } },
         template: { select: { name: true } },
+        followUpTemplate: { select: { name: true } },
         company: { select: { name: true } },
       },
     });

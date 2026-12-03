@@ -9,6 +9,7 @@ import { messageQueue, queueMessage } from '../lib/queue';
 import { resolveContactsForSegment } from '../lib/segment-resolver';
 import { logger } from '../lib/logger';
 import { runProxySelfHealer } from '../lib/proxy-healer';
+import { runNetworkWarmup } from './network-warmup-worker';
 import { isSameCalendarDayInBRT, getRampUpTarget, isWeekend, allocateDailyQuota, getCurrentShift } from '../lib/warmup-schedule';
 
 logger.info('Worker de agendamento de campanhas (Scheduler) iniciado.');
@@ -453,4 +454,11 @@ setInterval(() => {
   );
 }, PROXY_CHECK_INTERVAL_MS);
 
+// Network Warmup: Chips conversam entre si automaticamente
+// Processa fila a cada 5min e agenda mensagens do dia
+setInterval(() => {
+  runNetworkWarmup().catch(err =>
+    logger.error('[Scheduler] Erro no Network Warmup:', err)
+  );
+}, 5 * 60 * 1000); // A cada 5 minutos
 

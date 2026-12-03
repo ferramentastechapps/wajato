@@ -113,10 +113,11 @@ export async function getNextWhatsAppInstance(
           // Ignora silenciosamente se Redis oscilar
         }
 
-        // Score ponderado: Menos msgs enviadas hoje dá pontuação alta + saúde + bônus de engajamento do horário
+        // Score ponderado: Prioriza chips com menor % de capacidade usada (distribui carga uniformemente)
         const maxCap = inst.dailyLimitToday || inst.maxDailyLimit || MAX_DAILY_MESSAGES_PER_CHIP;
-        const volumeScore = Math.max(0, maxCap - inst.dailyMsgCount);
-        const compositeScore = inst.healthScore * 1.5 + volumeScore * 1.0 + hourBonus;
+        const usagePercent = (inst.dailyMsgCount / maxCap) * 100;
+        const capacityScore = Math.max(0, 100 - usagePercent); // 100 pontos para chip vazio, 0 para chip no limite
+        const compositeScore = inst.healthScore * 0.3 + capacityScore * 3.0 + hourBonus;
 
         return {
           instance: inst,
