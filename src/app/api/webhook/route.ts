@@ -8,6 +8,7 @@ import { recordChipReadEngagement } from '@/lib/chip-router';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
+import { notifyNewInboundMessage } from '@/lib/push';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -221,6 +222,30 @@ export async function POST(request: Request) {
             null;
 
           console.log(`[Webhook Debug] Mensagem de ${phone} (isFromMe:${isFromMe}, grupo:${isGroupMessage}, status:${isStatusUpdate}): "${messageText}" pushName:"${pushName}"`);
+
+          // Push (PWA): avisa os aparelhos inscritos sobre nova mensagem de
+          // cliente em conversa direta (grupos e status não notificam; o
+          // anti-spam e o filtro de chips da casa ficam em lib/push.ts).
+          if (!isStatusUpdate && (isDirectMessage || isLidMessage) && phone) {
+            void notifyNewInboundMessage({
+              instanceName,
+              phone,
+              pushName: pushName && !pushName.includes('@') ? pushName : null,
+              body:
+                messageText ||
+                (isAudio
+                  ? '[Áudio]'
+                  : isSticker
+                    ? '[Figurinha]'
+                    : msg?.imageMessage
+                      ? '[Imagem]'
+                      : msg?.videoMessage
+                        ? '[Vídeo]'
+                        : msg?.documentMessage
+                          ? '[Documento]'
+                          : 'Nova mensagem'),
+            });
+          }
 
           // Se for uma atualização de Status do WhatsApp, salva e continua
           if (isStatusUpdate) {
