@@ -536,9 +536,10 @@ export async function POST(request: Request) {
                         const chosenVariant = allVariants[Math.floor(Math.random() * allVariants.length)];
                         const mainMessageText = formatMessageText(chosenVariant, { name: contactName, link: groupLink });
 
-                        const { evolutionApi } = await import('@/lib/evolution');
+                        const { evolutionApi, extractSentMessageId } = await import('@/lib/evolution');
+                        let mainSendRes: any = null;
                         if (template.imageUrl) {
-                          await evolutionApi.sendMediaMessage(
+                          mainSendRes = await evolutionApi.sendMediaMessage(
                             instanceName,
                             phone,
                             template.imageUrl,
@@ -546,8 +547,9 @@ export async function POST(request: Request) {
                             mainMessageText
                           );
                         } else {
-                          await evolutionApi.sendTextMessage(instanceName, phone, mainMessageText);
+                          mainSendRes = await evolutionApi.sendTextMessage(instanceName, phone, mainMessageText);
                         }
+                        const mainMessageId = extractSentMessageId(mainSendRes);
 
                         await prisma.messageLog.update({
                           where: { id: pendingHookLog.id },
@@ -555,6 +557,7 @@ export async function POST(request: Request) {
                             status: 'SENT',
                             sentAt: new Date(),
                             error: null,
+                            ...(mainMessageId ? { messageId: mainMessageId } : {}),
                           },
                         });
 
@@ -625,6 +628,84 @@ export async function POST(request: Request) {
       }
     }
 
+    // ── RECEIPT (Evolution Go): confirmação de entrega/leitura ─────────────
+    // A Go (whatsmeow) NÃO emite MESSAGES_UPDATE: ela emite o evento "Receipt"
+    // com payload.state = "Delivered" | "Read" | "ReadSelf" e
+    // data.MessageIDs[] trazendo os IDs das mensagens confirmadas. E esse
+    // evento só é despachado se a instância assinar READ_RECEIPT na conexão
+    // (ver setWebhook em lib/evolution.ts). O casamento é pelo messageId
+    // salvo no envio — sem ele, entregue/lido nunca andava (ficava 0).
+    if (eventUpper === 'RECEIPT') {
+      const receiptState = String((payload as any)?.state || data?.Type || data?.type || '');
+      const normalizedState = receiptState.trim().toLowerCase();
+      let receiptTarget: 'DELIVERED' | 'READ' | null = null;
+      if (normalizedState === 'read' || normalizedState === 'read-self' || normalizedState === 'readself' || normalizedState === 'played') {
+        receiptTarget = 'READ';
+      } else if (normalizedState === 'delivered' || normalizedState === '') {
+        // whatsmeow usa "" para delivered; a Go preenche "Delivered" no state
+        receiptTarget = 'DELIVERED';
+      }
+
+      const rawIds: any[] = Array.isArray(data?.MessageIDs)
+        ? data.MessageIDs
+        : Array.isArray(data?.messageIds)
+          ? data.messageIds
+          : data?.MessageID
+            ? [data.MessageID]
+            : data?.messageId
+              ? [data.messageId]
+              : [];
+
+      if (receiptTarget && rawIds.length > 0) {
+        // Resolve a instância para registrar o engajamento de leitura do chip
+        let receiptInstanceName: string | null = payload.instance || payload.instanceName || data?.instance || null;
+        if (!receiptInstanceName && payload.instanceId) {
+          try {
+            const inst = await prisma.whatsAppInstance.findFirst({
+              where: { OR: [{ id: payload.instanceId }, { name: payload.instanceId }] },
+              select: { name: true },
+            });
+            if (inst?.name) receiptInstanceName = inst.name;
+          } catch {}
+        }
+
+        const statusOrder: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
+        const targetOrder = receiptTarget === 'READ' ? 3 : 2;
+
+        for (const rawId of rawIds) {
+          if (typeof rawId !== 'string' || !rawId) continue;
+          try {
+            const log = await prisma.messageLog.findFirst({ where: { messageId: rawId } });
+            if (log) {
+              // Nunca regride: FAILED é terminal e READ não volta p/ DELIVERED
+              if (log.status !== 'FAILED' && targetOrder > (statusOrder[log.status] ?? 0)) {
+                const updateData: any = { status: receiptTarget };
+                if (receiptTarget === 'DELIVERED') {
+                  updateData.deliveredAt = log.deliveredAt || new Date();
+                } else {
+                  updateData.readAt = log.readAt || new Date();
+                  if (!log.deliveredAt) updateData.deliveredAt = new Date(); // lido implica entregue
+                }
+                await prisma.messageLog.update({ where: { id: log.id }, data: updateData });
+                console.log(`[Webhook] Receipt ${receiptTarget} -> MessageLog ${log.id} (msgId: ${rawId})`);
+                if (receiptTarget === 'READ' && receiptInstanceName) {
+                  recordChipReadEngagement(receiptInstanceName).catch(() => {});
+                }
+              }
+            } else {
+              // Aquecimento também guarda o messageId real no WarmupLog
+              const warmupLog = await prisma.warmupLog.findFirst({ where: { messageId: rawId } });
+              if (warmupLog && warmupLog.status !== 'FAILED' && targetOrder > (statusOrder[warmupLog.status] ?? 1)) {
+                await prisma.warmupLog.update({ where: { id: warmupLog.id }, data: { status: receiptTarget } });
+              }
+            }
+          } catch (receiptErr: any) {
+            console.error('[Webhook] Erro ao processar Receipt:', receiptErr?.message);
+          }
+        }
+      }
+    }
+
     // ── MESSAGES_UPDATE / SEND_MESSAGE: atualização de status de entrega/leitura ─────
     if (eventUpper === 'MESSAGES_UPDATE' || eventUpper === 'SEND_MESSAGE') {
       const messageData = data?.message || data;
@@ -656,40 +737,64 @@ export async function POST(request: Request) {
           } catch {}
         }
 
-        // Atualiza MessageLog de campanhas normais
-        const contact = await prisma.contact.findUnique({ where: { phone } });
-        if (contact) {
-          const log = await prisma.messageLog.findFirst({
-            where: {
-              contactId: contact.id,
-              status: { in: ['PENDING', 'SENT', 'DELIVERED'] },
-            },
-            orderBy: { updatedAt: 'desc' },
-          });
+        // Atualiza MessageLog de campanhas normais.
+        // Casamento preferencial: pelo messageId salvo no envio (exato).
+        // Fallback (logs antigos, sem messageId): heurística por telefone.
+        let log: any = null;
+        let matchedById = false;
+        if (updatedMessageId) {
+          log = await prisma.messageLog.findFirst({ where: { messageId: updatedMessageId } });
+          matchedById = Boolean(log);
+        }
+        if (!log) {
+          const contact = await prisma.contact.findUnique({ where: { phone } });
+          if (contact) {
+            log = await prisma.messageLog.findFirst({
+              where: {
+                contactId: contact.id,
+                status: { in: ['PENDING', 'SENT', 'DELIVERED'] },
+              },
+              orderBy: { updatedAt: 'desc' },
+            });
+          }
+        }
 
-          if (log) {
-            let newStatus = log.status;
-            const updateData: any = {};
+        if (log && log.status !== 'FAILED') {
+          // Mapa de ack (Baileys): 2/SERVER_ACK = chegou ao servidor (segue
+          // SENT), 3/DELIVERY_ACK = entregue, 4/READ = lido, 5/PLAYED = lido
+          // (mídia), 0/ERROR = erro de entrega.
+          let newStatus = log.status;
+          const updateData: any = {};
 
-            if (status === 2 || status === 'DELIVERY_ACK' || status === 'DELIVERED') {
-              newStatus = 'DELIVERED';
-              updateData.deliveredAt = new Date();
-            } else if (status === 3 || status === 'READ') {
-              newStatus = 'READ';
-              updateData.readAt = new Date();
+          if (status === 3 || status === 'DELIVERY_ACK' || status === 'DELIVERED') {
+            newStatus = 'DELIVERED';
+            updateData.deliveredAt = log.deliveredAt || new Date();
+          } else if (status === 4 || status === 5 || status === 'READ' || status === 'PLAYED') {
+            newStatus = 'READ';
+            updateData.readAt = log.readAt || new Date();
+            if (!log.deliveredAt) updateData.deliveredAt = new Date(); // lido implica entregue
 
-              // Registra engajamento positivo de leitura no chip router
-              const instanceName = payload.instance || data?.instance;
-              if (instanceName) {
-                recordChipReadEngagement(instanceName).catch(() => {});
-              }
+            // Registra engajamento positivo de leitura no chip router
+            const instanceName = payload.instance || data?.instance;
+            if (instanceName) {
+              recordChipReadEngagement(instanceName).catch(() => {});
             }
+          } else if ((status === 0 || status === 'ERROR') && matchedById) {
+            // Erro de entrega só é aplicado com casamento exato por messageId
+            newStatus = 'FAILED';
+            updateData.error = 'Erro de entrega reportado pelo WhatsApp';
+          }
 
-            if (newStatus !== log.status) {
-              updateData.status = newStatus;
-              await prisma.messageLog.update({ where: { id: log.id }, data: updateData });
-              console.log(`[Webhook] MessageLog ${log.id} -> ${newStatus}`);
-            }
+          // Nunca regride um status mais avançado
+          const statusOrder: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4 };
+          const advances = newStatus === 'FAILED'
+            ? log.status === 'SENT' || log.status === 'PENDING'
+            : (statusOrder[newStatus] ?? 0) > (statusOrder[log.status] ?? 0);
+
+          if (newStatus !== log.status && advances) {
+            updateData.status = newStatus;
+            await prisma.messageLog.update({ where: { id: log.id }, data: updateData });
+            console.log(`[Webhook] MessageLog ${log.id} -> ${newStatus}`);
           }
         }
       }
