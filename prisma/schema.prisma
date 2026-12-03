@@ -150,6 +150,7 @@ model MessageLog {
   contactId     String
   contact       Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
   status        MessageStatus @default(PENDING)
+  messageId     String?       // ID da mensagem no WhatsApp (retornado no envio; casa os eventos de entregue/lido do webhook)
   hookStatus    String?       // PENDING, SENT, REPLIED, SKIPPED
   hookSentAt    DateTime?
   hookRepliedAt DateTime?
@@ -158,6 +159,8 @@ model MessageLog {
   deliveredAt   DateTime?
   readAt        DateTime?
   updatedAt     DateTime      @updatedAt
+
+  @@index([messageId])
 }
 
 model WhatsAppInstance {
