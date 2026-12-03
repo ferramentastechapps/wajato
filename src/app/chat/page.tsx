@@ -7,7 +7,7 @@ import {
   MessageSquare, Send, User, Users, Loader2, AlertCircle, Search,
   Paperclip, Smile, MoreVertical, Phone, Video as VideoIcon,
   CheckCheck, Check, Clock, FileText, Play, Pause, Download, Volume2, X,
-  ChevronDown, Reply, Copy, Star, Forward, Info, CircleDot, Plus, UserPlus,
+  ChevronDown, ChevronLeft, Reply, Copy, Star, Forward, Info, CircleDot, Plus, UserPlus,
   Columns, DollarSign, Tag, StickyNote, Zap, ExternalLink, Bot, Image as ImageIcon,
 } from 'lucide-react';
 
@@ -1436,6 +1436,26 @@ export default function ChatPage() {
         textarea::-webkit-scrollbar { display:none; }
         .wa-ctx-item:hover { background:rgba(255,255,255,0.07) !important; }
         .chat-override { margin:-2rem; }
+        .wa-back-btn { display:none; }
+        /* Mobile: uma coluna por vez — lista OU conversa (com botão de voltar) */
+        @media (max-width: 768px) {
+          .page-container:has(.chat-override) { padding-bottom: 0; }
+          .chat-override {
+            margin: -1.25rem;
+            grid-template-columns: 1fr !important;
+            height: calc(100dvh - var(--header-height) - var(--bottomnav-height, 60px)) !important;
+          }
+          .wa-chat-pane { position: relative; display: none !important; }
+          .chat-override.chat-open .wa-list-pane { display: none !important; }
+          .chat-override.chat-open .wa-chat-pane { display: flex !important; }
+          .wa-back-btn { display: flex !important; }
+          .wa-info-drawer {
+            position: absolute !important;
+            inset: 0;
+            width: 100% !important;
+            z-index: 30;
+          }
+        }
       `}</style>
 
       {/* Hidden file input for media attachments */}
@@ -1447,10 +1467,10 @@ export default function ChatPage() {
         accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.xls,.xlsx"
       />
 
-      <div className="chat-override" style={{ display: 'grid', gridTemplateColumns: '370px 1fr', height: 'calc(100vh - var(--header-height) - 1px)', overflow: 'hidden', background: C.bg }}>
+      <div className={`chat-override${selChat ? ' chat-open' : ''}`} style={{ display: 'grid', gridTemplateColumns: '370px 1fr', height: 'calc(100vh - var(--header-height) - 1px)', overflow: 'hidden', background: C.bg }}>
 
         {/* ════ SIDEBAR ════ */}
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.sidebar, borderRight: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden' }}>
+        <div className="wa-list-pane" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.sidebar, borderRight: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden' }}>
 
           {/* Instance Header & Status trigger */}
           <div style={{ padding: '0.75rem 1rem 0.5rem', borderBottom: '1px solid rgba(255,255,255,0.04)', flexShrink: 0 }}>
@@ -1637,7 +1657,7 @@ export default function ChatPage() {
         </div>
 
         {/* ════ CHAT PANEL ════ */}
-        <div style={{ display: 'flex', height: '100%', minWidth: 0, overflow: 'hidden' }}>
+        <div className="wa-chat-pane" style={{ display: 'flex', height: '100%', minWidth: 0, overflow: 'hidden' }}>
           {/* Main Chat Column */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, overflow: 'hidden', position: 'relative' }}>
             {selChat ? (
@@ -1645,7 +1665,16 @@ export default function ChatPage() {
                 {/* Header */}
                 <div style={{ padding: '0.55rem 1.2rem', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: C.panel, flexShrink: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', cursor: 'pointer', flex: 1, minWidth: 0 }} onClick={() => setShowInfo(v => !v)}>
-                    <Avatar 
+                    <button
+                      type="button"
+                      className="wa-back-btn"
+                      aria-label="Voltar para a lista de conversas"
+                      onClick={(e) => { e.stopPropagation(); setSelChat(null); }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.8)', alignItems: 'center', justifyContent: 'center', padding: 8, marginLeft: -8, flexShrink: 0 }}
+                    >
+                      <ChevronLeft size={24} />
+                    </button>
+                    <Avatar
                       name={selChat.name && !selChat.name.includes('@') ? selChat.name : (selChat.phoneNumber ? `+${selChat.phoneNumber}` : selChat.id.split('@')[0])} 
                       src={selChat.profilePicUrl}
                       size={38} 
@@ -2015,7 +2044,7 @@ export default function ChatPage() {
 
           {/* ════ CRM & CONTACT INTELLIGENCE DRAWER ════ */}
           {showInfo && selChat && (
-            <div style={{ width: 350, background: '#0d1b22', borderLeft: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', animation: 'wa-slideRight 0.22s ease', overflow: 'hidden', flexShrink: 0 }}>
+            <div className="wa-info-drawer" style={{ width: 350, background: '#0d1b22', borderLeft: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', animation: 'wa-slideRight 0.22s ease', overflow: 'hidden', flexShrink: 0 }}>
               <div style={{ padding: '0.9rem 1.1rem', borderBottom: '1px solid rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Columns size={16} color={C.green} />

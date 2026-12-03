@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import MobileBottomNav from './MobileBottomNav';
 import { X } from 'lucide-react';
 
 interface Notification {
@@ -178,6 +179,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
           {children}
         </main>
       </div>
+
+      {/* Barra de navegação inferior (só no mobile) */}
+      <MobileBottomNav />
 
       {/* Toasts flutuantes no canto inferior direito */}
       <div className="toast-container">
