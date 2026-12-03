@@ -1,7 +1,7 @@
 import { Worker, Job } from 'bullmq';
 import { redisConfiguration } from '../lib/redis';
 import { prisma } from '../lib/prisma';
-import { evolutionApi } from '../lib/evolution';
+import { evolutionApi, extractSentMessageId } from '../lib/evolution';
 import { MessageJobData, queueMessage } from '../lib/queue';
 import { MAX_DAILY_MESSAGES_PER_CHIP } from '../lib/chip-router';
 import { getNextWhatsAppInstance, reportChipSuccess, reportChipFailure } from '../lib/chip-router';
@@ -345,19 +345,21 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
 
     // 5. Executa o envio pela Evolution API com suporte a fallback de chip alternativo
     let sentSuccess = false;
+    let sentMessageId: string | null = null;
     let lastErrorMsg = '';
 
     try {
       if (log.campaign.template.imageUrl) {
         // Envia mensagem de mídia (Imagem) com legenda
         try {
-          await evolutionApi.sendMediaMessage(
+          const mediaRes = await evolutionApi.sendMediaMessage(
             activeInstanceName,
             phone,
             log.campaign.template.imageUrl,
             'image',
             messageText
           );
+          sentMessageId = extractSentMessageId(mediaRes);
         } catch (mediaErr: any) {
           const isTransient = isTransientSocketError(mediaErr?.message);
           logger.warn(`[Worker] Falha ao enviar mídia (${mediaErr?.message}).`, {
@@ -373,11 +375,13 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
           }
 
           // Se for erro de mídia (ex: formato/url), tenta texto simples de segurança no mesmo chip
-          await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+          const textRes = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+          sentMessageId = extractSentMessageId(textRes);
         }
       } else {
         // Envia texto simples
-        await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+        const textRes = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
+        sentMessageId = extractSentMessageId(textRes);
       }
 
       sentSuccess = true;
@@ -408,22 +412,25 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
         try {
           if (log.campaign.template.imageUrl) {
             try {
-              await evolutionApi.sendMediaMessage(
+              const mediaRes = await evolutionApi.sendMediaMessage(
                 fallbackInstance,
                 phone,
                 log.campaign.template.imageUrl,
                 'image',
                 messageText
               );
+              sentMessageId = extractSentMessageId(mediaRes);
             } catch (mediaFbErr: any) {
               if (isTransientSocketError(mediaFbErr?.message)) {
                 throw mediaFbErr;
               }
               logger.warn(`[Worker Fallback] Falha na mídia no chip reserva (${mediaFbErr?.message}). Enviando texto simples.`);
-              await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+              const textRes = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+              sentMessageId = extractSentMessageId(textRes);
             }
           } else {
-            await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+            const textRes = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
+            sentMessageId = extractSentMessageId(textRes);
           }
 
           sentSuccess = true;
@@ -438,13 +445,15 @@ export async function processMessageJob(job: Job<MessageJobData>): Promise<void>
     }
 
     if (sentSuccess) {
-      // 6. Atualiza o status no banco local para SENT
+      // 6. Atualiza o status no banco local para SENT (com o messageId do
+      // WhatsApp, que é a chave dos eventos de entregue/lido do webhook)
       await prisma.messageLog.update({
         where: { id: messageLogId },
         data: {
           status: 'SENT',
           sentAt: new Date(),
           error: null,
+          ...(sentMessageId ? { messageId: sentMessageId } : {}),
         },
       });
 

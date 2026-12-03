@@ -55,12 +55,34 @@ export interface ConnectionStateResponse {
   };
 }
 
+/**
+ * Extrai o ID da mensagem no WhatsApp da resposta de envio da Evolution.
+ * - Evolution Node (Baileys): { key: { id } } ou { id }
+ * - Evolution Go (whatsmeow): { data: { Info: { ID } } } (corpo completo da
+ *   resposta) ou { Info: { ID } } (quando o chamador já desceu um nível)
+ */
+export function extractSentMessageId(data: any): string | null {
+  const first = Array.isArray(data) ? data[0] : data;
+  if (!first || typeof first !== 'object') return null;
+  const id =
+    first?.key?.id ||
+    first?.id ||
+    first?.data?.Info?.ID ||
+    first?.data?.Info?.id ||
+    first?.Info?.ID ||
+    first?.Info?.id ||
+    first?.data?.key?.id ||
+    first?.data?.id ||
+    null;
+  return typeof id === 'string' && id.trim() ? id : null;
+}
+
 async function registerSentMessage(data: any) {
   try {
     if (!data) return;
     const messages = Array.isArray(data) ? data : [data];
     for (const m of messages) {
-      const id = m?.key?.id || m?.id;
+      const id = extractSentMessageId(m);
       if (id) {
         await sentMessagesCache.add(id);
       }
@@ -83,7 +105,7 @@ async function recordSentChatMessage(instanceName: string, formattedPhone: strin
     phone: formattedPhone,
     fromMe: true,
     body: text,
-    messageId: first?.key?.id || first?.id || null,
+    messageId: extractSentMessageId(first),
   });
 }
 
@@ -536,6 +558,28 @@ export const evolutionApi = {
    * Configura o Webhook na instância do Evolution API para escutar status
    */
   async setWebhook(instanceName: string, webhookUrl: string): Promise<void> {
+    // Evolution Go: a assinatura de eventos é por instância, via
+    // POST /instance/connect { webhookUrl, subscribe }. Sem READ_RECEIPT na
+    // assinatura, a Go descarta os eventos Receipt (entregue/lido) antes de
+    // despachar o webhook — era por isso que as métricas ficavam em 0.
+    // Numa instância já conectada, o connect só atualiza as configurações,
+    // sem reiniciar o cliente. Em Evolution Node essa rota não existe (404)
+    // e seguimos para o /webhook/set abaixo.
+    try {
+      const token = this.getInstanceToken(instanceName);
+      await evolutionClient.post(
+        '/instance/connect',
+        {
+          webhookUrl,
+          subscribe: ['MESSAGE', 'SEND_MESSAGE', 'READ_RECEIPT', 'CONNECTION'],
+        },
+        { headers: { apikey: token } }
+      );
+      console.log(`[Evolution Go] Webhook + eventos (incl. READ_RECEIPT) configurados para ${instanceName}`);
+    } catch (goErr: any) {
+      console.warn(`[Evolution Go] /instance/connect indisponível para ${instanceName} (${goErr?.response?.status || goErr?.message}). Tentando formato Node.`);
+    }
+
     try {
       await evolutionClient.post(`/webhook/set/${instanceName}`, {
         webhook: {

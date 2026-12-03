@@ -1051,6 +1051,94 @@ button, input, select, textarea {
   }
 }
 
+/* --- NAVEGAÇÃO INFERIOR MOBILE + AJUSTES DE TOQUE --- */
+
+:root {
+  --bottomnav-height: 60px;
+}
+
+/* Barra inferior: escondida no desktop, visível só no mobile (media query abaixo) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Barra inferior fixa: navegação principal ao alcance do polegar */
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(var(--bottomnav-height) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    background-color: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+    z-index: 90;
+  }
+
+  .mobile-bottom-nav a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    color: var(--text-secondary);
+    font-size: 0.65rem;
+    font-weight: 600;
+  }
+
+  .mobile-bottom-nav a.active {
+    color: var(--primary);
+  }
+
+  /* Conteúdo não fica escondido atrás da barra inferior */
+  .page-container {
+    padding-bottom: calc(1.25rem + var(--bottomnav-height) + env(safe-area-inset-bottom));
+  }
+
+  /* Toasts acima da barra inferior e dentro da tela */
+  .toast-container {
+    bottom: calc(var(--bottomnav-height) + env(safe-area-inset-bottom) + 0.75rem);
+    right: 1rem;
+    left: 1rem;
+    max-width: none;
+  }
+
+  /* Alvos de toque maiores nos botões do cabeçalho */
+  .theme-toggle,
+  .notifications-bell {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Itens do menu lateral com altura confortável pro toque */
+  .nav-link {
+    padding: 0.85rem;
+  }
+
+  /* Sem zoom automático do iOS ao focar um campo (fonte mínima de 16px) */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Modais não estouram a altura da tela */
+  .modal-content {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+
+  /* Tabelas um pouco mais compactas no celular (rolagem segue contida no .table-container) */
+  .custom-table th,
+  .custom-table td {
+    padding: 0.75rem 1rem;
+  }
+}
+
 @media (max-width: 480px) {
   /* Header adjustments */
   .header h1 {

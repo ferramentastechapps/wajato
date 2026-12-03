@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Calendar, Bell, Menu, Sun, Moon, AlertCircle, Info, CheckCircle2, ShieldAlert } from 'lucide-react';
+import PushToggle from '@/components/pwa/PushToggle';
 
 interface Notification {
   id: string;
@@ -92,6 +93,9 @@ export default function Header({
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         )}
+
+        {/* Web Push neste aparelho (PWA) */}
+        <PushToggle />
 
         {/* Notifications Icon and Dropdown */}
         <div className="notifications-container">

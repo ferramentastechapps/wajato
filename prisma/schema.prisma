@@ -41,6 +41,7 @@ model User {
   role       UserRole @default(VIEWER)
   companyId  String?
   company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  pushSubscriptions PushSubscription[]
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -149,6 +150,7 @@ model MessageLog {
   contactId     String
   contact       Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
   status        MessageStatus @default(PENDING)
+  messageId     String?       // ID da mensagem no WhatsApp (retornado no envio; casa os eventos de entregue/lido do webhook)
   hookStatus    String?       // PENDING, SENT, REPLIED, SKIPPED
   hookSentAt    DateTime?
   hookRepliedAt DateTime?
@@ -157,6 +159,8 @@ model MessageLog {
   deliveredAt   DateTime?
   readAt        DateTime?
   updatedAt     DateTime      @updatedAt
+
+  @@index([messageId])
 }
 
 model WhatsAppInstance {
@@ -334,6 +338,22 @@ model ChatbotLog {
 
 // Histórico local das conversas (webhook + envios). A tela de Conversas lê
 // daqui quando a Evolution não devolve os chats/mensagens da instância.
+// Assinatura de Web Push (PWA) de um usuário do painel: um registro por
+// aparelho/navegador inscrito para receber notificações (ex.: nova mensagem
+// de cliente). O endpoint é único; 404/410 do serviço de push = inscrição
+// morta, removida no envio (ver src/lib/push.ts).
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 model ChatMessage {
   id           String   @id @default(uuid())
   instanceName String
