@@ -1,0 +1,78 @@
+import { NextResponse } from 'next/server';
+import { getSessionUser } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+// Durações vendidas da CineON: meses -> nome do plano que vai na mensagem
+const PLAN_BY_MONTHS: Record<number, string> = {
+  1: '1 mês',
+  3: '3 meses',
+  6: '6 meses',
+  12: '12 meses',
+};
+
+function addMonths(date: Date, months: number): Date {
+  const d = new Date(date);
+  const day = d.getDate();
+  d.setMonth(d.getMonth() + months);
+  // Mês alvo sem o dia original (ex.: 31/01 + 1 mês): volta ao último dia do mês alvo
+  if (d.getDate() < day) d.setDate(0);
+  return d;
+}
+
+/**
+ * Botão "Confirmar pagamento" da tela de Assinaturas.
+ * O admin confirma que o cliente pagou (ex.: cliente do Painel Plus, que
+ * não tem webhook sem a API de Revenda) e o recordPaidRenewal faz o resto:
+ * renova a assinatura e manda a mensagem de confirmação no WhatsApp.
+ * Novo vencimento: a partir de agora ou do vencimento atual, o que for
+ * maior, + a duração escolhida — nunca encurta o tempo já pago.
+ */
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const sub = await prisma.subscription.findUnique({ where: { id } });
+    if (!sub) {
+      return NextResponse.json(
+        { success: false, result: 'not_found', message: 'Assinatura não encontrada' },
+        { status: 404 }
+      );
+    }
+
+    const body = await request.json().catch(() => null);
+    const months = Number(body?.months);
+    const planName = PLAN_BY_MONTHS[months];
+    if (!planName) {
+      return NextResponse.json(
+        { message: 'Duração inválida (use 1, 3, 6 ou 12 meses)' },
+        { status: 400 }
+      );
+    }
+
+    const now = new Date();
+    const base = sub.expiresAt.getTime() > now.getTime() ? sub.expiresAt : now;
+    const expiresAt = addMonths(base, months);
+
+    // Import dinâmico, igual à rota do webhook do Sigma: o módulo de
+    // assinaturas carrega o evolutionApi (exige EVOLUTION_API_KEY).
+    const { recordPaidRenewal } = await import('@/lib/subscriptions');
+    const result = await recordPaidRenewal({
+      username: sub.username,
+      expiresAt,
+      planName,
+      source: 'manual',
+    });
+
+    return NextResponse.json({ success: true, result, expiresAt: expiresAt.toISOString() });
+  } catch (error: any) {
+    console.error('Erro ao confirmar pagamento da assinatura:', error);
+    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+  }
+}

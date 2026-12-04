@@ -10,6 +10,7 @@ import {
   Search,
   Check,
   AlertTriangle,
+  BadgeCheck,
 } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 
@@ -65,6 +66,14 @@ const EMPTY_FORM = {
   status: 'active',
 };
 
+// Durações do botão "Confirmar pagamento" (mesmos meses da rota confirm-payment)
+const PLAN_OPTIONS = [
+  { months: 1, label: '1 mês' },
+  { months: 3, label: '3 meses' },
+  { months: 6, label: '6 meses' },
+  { months: 12, label: '12 meses' },
+];
+
 export default function SubscriptionsPage() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +85,10 @@ export default function SubscriptionsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<Subscription | null>(null);
+  const [confirmPayment, setConfirmPayment] = useState<Subscription | null>(null);
+  const [paymentMonths, setPaymentMonths] = useState(1);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'success' | 'warn' | 'error'; text: string } | null>(null);
 
   const fetchSubscriptions = async () => {
     setLoading(true);
@@ -177,6 +190,45 @@ export default function SubscriptionsPage() {
     }
   };
 
+  const openConfirmPayment = (sub: Subscription) => {
+    setConfirmPayment(sub);
+    setPaymentMonths(1);
+    setNotice(null);
+  };
+
+  const handleConfirmPayment = async () => {
+    if (!confirmPayment) return;
+    setIsConfirming(true);
+    try {
+      const res = await fetch(`/api/subscriptions/${confirmPayment.id}/confirm-payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ months: paymentMonths }),
+      });
+      const data = await res.json();
+      if (!res.ok && data.result !== 'not_found') {
+        throw new Error(data.message || 'Erro ao confirmar pagamento');
+      }
+      const username = confirmPayment.username;
+      if (data.result === 'sent') {
+        setNotice({ kind: 'success', text: `Confirmação enviada para ${username}. Novo vencimento: ${formatDateBR(data.expiresAt)}.` });
+      } else if (data.result === 'updated') {
+        setNotice({ kind: 'warn', text: `Assinatura renovada, mas a mensagem não foi enviada (${username}). Novo vencimento: ${formatDateBR(data.expiresAt)}.` });
+      } else if (data.result === 'not_found') {
+        setNotice({ kind: 'error', text: 'Assinatura não encontrada.' });
+      } else {
+        setNotice({ kind: 'warn', text: `Pagamento de ${username} já estava registrado — nada foi alterado.` });
+      }
+      setConfirmPayment(null);
+      fetchSubscriptions();
+    } catch (err: any) {
+      setNotice({ kind: 'error', text: err.message || 'Erro ao confirmar pagamento' });
+      setConfirmPayment(null);
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
   const expiringSoon = subscriptions.filter((s) => {
     if (s.status !== 'active') return false;
     const diff = new Date(s.expiresAt).getTime() - Date.now();
@@ -203,6 +255,29 @@ export default function SubscriptionsPage() {
           <Plus size={16} /> Nova Assinatura
         </button>
       </div>
+
+      {notice && (
+        <div
+          style={{
+            padding: '0.75rem 1rem',
+            marginBottom: '1rem',
+            borderRadius: '0.5rem',
+            fontSize: '0.88rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            ...(notice.kind === 'success'
+              ? { background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', color: '#86efac' }
+              : notice.kind === 'warn'
+                ? { background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', color: '#fcd34d' }
+                : { background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: '#fca5a5' }),
+          }}
+        >
+          {notice.kind === 'success' ? <Check size={16} /> : <AlertTriangle size={16} />}
+          <span style={{ flex: 1 }}>{notice.text}</span>
+          <X size={16} style={{ cursor: 'pointer', flexShrink: 0 }} onClick={() => setNotice(null)} />
+        </div>
+      )}
 
       <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
         <div style={{ position: 'relative', flex: '1', minWidth: '220px' }}>
@@ -251,7 +326,7 @@ export default function SubscriptionsPage() {
                   <th>Vencimento</th>
                   <th>Status</th>
                   <th>Aviso enviado</th>
-                  <th style={{ width: 90 }}>Ações</th>
+                  <th style={{ width: 140 }}>Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,6 +346,9 @@ export default function SubscriptionsPage() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button onClick={() => openConfirmPayment(sub)} className="btn btn-primary" style={{ padding: '0.4rem 0.6rem' }} title="Confirmar pagamento">
+                          <BadgeCheck size={14} />
+                        </button>
                         <button onClick={() => openEdit(sub)} className="btn btn-secondary" style={{ padding: '0.4rem 0.6rem' }} title="Editar">
                           <Edit size={14} />
                         </button>
@@ -381,6 +459,42 @@ export default function SubscriptionsPage() {
             <div className="modal-footer" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
               <button onClick={() => setConfirmDelete(null)} className="btn btn-secondary">Cancelar</button>
               <button onClick={handleDelete} className="btn btn-danger">Excluir</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmPayment && (
+        <div className="modal-overlay" style={{ zIndex: 1000 }}>
+          <div className="modal-content" style={{ maxWidth: '450px', width: '100%', border: '1px solid rgba(255,255,255,0.1)' }}>
+            <div className="modal-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <h3 className="modal-title" style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <BadgeCheck size={18} /> Confirmar pagamento
+              </h3>
+              <X className="modal-close" onClick={() => setConfirmPayment(null)} />
+            </div>
+            <div className="modal-body" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <p style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>
+                Confirmar o pagamento de <strong>{confirmPayment.username}</strong> ({confirmPayment.phone})?
+                A assinatura é renovada e o cliente recebe a mensagem de confirmação no WhatsApp.
+              </p>
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: '#cbd5e1', display: 'block', marginBottom: '0.35rem' }}>Duração do plano pago</label>
+                <select value={paymentMonths} onChange={(e) => setPaymentMonths(Number(e.target.value))} className="input-control">
+                  {PLAN_OPTIONS.map((opt) => (
+                    <option key={opt.months} value={opt.months}>{opt.label}</option>
+                  ))}
+                </select>
+                <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '0.35rem' }}>
+                  O novo vencimento soma a duração ao vencimento atual (se ainda estiver no futuro) ou a partir de agora.
+                </p>
+              </div>
+            </div>
+            <div className="modal-footer" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+              <button onClick={() => setConfirmPayment(null)} className="btn btn-secondary">Cancelar</button>
+              <button onClick={handleConfirmPayment} className="btn btn-primary" disabled={isConfirming}>
+                <Check size={16} /> {isConfirming ? 'Confirmando...' : 'Confirmar'}
+              </button>
             </div>
           </div>
         </div>

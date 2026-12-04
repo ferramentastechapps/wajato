@@ -118,6 +118,148 @@ export async function recordTrialSubscription(input: TrialSubscriptionInput): Pr
   }
 }
 
+/** Origem de um pagamento confirmado (só entra nos logs, p/ rastrear o caminho). */
+export type PaidRenewalSource = 'sigma' | 'manual' | 'painel-plus';
+
+export interface PaidRenewalInput {
+  username: string;
+  expiresAt?: unknown;
+  planName?: string | null;
+  connections?: number | null;
+  source?: PaidRenewalSource;
+}
+
+/**
+ * Caminho ÚNICO de "pagamento confirmado" das assinaturas.
+ * Chamadores: webhook do Sigma (SmartPlay) hoje; webhook do Painel Plus
+ * quando a API de Revenda for assinada; botão "Confirmar pagamento" da
+ * tela de Assinaturas (source 'manual').
+ * Atualiza a assinatura para 'active' com o novo vencimento e envia ao
+ * cliente, pelo chip da empresa, a mensagem de confirmação de pagamento
+ * (o mesmo texto que o bot de terceiro do Painel Plus mandava).
+ * Nunca lança erro e nunca manda a mensagem duas vezes para o mesmo
+ * vencimento: se a assinatura já está 'active' com este mesmo expiresAt,
+ * é uma confirmação duplicada e só pula o envio.
+ */
+export async function recordPaidRenewal(input: PaidRenewalInput): Promise<'sent' | 'updated' | 'skipped' | 'not_found'> {
+  const source = input.source ?? 'sigma';
+  try {
+    const username = String(input.username || '').trim();
+    if (!username) return 'not_found';
+
+    const existing = await prisma.subscription.findFirst({
+      where: { username },
+      orderBy: { createdAt: 'desc' },
+      include: { contact: { select: { id: true, companyId: true, optOut: true } } },
+    });
+    if (!existing) {
+      logger.warn('[Assinaturas] Pagamento confirmado sem assinatura registrada — nada a atualizar', { username, source });
+      return 'not_found';
+    }
+
+    const expiresAt = parsePanelDate(input.expiresAt);
+    const isNewExpiry = !!expiresAt && (!existing.expiresAt || expiresAt.getTime() > existing.expiresAt.getTime());
+    const becameActive = existing.status !== 'active';
+
+    // Confirmação duplicada: já ativo com o mesmo vencimento — não repete a mensagem.
+    if (!isNewExpiry && !becameActive) {
+      logger.info('[Assinaturas] Pagamento já aplicado — envio pulado (duplicado)', {
+        subscriptionId: existing.id,
+        username,
+        source,
+      });
+      return 'skipped';
+    }
+
+    await prisma.subscription.update({
+      where: { id: existing.id },
+      data: {
+        status: 'active',
+        ...(expiresAt ? { expiresAt } : {}),
+        ...(input.planName ? { planName: input.planName } : {}),
+        ...(input.connections != null ? { connections: input.connections } : {}),
+        warnedAt: null, // novo ciclo de vencimento: o aviso de 3 dias volta a valer
+      },
+    });
+
+    if (existing.contact?.optOut) {
+      logger.info('[Assinaturas] Renovação registrada, mas contato em opt-out — confirmação não enviada', {
+        subscriptionId: existing.id,
+        username,
+        source,
+      });
+      return 'updated';
+    }
+
+    const companyId = existing.contact?.companyId;
+    if (!companyId) {
+      logger.warn('[Assinaturas] Renovação registrada, mas assinatura sem empresa vinculada — confirmação não enviada', {
+        subscriptionId: existing.id,
+        username,
+        source,
+      });
+      return 'updated';
+    }
+
+    const instance = await prisma.whatsAppInstance.findFirst({
+      where: { companyId, status: 'CONNECTED' },
+      orderBy: { healthScore: 'desc' },
+    });
+    if (!instance) {
+      logger.warn('[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada', {
+        subscriptionId: existing.id,
+        username,
+        companyId,
+        source,
+      });
+      return 'updated';
+    }
+
+    const planName = input.planName || existing.planName;
+    const planLine = planName ? `Seu plano: ${planName}` : 'Seu plano foi renovado com sucesso!';
+    const message = `✅ Obrigado por manter seu Cine On ativo!\n\n${planLine}\nUsuário: ${username}\n\nQualquer dúvida, fale com seu revendedor.`;
+
+    await evolutionApi.sendTextMessage(instance.name, existing.phone, message);
+    logger.info('[Assinaturas] Confirmação de pagamento enviada', {
+      subscriptionId: existing.id,
+      username,
+      instance: instance.name,
+      expiresAt,
+      source,
+    });
+    return 'sent';
+  } catch (error: any) {
+    logger.error('[Assinaturas] Erro ao processar pagamento confirmado', error);
+    return 'skipped';
+  }
+}
+
+/**
+ * Plano pago vencido, avisado pelo webhook do Sigma (customer.expired).
+ * Só marca 'expired' quem estava 'active' (pagante); teste segue 'trial'.
+ */
+export async function recordExpiredFromSigma(username: string): Promise<void> {
+  try {
+    const name = String(username || '').trim();
+    if (!name) return;
+    const existing = await prisma.subscription.findFirst({
+      where: { username: name },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!existing || existing.status !== 'active') return;
+    await prisma.subscription.update({
+      where: { id: existing.id },
+      data: { status: 'expired' },
+    });
+    logger.info('[Assinaturas] Assinatura marcada como vencida pelo webhook do Sigma', {
+      subscriptionId: existing.id,
+      username: name,
+    });
+  } catch (error: any) {
+    logger.error('[Assinaturas] Erro ao processar vencimento do Sigma', error);
+  }
+}
+
 function formatExpiryBR(date: Date): string {
   return date.toLocaleDateString('pt-BR', {
     timeZone: 'America/Sao_Paulo',
