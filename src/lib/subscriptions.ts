@@ -201,10 +201,7 @@ export async function recordPaidRenewal(input: PaidRenewalInput): Promise<'sent'
       return 'updated';
     }
 
-    const instance = await prisma.whatsAppInstance.findFirst({
-      where: { companyId, status: 'CONNECTED' },
-      orderBy: { healthScore: 'desc' },
-    });
+    const instance = await pickInstanceForContact(companyId, existing.phone);
     if (!instance) {
       logger.warn('[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada', {
         subscriptionId: existing.id,
@@ -258,6 +255,35 @@ export async function recordExpiredFromSigma(username: string): Promise<void> {
   } catch (error: any) {
     logger.error('[Assinaturas] Erro ao processar vencimento do Sigma', error);
   }
+}
+
+/**
+ * Escolhe a instância que manda mensagens pro cliente: a que ele já
+ * conversa com a empresa (última ChatMessage com o telefone dele) — é o
+ * número oficial que o cliente conhece (ex.: o cineonoficial da CineON),
+ * nunca um chip de aquecimento que por acaso esteja com a saúde maior.
+ * Sem histórico de conversa, cai na conectada de maior saúde da empresa.
+ */
+async function pickInstanceForContact(companyId: string, phone: string) {
+  const instances = await prisma.whatsAppInstance.findMany({
+    where: { companyId, status: 'CONNECTED' },
+    orderBy: { healthScore: 'desc' },
+  });
+  if (instances.length === 0) return null;
+  if (instances.length === 1) return instances[0];
+
+  const lastChat = await prisma.chatMessage.findFirst({
+    where: {
+      instanceName: { in: instances.map((i) => i.name) },
+      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
+    },
+    orderBy: { timestamp: 'desc' },
+    select: { instanceName: true },
+  });
+  if (lastChat) {
+    return instances.find((i) => i.name === lastChat.instanceName) ?? instances[0];
+  }
+  return instances[0];
 }
 
 function formatExpiryBR(date: Date): string {
@@ -324,10 +350,7 @@ export async function runExpiryWarnings(): Promise<{ sent: number; skipped: numb
           continue;
         }
 
-        const instance = await prisma.whatsAppInstance.findFirst({
-          where: { companyId, status: 'CONNECTED' },
-          orderBy: { healthScore: 'desc' },
-        });
+        const instance = await pickInstanceForContact(companyId, sub.phone);
         if (!instance) {
           logger.warn('[Assinaturas] Sem instância WhatsApp conectada para a empresa — aviso pulado', {
             subscriptionId: sub.id,
