@@ -141,6 +141,9 @@ model MessageLog {
   followUpStatus       String?
   hookMessageId        String?
   messageId            String?
+  variantIndex         Int?
+  variantText          String?
+  repliedAt            DateTime?
   campaign             Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   contact              Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
 }

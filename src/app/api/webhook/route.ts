@@ -377,6 +377,27 @@ export async function POST(request: Request) {
                 20000  // desvio 20s
               );
             } else if (!warmupCampaign && !isLocalInstance && messageText && (isDirectMessage || isLidMessage)) {
+              // ── Atribuição de resposta à campanha (estatística por variação) ──
+              // Marca a última mensagem de campanha enviada a este contato (últimos 7 dias)
+              // como respondida, para medir qual variação gera mais respostas.
+              try {
+                const lastSentLog = await prisma.messageLog.findFirst({
+                  where: {
+                    contact: { phone },
+                    repliedAt: null,
+                    sentAt: { not: null, gte: new Date(Date.now() - 7 * 24 * 3600 * 1000) },
+                  },
+                  orderBy: { sentAt: 'desc' },
+                  select: { id: true },
+                });
+                if (lastSentLog) {
+                  await prisma.messageLog.update({
+                    where: { id: lastSentLog.id },
+                    data: { repliedAt: new Date() },
+                  });
+                }
+              } catch {}
+
               // ── Detecção de opt-out por palavras-chave ────────────────────────────
               const optOutKeywords = ['sair', 'parar', 'cancelar', 'stop', 'descadastrar', 'remover', 'nao quero', 'não quero', 'chega', 'desinscrever'];
               const normalizedMsg = messageText.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -508,7 +529,8 @@ export async function POST(request: Request) {
                         const groupLink = pendingHookLog.campaign.group?.description || '';
 
                         const allVariants = [template.body, ...(pendingHookLog.campaign.messageVariants || [])];
-                        const chosenVariant = allVariants[Math.floor(Math.random() * allVariants.length)];
+                        const chosenVariantIndex = Math.floor(Math.random() * allVariants.length);
+                        const chosenVariant = allVariants[chosenVariantIndex];
                         const mainMessageText = formatMessageText(chosenVariant, { name: contactName, link: groupLink });
 
                         const { evolutionApi } = await import('@/lib/evolution');
@@ -529,6 +551,8 @@ export async function POST(request: Request) {
                           data: {
                             status: 'SENT',
                             sentAt: new Date(),
+                            variantIndex: chosenVariantIndex,
+                            variantText: chosenVariant,
                             error: null,
                           },
                         });

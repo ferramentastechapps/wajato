@@ -28,6 +28,17 @@ interface MessageLog {
   };
 }
 
+interface VariantStat {
+  variantText: string;
+  legacy: boolean;
+  sent: number;
+  delivered: number;
+  read: number;
+  replies: number;
+  replyRate: number;
+  readRate: number;
+}
+
 interface CampaignDetails {
   id: string;
   name: string;
@@ -45,6 +56,7 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
   const id = resolvedParams.id;
 
   const [campaign, setCampaign] = useState<CampaignDetails | null>(null);
+  const [variantStats, setVariantStats] = useState<VariantStat[]>([]);
   const [loading, setLoading] = useState(true);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
@@ -55,6 +67,11 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
       if (response.ok) {
         const data = await response.json();
         setCampaign(data.campaign);
+      }
+      const statsResp = await fetch(`/api/campaigns/${id}/variant-stats`);
+      if (statsResp.ok) {
+        const statsData = await statsResp.json();
+        setVariantStats(statsData.stats || []);
       }
     } catch (err) {
       console.error('Erro ao carregar detalhes:', err);
@@ -275,6 +292,36 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
           <p style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.25rem', color: '#ef4444' }}>{failed}</p>
         </div>
       </div>
+
+      {/* Desempenho por Variação da Mensagem */}
+      {variantStats.length > 0 && (
+        <div className="card-glass" style={{ marginBottom: '2rem', padding: '1.5rem' }}>
+          <h3 style={{ fontSize: '1.125rem', marginBottom: '0.25rem' }}>Desempenho por variação da mensagem</h3>
+          <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginBottom: '1rem' }}>
+            Qual versão da mensagem gera mais respostas. Conta como resposta o contato responder em até 7 dias após o envio.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {variantStats.map((s, i) => (
+              <div key={i} style={{ border: '1px solid var(--border)', borderRadius: '12px', padding: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  <span style={{ fontSize: '0.875rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', flex: 1, minWidth: '220px' }}>
+                    {s.legacy ? <em style={{ color: '#9ca3af' }}>{s.variantText}</em> : s.variantText}
+                  </span>
+                  {i === 0 && s.replies > 0 && (
+                    <span className="badge badge-success">🏆 Mais respostas</span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.8rem', color: '#9ca3af' }}>
+                  <span>Enviadas: <strong style={{ color: '#e5e7eb' }}>{s.sent}</strong></span>
+                  <span>Entregues: <strong style={{ color: '#e5e7eb' }}>{s.delivered}</strong></span>
+                  <span>Lidas: <strong style={{ color: '#e5e7eb' }}>{s.read}</strong> ({(s.readRate * 100).toFixed(1)}%)</span>
+                  <span>Respostas: <strong style={{ color: '#25d366' }}>{s.replies}</strong> ({(s.replyRate * 100).toFixed(1)}%)</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Grid: Preview Template e Destinatários */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '2rem', alignItems: 'start' }}>

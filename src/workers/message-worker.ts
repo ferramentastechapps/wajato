@@ -479,7 +479,8 @@ const worker = new Worker(
       ...(log.campaign.messageVariants || []), // ← retrocompatibilidade com campanhas antigas
     ];
     // Seleciona aleatoriamente uma variante para parecer humano e evitar detecção de spam
-    const chosenVariant = allVariants[Math.floor(Math.random() * allVariants.length)];
+    const chosenVariantIndex = Math.floor(Math.random() * allVariants.length);
+    const chosenVariant = allVariants[chosenVariantIndex];
 
     let messageText = formatMessageText(chosenVariant, { name: contactName, link: groupLink });
 
@@ -613,6 +614,8 @@ const worker = new Worker(
           status: 'SENT',
           messageId: sentMessageId,
           sentAt: new Date(),
+          variantIndex: chosenVariantIndex,
+          variantText: chosenVariant,
           error: null,
         },
       });
