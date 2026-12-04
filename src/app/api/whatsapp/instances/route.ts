@@ -296,6 +296,8 @@ export async function GET() {
           unrepliedBlockEnabled: dbInst.unrepliedBlockEnabled,
           // Controle de disparo em massa
           allowCampaigns: dbInst.allowCampaigns,
+          // Instância oficial da empresa (remetente das mensagens de assinatura)
+          isOfficial: dbInst.isOfficial ?? false,
           // Auto-aquecimento
           autoWarmup: dbInst.autoWarmup ?? false,
           // Empresa vinculada (agente/config do chatbot responde por esta empresa)

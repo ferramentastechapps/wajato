@@ -163,6 +163,7 @@ model WhatsAppInstance {
   maxUnrepliedLimit     Int      @default(20)
   unrepliedBlockEnabled Boolean  @default(true)
   allowCampaigns        Boolean  @default(false)
+  isOfficial            Boolean  @default(false)
   maxDailyLimit         Int      @default(200)
   dailyLimitToday       Int      @default(200)
   warmupStage           String   @default("FOUNDATION")

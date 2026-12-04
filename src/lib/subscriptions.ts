@@ -258,11 +258,13 @@ export async function recordExpiredFromSigma(username: string): Promise<void> {
 }
 
 /**
- * Escolhe a instância que manda mensagens pro cliente: a que ele já
- * conversa com a empresa (última ChatMessage com o telefone dele) — é o
- * número oficial que o cliente conhece (ex.: o cineonoficial da CineON),
- * nunca um chip de aquecimento que por acaso esteja com a saúde maior.
- * Sem histórico de conversa, cai na conectada de maior saúde da empresa.
+ * Escolhe a instância que manda mensagens pro cliente, nesta ordem:
+ * 1. A instância OFICIAL da empresa (marcada em Conexões) — é o número que
+ *    o dono garante como remetente para todos os clientes (ex.: o
+ *    cineonoficial da CineON).
+ * 2. A que o cliente já conversa com a empresa (última ChatMessage com o
+ *    telefone dele).
+ * 3. A conectada de maior saúde da empresa.
  */
 async function pickInstanceForContact(companyId: string, phone: string) {
   const instances = await prisma.whatsAppInstance.findMany({
@@ -270,6 +272,10 @@ async function pickInstanceForContact(companyId: string, phone: string) {
     orderBy: { healthScore: 'desc' },
   });
   if (instances.length === 0) return null;
+
+  const official = instances.find((i) => i.isOfficial);
+  if (official) return official;
+
   if (instances.length === 1) return instances[0];
 
   const lastChat = await prisma.chatMessage.findFirst({

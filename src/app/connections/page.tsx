@@ -68,6 +68,8 @@ interface Instance {
   unrepliedBlockEnabled: boolean;
   // Controle de disparo em massa
   allowCampaigns: boolean;
+  // Instância oficial da empresa (remetente das mensagens de assinatura)
+  isOfficial?: boolean;
   isMatured?: boolean;
   // Auto-aquecimento ao conectar
   autoWarmup?: boolean;
@@ -383,6 +385,43 @@ export default function ConnectionsPage() {
       alert('Erro de conexão ao atualizar permissão.');
     } finally {
       setSavingAllowCampaigns(prev => ({ ...prev, [name]: false }));
+    }
+  };
+
+  // Estados para controle de "Instância Oficial" por chip (uma por empresa)
+  const [isOfficialState, setIsOfficialState] = useState<Record<string, boolean>>({});
+  const [savingIsOfficial, setSavingIsOfficial] = useState<Record<string, boolean>>({});
+
+  const handleToggleIsOfficial = async (name: string, value: boolean, companyId: string | null) => {
+    // Atualiza imediatamente na UI: ao marcar uma, as outras da mesma empresa desmarcam
+    setIsOfficialState(prev => {
+      const next = { ...prev, [name]: value };
+      if (value && companyId) {
+        for (const other of instances) {
+          if (other.name !== name && other.companyId === companyId) next[other.name] = false;
+        }
+      }
+      return next;
+    });
+    setSavingIsOfficial(prev => ({ ...prev, [name]: true }));
+    try {
+      const res = await fetch(`/api/whatsapp/instances/${name}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isOfficial: value }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || 'Erro ao atualizar instância oficial.');
+      }
+      // Recarrega a lista (estado real do servidor) e limpa os overrides locais
+      await fetchInstances();
+      setIsOfficialState({});
+    } catch {
+      setIsOfficialState({});
+      alert('Erro de conexão ao atualizar instância oficial.');
+    } finally {
+      setSavingIsOfficial(prev => ({ ...prev, [name]: false }));
     }
   };
 
@@ -1430,6 +1469,81 @@ export default function ConnectionsPage() {
                                 position: 'absolute',
                                 top: '3px',
                                 left: canDispatch ? '21px' : '3px',
+                                width: '16px',
+                                height: '16px',
+                                borderRadius: '50%',
+                                background: 'white',
+                                transition: 'left 0.3s ease',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+                                display: 'block',
+                              }} />
+                            </button>
+                          </div>
+                        );
+                      })()}
+
+                      {/* ── Toggle: Instância Oficial da Empresa ── */}
+                      {(() => {
+                        const isOfficial = isOfficialState[inst.name] !== undefined
+                          ? isOfficialState[inst.name]
+                          : (inst.isOfficial ?? false);
+                        const isSaving = savingIsOfficial[inst.name];
+                        return (
+                          <div style={{
+                            padding: '0.6rem 0.8rem',
+                            background: isOfficial
+                              ? 'rgba(245,197,24,0.06)'
+                              : 'rgba(100,116,139,0.06)',
+                            border: `1px solid ${isOfficial ? 'rgba(245,197,24,0.25)' : 'rgba(100,116,139,0.12)'}`,
+                            borderRadius: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '0.5rem',
+                            transition: 'all 0.3s ease',
+                          }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                color: isOfficial ? '#f5c518' : 'rgba(255,255,255,0.55)',
+                                display: 'flex', alignItems: 'center', gap: '5px',
+                                marginBottom: '2px',
+                              }}>
+                                <span style={{ fontSize: '0.85rem' }}>⭐</span>
+                                {isOfficial ? 'Instância Oficial' : 'Não é a Oficial'}
+                                {isSaving && <span style={{ fontSize: '0.6rem', color: '#94a3b8' }}>Salvando...</span>}
+                              </div>
+                              <div style={{ fontSize: '0.62rem', color: '#94a3b8' }}>
+                                {isOfficial
+                                  ? '✓ As mensagens de assinatura dos clientes saem por este número'
+                                  : 'Marque para as mensagens de assinatura saírem por este número'}
+                              </div>
+                            </div>
+                            {/* Toggle Switch animado */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleIsOfficial(inst.name, !isOfficial, inst.companyId)}
+                              disabled={isSaving}
+                              title={isOfficial ? 'Clique para desmarcar esta instância como oficial da empresa' : 'Clique para marcar esta instância como oficial da empresa (desmarca a anterior)'}
+                              style={{
+                                position: 'relative',
+                                width: '40px',
+                                height: '22px',
+                                borderRadius: '11px',
+                                border: 'none',
+                                cursor: isSaving ? 'not-allowed' : 'pointer',
+                                background: isOfficial ? '#f5c518' : 'rgba(255,255,255,0.15)',
+                                transition: 'background 0.3s ease',
+                                padding: 0,
+                                flexShrink: 0,
+                                opacity: isSaving ? 0.6 : 1,
+                              }}
+                            >
+                              <span style={{
+                                position: 'absolute',
+                                top: '3px',
+                                left: isOfficial ? '21px' : '3px',
                                 width: '16px',
                                 height: '16px',
                                 borderRadius: '50%',

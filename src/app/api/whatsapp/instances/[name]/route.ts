@@ -155,7 +155,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const { name } = await params;
     const body = await req.json();
-    const { proxy, profileName, profileStatus, profilePic, allowCampaigns, maxDailyLimit, warmupStage, companyId, autoWarmup } = body;
+    const { proxy, profileName, profileStatus, profilePic, allowCampaigns, isOfficial, maxDailyLimit, warmupStage, companyId, autoWarmup } = body;
 
     const dbInst = await prisma.whatsAppInstance.findUnique({
       where: { name },
@@ -211,6 +211,17 @@ export async function PATCH(req: Request, { params }: Params) {
       dataToUpdate.profilePicUrl = profilePic;
     }
     if (allowCampaigns !== undefined) dataToUpdate.allowCampaigns = Boolean(allowCampaigns);
+    if (isOfficial !== undefined) {
+      dataToUpdate.isOfficial = Boolean(isOfficial);
+      // Só uma instância oficial por empresa: ao marcar esta, desmarca as outras
+      const effectiveCompanyId = companyId !== undefined ? (companyId || null) : dbInst.companyId;
+      if (Boolean(isOfficial) && effectiveCompanyId) {
+        await prisma.whatsAppInstance.updateMany({
+          where: { companyId: effectiveCompanyId, name: { not: name }, isOfficial: true },
+          data: { isOfficial: false },
+        });
+      }
+    }
     if (maxDailyLimit !== undefined) {
       const parsedLimit = Math.max(10, parseInt(maxDailyLimit, 10) || 200);
       dataToUpdate.maxDailyLimit = parsedLimit;
