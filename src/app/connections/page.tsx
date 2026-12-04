@@ -1858,27 +1858,30 @@ export default function ConnectionsPage() {
                       <LogOut size={13} />
                       Desconectar
                     </button>
-                  ) : isInitializing ? (
-                    <button
-                      className="btn btn-primary"
-                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', justifyContent: 'center' }}
-                      onClick={() => handleForceSync(inst.name)}
-                      disabled={isActLoading}
-                      title="Forçar sincronização de status"
-                    >
-                      <RefreshCw size={13} className={isActLoading ? 'spin' : ''} />
-                      {isActLoading ? 'Sincronizando...' : 'Forçar Sync'}
-                    </button>
                   ) : (
-                    <button
-                      className="btn btn-primary"
-                      style={{ flex: 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
-                      onClick={() => currentTab === 'qr' ? handleRefresh(inst.name) : handleGeneratePairingCode(inst.name)}
-                      disabled={isActLoading || isPairLoading}
-                    >
-                      <RefreshCw size={13} className={(isActLoading || isPairLoading) ? 'spin' : ''} />
-                      {(isActLoading || isPairLoading) ? 'Gerando...' : (currentTab === 'qr' ? (inst.qrCode ? 'Atualizar QR Code' : 'Gerar QR Code') : 'Gerar Código')}
-                    </button>
+                    <>
+                      {isInitializing && (
+                        <button
+                          className="btn btn-primary"
+                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                          onClick={() => handleForceSync(inst.name)}
+                          disabled={isActLoading}
+                          title="Forçar sincronização de status"
+                        >
+                          <RefreshCw size={13} className={isActLoading ? 'spin' : ''} />
+                          {isActLoading ? 'Sincronizando...' : 'Forçar Sync'}
+                        </button>
+                      )}
+                      <button
+                        className="btn btn-primary"
+                        style={{ flex: isInitializing ? 'none' : 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                        onClick={() => currentTab === 'qr' ? handleRefresh(inst.name) : handleGeneratePairingCode(inst.name)}
+                        disabled={isActLoading || isPairLoading}
+                      >
+                        <RefreshCw size={13} className={(isActLoading || isPairLoading) ? 'spin' : ''} />
+                        {(isActLoading || isPairLoading) ? 'Gerando...' : (currentTab === 'qr' ? (inst.qrCode ? 'Atualizar QR Code' : 'Gerar QR Code') : 'Gerar Código')}
+                      </button>
+                    </>
                   )}
 
                   <button
