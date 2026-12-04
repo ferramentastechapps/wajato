@@ -59,7 +59,10 @@ type SmartPackageKind =
   | 'lotus'
   | 'classeplay'
   | 'rxpurple'
-  | 'xciptv';
+  | 'xciptv'
+  | 'zink'
+  | 'thunder'
+  | 'titan';
 
 // Os servidores do SmartPlay vêm da configuração da empresa (trialPanelConfig),
 // na ordem em que estiverem lá: se um falhar, o cliente é gerado no próximo.
@@ -94,6 +97,12 @@ function resolveSmartKinds(deviceInput: string, deviceKey: string): SmartPackage
   if (clean.includes('lótus') || clean.includes('lotus')) return ['lotus'];
   if (clean.includes('classe')) return ['classeplay'];
   if (clean.includes('purple')) return ['rxpurple'];
+  if (clean.includes('zink')) return ['zink', 'android'];
+  if (clean.includes('thunder')) return ['thunder', 'classeplay', 'lotus', 'rxpurple'];
+  if (clean.includes('titan')) return ['titan', 'classeplay', 'lotus', 'rxpurple'];
+  // IBO Player não tem pacote de teste grátis no SmartPlay (só PAGO, fora de
+  // propósito): o login do pacote Lótus é o que atende o IBO nas TVs LG
+  if (clean.includes('ibo')) return ['lotus'];
 
   switch (deviceKey) {
     case 'unitv':

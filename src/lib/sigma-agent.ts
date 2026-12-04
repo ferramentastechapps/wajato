@@ -85,6 +85,31 @@ export function detectDeviceType(text: string): string {
   return 'default';
 }
 
+/**
+ * Identifica o APLICATIVO escolhido pelo lead, para o bloqueio de teste
+ * duplicado ser por aplicativo (1 teste por app): a pessoa testa um app e,
+ * se não gostar, pode gerar o teste em outro. Sem app reconhecível, cai
+ * para a chave do aparelho.
+ */
+export function detectAppKey(deviceInput: string, deviceKey: string): string {
+  const clean = (deviceInput || '').toLowerCase();
+  if (clean.includes('zuxo')) return 'zuxo';
+  if (clean.includes('media station') || clean.includes('msx')) return 'msx';
+  if (clean.includes('unitv')) return 'unitv';
+  if (clean.includes('xciptv')) return 'xciptv';
+  if (clean.includes('lótus') || clean.includes('lotus')) return 'lotus';
+  if (clean.includes('classe')) return 'classeplay';
+  if (clean.includes('purple')) return 'rxpurple';
+  if (clean.includes('zink')) return 'zink';
+  if (clean.includes('thunder')) return 'thunder';
+  if (clean.includes('titan')) return 'titan';
+  if (clean.includes('smarters')) return 'smarters';
+  if (clean.includes('slim')) return 'slim';
+  if (clean.includes('ibo')) return 'ibo';
+  if (clean.includes('portal') || clean.includes('navegador') || clean.includes('browser') || clean.includes('webplayer')) return 'portal';
+  return `device-${deviceKey}`;
+}
+
 // Números isentos do bloqueio de teste duplicado (ex.: o número do dono, para testar o agente)
 // Configurável via env TRIAL_EXEMPT_PHONES (separados por vírgula); padrão: número pessoal do dono
 const TRIAL_EXEMPT_PHONES = new Set(
@@ -103,12 +128,14 @@ export async function createTrialForLead(phone: string, deviceInput?: string, tr
   const target = APP_PACKAGE_MAP[deviceKey] || APP_PACKAGE_MAP.default;
 
   try {
-    // Evita duplicar se o contato já gerou um teste (números isentos nunca bloqueiam)
+    // Evita duplicar o teste NO MESMO aplicativo (números isentos nunca
+    // bloqueiam): já testou este app → bloqueia; outro app da lista, libera
+    const appKey = detectAppKey(deviceInput || '', deviceKey);
     const existing = await (prisma.contact as any).findUnique({ where: { phone: normPhone } });
-    if (!TRIAL_EXEMPT_PHONES.has(normPhone) && existing?.tags?.includes('teste-gerado')) {
+    if (!TRIAL_EXEMPT_PHONES.has(normPhone) && existing?.tags?.includes(`app-${appKey}`)) {
       return {
         success: false,
-        message: 'Você já gerou um teste grátis recente em nosso sistema.',
+        message: 'Você já gerou um teste grátis neste aplicativo. Ofereça outro aplicativo da lista para a pessoa testar.',
       };
     }
 
@@ -122,11 +149,11 @@ export async function createTrialForLead(phone: string, deviceInput?: string, tr
         where: { phone: normPhone },
         create: {
           phone: normPhone,
-          tags: ['teste-gerado', `app-${deviceKey}`],
+          tags: ['teste-gerado', `app-${appKey}`],
           notes: `Login ${linkTrial.panel}: ${linkTrial.username}`,
         },
         update: {
-          tags: { push: ['teste-gerado', `app-${deviceKey}`] },
+          tags: { push: ['teste-gerado', `app-${appKey}`] },
           notes: `Login ${linkTrial.panel}: ${linkTrial.username}`,
         },
       });
@@ -185,11 +212,11 @@ export async function createTrialForLead(phone: string, deviceInput?: string, tr
       where: { phone: normPhone },
       create: {
         phone: normPhone,
-        tags: ['teste-gerado', `app-${deviceKey}`],
+        tags: ['teste-gerado', `app-${appKey}`],
         notes: `Login Sigma: ${username}`,
       },
       update: {
-        tags: { push: ['teste-gerado', `app-${deviceKey}`] },
+        tags: { push: ['teste-gerado', `app-${appKey}`] },
         notes: `Login Sigma: ${username}`,
       },
     });
