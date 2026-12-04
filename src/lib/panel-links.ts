@@ -69,13 +69,16 @@ type SmartPackageKind =
 // Pacotes marcados como (PAGO) nas listas dos painéis ficam de fora de propósito.
 
 /**
- * Zuxo, aplicativos Slim (Smart/XC/Fflix/Ibo), Smarters, Media Station X (Zuxo)
- * e navegador (portal slimweb) são atendidos pelo Painel Plus
+ * Zuxo, aplicativos Slim (Smart/XC/Fflix/Ibo), Smarters, Media Station X (Zuxo),
+ * IBO Player e navegador (portal slimweb) são atendidos pelo Painel Plus
+ * (o IBO não tem pacote de teste grátis no SmartPlay — só PAGO; o login do
+ * Plus é o que atende ele)
  */
 function isPlusRoute(deviceInput: string): boolean {
   const clean = deviceInput.toLowerCase();
   return (
     clean.includes('zuxo') ||
+    clean.includes('ibo') ||
     clean.includes('slim') ||
     clean.includes('smarters') ||
     clean.includes('media station') ||
@@ -100,9 +103,6 @@ function resolveSmartKinds(deviceInput: string, deviceKey: string): SmartPackage
   if (clean.includes('zink')) return ['zink', 'android'];
   if (clean.includes('thunder')) return ['thunder', 'classeplay', 'lotus', 'rxpurple'];
   if (clean.includes('titan')) return ['titan', 'classeplay', 'lotus', 'rxpurple'];
-  // IBO Player não tem pacote de teste grátis no SmartPlay (só PAGO, fora de
-  // propósito): o login do pacote Lótus é o que atende o IBO nas TVs LG
-  if (clean.includes('ibo')) return ['lotus'];
 
   switch (deviceKey) {
     case 'unitv':
@@ -263,7 +263,7 @@ function composeTrialMessage(
 /**
  * Gera o teste grátis pelos links dos painéis DA EMPRESA (panelConfig vindo do
  * ChatbotConfig dela), roteando pelo app/aparelho:
- * - Zuxo / Slim / Smarters / Media Station X / navegador → Painel Plus (6h com adultos)
+ * - Zuxo / Slim / Smarters / Media Station X / IBO Player / navegador → Painel Plus (6h com adultos)
  * - UniTV e demais aparelhos/apps → SmartPlay (4h), servidores em ordem até um gerar
  * Retorna null se a empresa não tiver links configurados ou nenhum link gerar
  * (quem chama cai para a API do Sigma)
