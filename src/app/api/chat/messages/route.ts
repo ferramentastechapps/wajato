@@ -3,6 +3,7 @@ import { evolutionApi } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
 import { prisma } from '@/lib/prisma';
 import { getLocalMessages } from '@/lib/chat-store';
+import { dedupeChatMessages } from '@/lib/chat-dedupe';
 
 function messageTextOf(m: any): string {
   return m?.message?.conversation || m?.message?.extendedTextMessage?.text || m?.text || '';
@@ -32,7 +33,9 @@ function mergeLocalMessages(evolutionMessages: any[], localMessages: any[], limi
 
   const merged = [...evolutionMessages, ...extras];
   merged.sort((a, b) => Number(b.messageTimestamp || 0) - Number(a.messageTimestamp || 0));
-  return merged.slice(0, limit);
+  // Trava final: nenhuma cópia exata (mesmo id ou autor+texto+timestamp)
+  // chega à tela, venha ela do histórico local ou da Evolution.
+  return dedupeChatMessages(merged).slice(0, limit);
 }
 
 async function fetchUnifiedMessages(instanceName: string, remoteJid: string, limit = 100) {

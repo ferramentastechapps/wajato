@@ -1,5 +1,6 @@
 import { prisma } from './prisma';
 import { logger } from './logger';
+import { dedupeChatMessages } from './chat-dedupe';
 
 export interface ChatMessageInput {
   instanceName: string;
@@ -22,6 +23,8 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
   try {
     if (!input.instanceName || !input.remoteJid) return;
 
+    const ts = input.timestamp || Math.floor(Date.now() / 1000);
+
     // Dedupe pelo id da mensagem (webhook pode entregar 2x; o eco do envio
     // via API chegaria com o mesmo id do registro feito no envio)
     if (input.messageId) {
@@ -32,6 +35,21 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
       if (existing) return;
     }
 
+    // Dedupe por conteúdo: a Evolution Go às vezes entrega a mesma mensagem
+    // 2x com ids em formatos diferentes — mesmo autor + texto + timestamp
+    // é a mesma mensagem.
+    const sameContent = await prisma.chatMessage.findFirst({
+      where: {
+        instanceName: input.instanceName,
+        remoteJid: input.remoteJid,
+        fromMe: input.fromMe,
+        body: input.body || '',
+        timestamp: ts,
+      },
+      select: { id: true },
+    });
+    if (sameContent) return;
+
     await prisma.chatMessage.create({
       data: {
         instanceName: input.instanceName,
@@ -41,7 +59,7 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
         fromMe: input.fromMe,
         body: input.body || '',
         messageId: input.messageId || null,
-        timestamp: input.timestamp || Math.floor(Date.now() / 1000),
+        timestamp: ts,
       },
     });
   } catch (err: any) {
@@ -140,5 +158,7 @@ export async function getLocalMessages(instanceName: string, remoteJid: string, 
     orderBy: { timestamp: 'desc' },
     take: limit,
   });
-  return rows.map(localMessageToEvolutionShape);
+  // Registros antigos podem estar duplicados no banco (webhook entregou 2x
+  // antes da trava por conteúdo) — a leitura já sai sem duplicados.
+  return dedupeChatMessages(rows.map(localMessageToEvolutionShape));
 }
