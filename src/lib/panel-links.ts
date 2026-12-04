@@ -62,7 +62,9 @@ type SmartPackageKind =
   | 'xciptv'
   | 'zink'
   | 'thunder'
-  | 'titan';
+  | 'titan'
+  | 'marksman'
+  | 'panic';
 
 // Os servidores do SmartPlay vêm da configuração da empresa (trialPanelConfig),
 // na ordem em que estiverem lá: se um falhar, o cliente é gerado no próximo.
@@ -103,6 +105,10 @@ function resolveSmartKinds(deviceInput: string, deviceKey: string): SmartPackage
   if (clean.includes('zink')) return ['zink', 'android'];
   if (clean.includes('thunder')) return ['thunder', 'classeplay', 'lotus', 'rxpurple'];
   if (clean.includes('titan')) return ['titan', 'classeplay', 'lotus', 'rxpurple'];
+  // Marksman e Panic Cactus IPTV não têm pacote próprio no SmartPlay: usam o
+  // TESTE COMPLETO C/ADULTO do servidor (decisão do dono, 03/12/2026)
+  if (clean.includes('marksman')) return ['marksman', 'completo'];
+  if (clean.includes('panic') || clean.includes('cactus')) return ['panic', 'completo'];
 
   switch (deviceKey) {
     case 'unitv':

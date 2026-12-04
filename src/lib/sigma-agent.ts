@@ -103,6 +103,8 @@ export function detectAppKey(deviceInput: string, deviceKey: string): string {
   if (clean.includes('zink')) return 'zink';
   if (clean.includes('thunder')) return 'thunder';
   if (clean.includes('titan')) return 'titan';
+  if (clean.includes('marksman')) return 'marksman';
+  if (clean.includes('panic') || clean.includes('cactus')) return 'panic';
   if (clean.includes('smarters')) return 'smarters';
   if (clean.includes('slim')) return 'slim';
   if (clean.includes('ibo')) return 'ibo';
