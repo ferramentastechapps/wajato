@@ -144,6 +144,20 @@ export async function POST(request: Request) {
             messageId: incomingMessageId || null,
             timestamp: recordTimestamp > 0 ? recordTimestamp : undefined,
           });
+
+          // Aprende o mapeamento LID <-> telefone sempre que o JID
+          // alternativo vier na mensagem (recebidas e enviadas) — é esse
+          // mapeamento que unifica o chat @lid com o do telefone na lista
+          try {
+            const altJid = messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
+            if (altJid && remoteJid) {
+              if (remoteJid.endsWith('@lid') && String(altJid).endsWith('@s.whatsapp.net')) {
+                lidResolver.addMapping(remoteJid, String(altJid));
+              } else if (remoteJid.endsWith('@s.whatsapp.net') && String(altJid).endsWith('@lid')) {
+                lidResolver.addMapping(String(altJid), remoteJid);
+              }
+            }
+          } catch {}
         }
 
         if (!isFromMe && remoteJid && (isDirectMessage || isLidMessage || isGroupMessage || isStatusUpdate) && instanceName) {

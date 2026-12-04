@@ -43,6 +43,22 @@ async function fetchUnifiedMessages(instanceName: string, remoteJid: string, lim
 
   let evolutionMessages = messages;
 
+  // Aprende o mapeamento LID <-> telefone a partir do JID alternativo das
+  // mensagens: é o que permite unificar o chat @lid com o do telefone na
+  // lista de conversas
+  try {
+    const sample = Array.isArray(messages) ? messages.slice(0, 50) : [];
+    for (const m of sample) {
+      const altJid = m?.key?.remoteJidAlt || m?.key?.participantAlt;
+      if (!altJid) continue;
+      if (remoteJid.endsWith('@s.whatsapp.net') && String(altJid).includes('@lid')) {
+        lidResolver.addMapping(String(altJid), remoteJid);
+      } else if (remoteJid.includes('@lid') && String(altJid).endsWith('@s.whatsapp.net')) {
+        lidResolver.addMapping(remoteJid, String(altJid));
+      }
+    }
+  } catch {}
+
   let otherJid = null;
   if (remoteJid.endsWith('@s.whatsapp.net')) {
     const phone = remoteJid.split('@')[0];

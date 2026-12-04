@@ -44,6 +44,23 @@ export async function GET(req: Request) {
       chats = list.map((c: any) => ({ ...c, instanceName }));
     }
     
+    // Pré-passo: aprender mapeamentos LID <-> telefone a partir do JID
+    // alternativo presente nas últimas mensagens, nos DOIS sentidos.
+    // (O chat do telefone pode revelar o LID do contato e vice-versa;
+    // sem esse aprendizado, o chat @lid não resolve o telefone e a
+    // conversa aparece duplicada na lista.)
+    for (const chat of chats) {
+      try {
+        const altJid = chat.lastMessage?.key?.remoteJidAlt || chat.lastMessage?.key?.participantAlt;
+        if (!altJid || !chat.remoteJid) continue;
+        if (chat.remoteJid.includes('@lid') && altJid.endsWith('@s.whatsapp.net')) {
+          lidResolver.addMapping(chat.remoteJid, altJid);
+        } else if (chat.remoteJid.endsWith('@s.whatsapp.net') && altJid.includes('@lid')) {
+          lidResolver.addMapping(altJid, chat.remoteJid);
+        }
+      } catch {}
+    }
+
     const mappedChats = chats.map((chat: any) => {
       let lastMessageText = '';
       if (chat.lastMessage) {
