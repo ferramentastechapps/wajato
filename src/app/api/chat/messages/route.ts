@@ -82,11 +82,20 @@ async function fetchUnifiedMessages(instanceName: string, remoteJid: string, lim
   }
 
   // Histórico local (webhook/envios): garante as mensagens da conversa
-  // mesmo quando a Evolution não devolve o histórico da instância
+  // mesmo quando a Evolution não devolve o histórico da instância.
+  // Inclui o histórico gravado sob o JID alternativo (telefone × LID):
+  // a mesma conversa pode ter mensagens registradas nos dois endereços.
   try {
     const localMessages = await getLocalMessages(instanceName, remoteJid, limit);
-    if (localMessages.length > 0) {
-      return mergeLocalMessages(evolutionMessages, localMessages, limit);
+    let allLocalMessages = localMessages;
+    if (otherJid) {
+      const otherLocalMessages = await getLocalMessages(instanceName, otherJid, limit).catch(() => []);
+      if (otherLocalMessages.length > 0) {
+        allLocalMessages = [...localMessages, ...otherLocalMessages];
+      }
+    }
+    if (allLocalMessages.length > 0) {
+      return mergeLocalMessages(evolutionMessages, allLocalMessages, limit);
     }
   } catch (err) {
     console.error(`[Fetch Unified Messages] Erro ao buscar histórico local:`, err);

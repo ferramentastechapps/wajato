@@ -62,6 +62,7 @@ export async function GET(req: Request) {
       }
 
       let phoneNumber = '';
+      let canonicalJid = chat.remoteJid || chat.id;
       if (chat.remoteJid?.endsWith('@s.whatsapp.net')) {
         phoneNumber = chat.remoteJid.split('@')[0];
       } else {
@@ -75,6 +76,11 @@ export async function GET(req: Request) {
           const savedPhone = chat.remoteJid?.includes('@lid') ? lidResolver.getPhone(chat.remoteJid) : null;
           phoneNumber = savedPhone || chat.remoteJid?.split('@')[0] || '';
         }
+        // LID com telefone resolvido: a conversa passa a ser identificada
+        // pelo JID do telefone, unificando com o chat @s.whatsapp.net
+        if (chat.remoteJid?.includes('@lid') && phoneNumber && phoneNumber !== chat.remoteJid.split('@')[0]) {
+          canonicalJid = `${phoneNumber}@s.whatsapp.net`;
+        }
       }
 
       const displayName = chat.pushName && !chat.pushName.includes('@')
@@ -84,7 +90,7 @@ export async function GET(req: Request) {
           : chat.remoteJid?.split('@')[0] || 'Desconhecido';
 
       return {
-        id: chat.remoteJid || chat.id,
+        id: canonicalJid,
         name: displayName,
         unreadCount: chat.unreadCount || 0,
         conversationTimestamp: timestamp,
@@ -92,7 +98,7 @@ export async function GET(req: Request) {
         phoneNumber: phoneNumber || undefined,
         pushName: chat.pushName || null,
         profilePicUrl: chat.profilePicUrl || null,
-        remoteJid: chat.remoteJid || chat.id,
+        remoteJid: canonicalJid,
         instanceName: chat.instanceName || undefined,
       };
     });
@@ -103,22 +109,30 @@ export async function GET(req: Request) {
     let localMapped: any[] = [];
     try {
       const summaries = await getLocalChatSummaries(scopeNames);
-      localMapped = summaries.map((s) => ({
-        id: s.remoteJid,
-        name: s.pushName && !s.pushName.includes('@')
-          ? s.pushName
-          : s.phone
-            ? `+${s.phone}`
-            : s.remoteJid.split('@')[0],
-        unreadCount: 0,
-        conversationTimestamp: s.lastTimestamp,
-        lastMessage: s.lastBody,
-        phoneNumber: s.phone || undefined,
-        pushName: s.pushName || null,
-        profilePicUrl: null,
-        remoteJid: s.remoteJid,
-        instanceName: s.instanceName,
-      }));
+      localMapped = summaries.map((s) => {
+        // Resumo gravado sob @lid: resolve o telefone pelo mapeamento
+        // aprendido e unifica a conversa no JID do telefone
+        const resolvedPhone = s.phone || (s.remoteJid.endsWith('@lid') ? lidResolver.getPhone(s.remoteJid) : null);
+        const canonicalJid = resolvedPhone && s.remoteJid.endsWith('@lid')
+          ? `${resolvedPhone}@s.whatsapp.net`
+          : s.remoteJid;
+        return {
+          id: canonicalJid,
+          name: s.pushName && !s.pushName.includes('@')
+            ? s.pushName
+            : resolvedPhone
+              ? `+${resolvedPhone}`
+              : s.remoteJid.split('@')[0],
+          unreadCount: 0,
+          conversationTimestamp: s.lastTimestamp,
+          lastMessage: s.lastBody,
+          phoneNumber: resolvedPhone || undefined,
+          pushName: s.pushName || null,
+          profilePicUrl: null,
+          remoteJid: canonicalJid,
+          instanceName: s.instanceName,
+        };
+      });
     } catch (err) {
       console.error('[Chats Route] Erro ao buscar histórico local de conversas:', err);
     }
