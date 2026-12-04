@@ -123,7 +123,7 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
     return (
       <AppLayout title="Detalhes da Campanha">
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando detalhes da campanha...</span>
         </div>
       </AppLayout>
@@ -171,7 +171,7 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
       case 'PENDING': return <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>Aguardando</span>;
       case 'SENT': return <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>Enviado</span>;
       case 'DELIVERED': return <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>Entregue</span>;
-      case 'READ': return <span className="badge badge-success" style={{ fontSize: '0.7rem', backgroundColor: 'rgba(37,211,102,0.15)' }}>Lido</span>;
+      case 'READ': return <span className="badge badge-success" style={{ fontSize: '0.7rem', backgroundColor: 'rgba(16,185,129,0.15)' }}>Lido</span>;
       case 'FAILED': return <span className="badge badge-error" style={{ fontSize: '0.7rem' }}>Falhou</span>;
       default: return <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>{status}</span>;
     }
@@ -276,8 +276,8 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
           <p style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.25rem', color: '#9ca3af' }}>{pending}</p>
         </div>
         <div className="card-glass" style={{ textAlign: 'center', padding: '1.25rem' }}>
-          <span style={{ fontSize: '0.75rem', color: '#25d366' }}>Enviadas</span>
-          <p style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.25rem', color: '#25d366' }}>{sent}</p>
+          <span style={{ fontSize: '0.75rem', color: '#3b82f6' }}>Enviadas</span>
+          <p style={{ fontSize: '1.75rem', fontWeight: 700, marginTop: '0.25rem', color: '#3b82f6' }}>{sent}</p>
         </div>
         <div className="card-glass" style={{ textAlign: 'center', padding: '1.25rem' }}>
           <span style={{ fontSize: '0.75rem', color: '#3b82f6' }}>Entregues</span>
@@ -315,7 +315,7 @@ export default function CampaignDetailsPage({ params }: { params: Promise<{ id: 
                   <span>Enviadas: <strong style={{ color: '#e5e7eb' }}>{s.sent}</strong></span>
                   <span>Entregues: <strong style={{ color: '#e5e7eb' }}>{s.delivered}</strong></span>
                   <span>Lidas: <strong style={{ color: '#e5e7eb' }}>{s.read}</strong> ({(s.readRate * 100).toFixed(1)}%)</span>
-                  <span>Respostas: <strong style={{ color: '#25d366' }}>{s.replies}</strong> ({(s.replyRate * 100).toFixed(1)}%)</span>
+                  <span>Respostas: <strong style={{ color: '#3b82f6' }}>{s.replies}</strong> ({(s.replyRate * 100).toFixed(1)}%)</span>
                 </div>
               </div>
             ))}

@@ -85,10 +85,10 @@ export default function LoginPage() {
             width: '60px',
             height: '60px',
             borderRadius: '16px',
-            backgroundColor: 'rgba(37, 211, 102, 0.1)',
+            backgroundColor: 'rgba(59, 130, 246, 0.1)',
             alignItems: 'center',
             justifyContent: 'center',
-            color: '#25d366',
+            color: '#3b82f6',
             marginBottom: '1rem'
           }}>
             <MessageSquare size={32} />

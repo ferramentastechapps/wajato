@@ -912,7 +912,7 @@ export default function ConnectionsPage() {
           <div style={{
             padding: '0 1.25rem 1.25rem',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
             gap: '0.75rem',
           }}>
             {PROTECTION_GUIDE.map((item, i) => (
@@ -955,7 +955,7 @@ export default function ConnectionsPage() {
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(370px, 1fr))', gap: '1.25rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(370px, 100%), 1fr))', gap: '1.25rem' }}>
           {instances.map(inst => {
             const isConnected = inst.status === 'CONNECTED';
             const isInitializing = inst.status === 'INITIALIZING';
@@ -1407,9 +1407,9 @@ export default function ConnectionsPage() {
                           <div style={{
                             padding: '0.6rem 0.8rem',
                             background: canDispatch
-                              ? 'rgba(37,211,102,0.06)'
+                              ? 'rgba(59, 130, 246,0.06)'
                               : 'rgba(100,116,139,0.06)',
-                            border: `1px solid ${canDispatch ? 'rgba(37,211,102,0.2)' : 'rgba(100,116,139,0.12)'}`,
+                            border: `1px solid ${canDispatch ? 'rgba(59, 130, 246,0.2)' : 'rgba(100,116,139,0.12)'}`,
                             borderRadius: '8px',
                             display: 'flex',
                             alignItems: 'center',
@@ -1421,7 +1421,7 @@ export default function ConnectionsPage() {
                               <div style={{
                                 fontSize: '0.72rem',
                                 fontWeight: 700,
-                                color: canDispatch ? '#25d366' : 'rgba(255,255,255,0.55)',
+                                color: canDispatch ? '#3b82f6' : 'rgba(255,255,255,0.55)',
                                 display: 'flex', alignItems: 'center', gap: '5px',
                                 marginBottom: '2px',
                               }}>
@@ -1440,7 +1440,7 @@ export default function ConnectionsPage() {
                                 </div>
                               )}
                               {canDispatch && isWarm && (
-                                <div style={{ fontSize: '0.62rem', color: '#25d366' }}>
+                                <div style={{ fontSize: '0.62rem', color: '#3b82f6' }}>
                                   ✓ Chip maturado — pronto para campanhas
                                 </div>
                               )}
@@ -1458,7 +1458,7 @@ export default function ConnectionsPage() {
                                 borderRadius: '11px',
                                 border: 'none',
                                 cursor: isSaving ? 'not-allowed' : 'pointer',
-                                background: canDispatch ? '#25d366' : 'rgba(255,255,255,0.15)',
+                                background: canDispatch ? '#3b82f6' : 'rgba(255,255,255,0.15)',
                                 transition: 'background 0.3s ease',
                                 padding: 0,
                                 flexShrink: 0,

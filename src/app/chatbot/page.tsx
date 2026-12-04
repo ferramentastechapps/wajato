@@ -370,7 +370,7 @@ export default function ChatbotPage() {
     return (
       <AppLayout title="Auto-Responder & Chatbot IA">
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando módulo de chatbot...</span>
         </div>
       </AppLayout>
@@ -379,7 +379,7 @@ export default function ChatbotPage() {
 
   return (
     <AppLayout title="Auto-Responder & Chatbot IA">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '2rem', marginBottom: '2.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(400px, 100%), 1fr))', gap: '2rem', marginBottom: '2.5rem' }}>
         
         {/* Painel de Configuração do Chatbot (Global ou por empresa) */}
         <div className="card-glass" style={{ padding: '1.75rem' }}>
@@ -598,7 +598,7 @@ export default function ChatbotPage() {
                         fontSize: '0.7rem', 
                         padding: '0.05rem 0.4rem', 
                         borderRadius: '10px', 
-                        backgroundColor: log.source === 'RULE' ? 'rgba(37,211,102,0.1)' : 'rgba(59,130,246,0.1)',
+                        backgroundColor: log.source === 'RULE' ? 'rgba(59, 130, 246,0.1)' : 'rgba(59,130,246,0.1)',
                         color: log.source === 'RULE' ? 'var(--primary)' : '#3b82f6',
                         fontWeight: 600
                       }}>
@@ -638,7 +638,7 @@ export default function ChatbotPage() {
 
         {/* Legenda de Ações */}
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem', padding: '0.75rem', backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: '10px', border: '1px solid var(--border)' }}>
-          {[{ action: 'REPLY', color: 'rgba(37,211,102,0.15)', text: '#25d366', label: 'Responder' },
+          {[{ action: 'REPLY', color: 'rgba(59, 130, 246,0.15)', text: '#3b82f6', label: 'Responder' },
             { action: 'TAG_AND_REPLY', color: 'rgba(59,130,246,0.15)', text: '#60a5fa', label: 'Tag + Resposta' },
             { action: 'OPTOUT_AND_REPLY', color: 'rgba(239,68,68,0.15)', text: '#f87171', label: 'Opt-out + Resposta' },
             { action: 'TAG_ONLY', color: 'rgba(167,139,250,0.15)', text: '#c084fc', label: 'Só Etiqueta' },
@@ -673,7 +673,7 @@ export default function ChatbotPage() {
               <tbody>
                 {rules.map((rule) => {
                   const actionColors: Record<string, {bg: string, text: string, label: string}> = {
-                    REPLY: { bg: 'rgba(37,211,102,0.12)', text: '#25d366', label: 'Responder' },
+                    REPLY: { bg: 'rgba(59, 130, 246,0.12)', text: '#3b82f6', label: 'Responder' },
                     TAG_AND_REPLY: { bg: 'rgba(59,130,246,0.12)', text: '#60a5fa', label: 'Tag + Reply' },
                     OPTOUT_AND_REPLY: { bg: 'rgba(239,68,68,0.12)', text: '#f87171', label: 'Opt-out' },
                     TAG_ONLY: { bg: 'rgba(167,139,250,0.12)', text: '#c084fc', label: 'Só Tag' },
@@ -804,7 +804,7 @@ export default function ChatbotPage() {
                   {([['EXACT', 'Igual a'], ['CONTAINS', 'Contém'], ['STARTS_WITH', 'Inicia com'], ['REGEX', 'Regex']] as const).map(([val, label]) => (
                     <label key={val} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.82rem', cursor: 'pointer',
                       padding: '0.3rem 0.7rem', borderRadius: '20px', border: `1px solid ${ruleMatchType === val ? 'var(--primary)' : 'var(--border)'}`,
-                      backgroundColor: ruleMatchType === val ? 'rgba(37,211,102,0.08)' : 'transparent', transition: 'all 0.15s' }}>
+                      backgroundColor: ruleMatchType === val ? 'rgba(59, 130, 246,0.08)' : 'transparent', transition: 'all 0.15s' }}>
                       <input type="radio" name="matchType" value={val} checked={ruleMatchType === val} onChange={() => setRuleMatchType(val)} style={{ display: 'none' }} />
                       {label}
                     </label>
@@ -820,7 +820,7 @@ export default function ChatbotPage() {
                 <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>Ação ao Disparar:</label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
                   {([
-                    ['REPLY', 'Responder', '#25d366'],
+                    ['REPLY', 'Responder', '#3b82f6'],
                     ['TAG_AND_REPLY', 'Etiquetar + Responder', '#60a5fa'],
                     ['OPTOUT_AND_REPLY', 'Opt-out + Responder', '#f87171'],
                     ['TAG_ONLY', 'Só Etiquetar', '#c084fc'],

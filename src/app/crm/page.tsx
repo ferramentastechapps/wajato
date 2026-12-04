@@ -441,7 +441,7 @@ export default function CrmPage() {
     return (
       <AppLayout title="CRM Pipeline & Kanban">
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando Pipeline de Vendas...</span>
         </div>
       </AppLayout>
@@ -523,13 +523,13 @@ export default function CrmPage() {
           display: 'flex',
           alignItems: 'center',
           gap: '1rem',
-          background: 'linear-gradient(135deg, rgba(37,211,102,0.08) 0%, rgba(255,255,255,0.02) 100%)',
-          border: '1px solid rgba(37,211,102,0.2)',
+          background: 'linear-gradient(135deg, rgba(59, 130, 246,0.08) 0%, rgba(255,255,255,0.02) 100%)',
+          border: '1px solid rgba(59, 130, 246,0.2)',
         }}>
           <div style={{
             width: 44, height: 44, borderRadius: 12,
-            background: 'rgba(37,211,102,0.15)',
-            color: '#25d366',
+            background: 'rgba(59, 130, 246,0.15)',
+            color: '#3b82f6',
             display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
           }}>
             <DollarSign size={22} />
@@ -538,7 +538,7 @@ export default function CrmPage() {
             <div style={{ fontSize: '0.72rem', color: '#9ca3af', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
               Pipeline Total
             </div>
-            <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#25d366' }}>
+            <div style={{ fontSize: '1.4rem', fontWeight: 700, color: '#3b82f6' }}>
               {formatCurrency(metrics.totalPipelineValue)}
             </div>
           </div>
@@ -993,7 +993,7 @@ export default function CrmPage() {
                   width: '100%',
                   padding: '0.7rem',
                   borderRadius: 10,
-                  backgroundColor: '#25d366',
+                  backgroundColor: '#3b82f6',
                   color: '#0f172a',
                   fontWeight: 700,
                   fontSize: '0.9rem',
@@ -1003,7 +1003,7 @@ export default function CrmPage() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '0.5rem',
-                  boxShadow: '0 4px 12px rgba(37,211,102,0.3)',
+                  boxShadow: '0 4px 12px rgba(59, 130, 246,0.3)',
                   transition: 'opacity 0.15s ease'
                 }}
               >
@@ -1040,7 +1040,7 @@ export default function CrmPage() {
                   Valor da Negociação (R$)
                 </label>
                 <div style={{ position: 'relative' }}>
-                  <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#25d366', fontWeight: 700, fontSize: '0.88rem' }}>
+                  <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#3b82f6', fontWeight: 700, fontSize: '0.88rem' }}>
                     R$
                   </span>
                   <input
@@ -1201,7 +1201,7 @@ export default function CrmPage() {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Sparkles size={18} color="#25d366" />
+                <Sparkles size={18} color="#3b82f6" />
                 Cadastrar Nova Oportunidade
               </h3>
               <X size={18} style={{ cursor: 'pointer', color: '#9ca3af' }} onClick={() => setShowNewLeadModal(false)} />
@@ -1383,9 +1383,9 @@ export default function CrmPage() {
               width: 28,
               height: 28,
               borderRadius: '50%',
-              backgroundColor: 'rgba(37,211,102,0.12)',
-              border: '1px solid rgba(37,211,102,0.3)',
-              color: '#25d366',
+              backgroundColor: 'rgba(59, 130, 246,0.12)',
+              border: '1px solid rgba(59, 130, 246,0.3)',
+              color: '#3b82f6',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1406,10 +1406,10 @@ export default function CrmPage() {
             alignItems: 'center',
             gap: '0.25rem',
             padding: '0.15rem 0.45rem',
-            backgroundColor: 'rgba(37,211,102,0.1)',
-            border: '1px solid rgba(37,211,102,0.2)',
+            backgroundColor: 'rgba(59, 130, 246,0.1)',
+            border: '1px solid rgba(59, 130, 246,0.2)',
             borderRadius: '6px',
-            color: '#25d366',
+            color: '#3b82f6',
             fontSize: '0.75rem',
             fontWeight: 700,
             marginBottom: '0.45rem'

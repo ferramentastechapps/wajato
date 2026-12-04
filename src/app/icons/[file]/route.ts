@@ -30,9 +30,9 @@ function bubble(scale: number): string {
   <g transform="translate(256 256) scale(${scale}) translate(-256 -256)">
     <rect x="106" y="106" width="300" height="216" rx="52" fill="#ffffff"/>
     <path d="M168 322 L168 414 L262 322 Z" fill="#ffffff"/>
-    <circle cx="186" cy="214" r="25" fill="#128c7e"/>
-    <circle cx="256" cy="214" r="25" fill="#128c7e"/>
-    <circle cx="326" cy="214" r="25" fill="#128c7e"/>
+    <circle cx="186" cy="214" r="25" fill="#2563eb"/>
+    <circle cx="256" cy="214" r="25" fill="#2563eb"/>
+    <circle cx="326" cy="214" r="25" fill="#2563eb"/>
   </g>`;
 }
 
@@ -45,8 +45,8 @@ function svgFor(kind: IconKind): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#25d366"/>
-      <stop offset="1" stop-color="#128c7e"/>
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#0284c7"/>
     </linearGradient>
   </defs>
   ${bg}

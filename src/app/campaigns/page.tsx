@@ -320,7 +320,7 @@ export default function CampaignsPage() {
 
       {loading ? (
         <div className="card-glass" style={{padding:'4rem',textAlign:'center',color:'#9ca3af'}}>
-          <div style={{width:'32px',height:'32px',border:'3px solid rgba(37,211,102,0.1)',borderTopColor:'#25d366',borderRadius:'50%',animation:'spin 1s linear infinite',margin:'0 auto 1rem'}}/>
+          <div style={{width:'32px',height:'32px',border:'3px solid rgba(59, 130, 246,0.1)',borderTopColor:'#3b82f6',borderRadius:'50%',animation:'spin 1s linear infinite',margin:'0 auto 1rem'}}/>
           <span>Carregando campanhas...</span>
         </div>
       ) : campaigns.length === 0 ? (
@@ -412,7 +412,7 @@ export default function CampaignsPage() {
                     <div className="form-group">
                       <label className="form-label" style={{fontWeight:600,fontSize:'0.8rem',color:'#e2e8f0',marginBottom:'0.4rem',display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                         <span>🏢 Empresa / Base de Conhecimento IA *</span>
-                        <Link href="/companies" target="_blank" style={{color:'#25d366',fontSize:'0.7rem',textDecoration:'none',fontWeight:600}}>+ Gerenciar Empresas</Link>
+                        <Link href="/companies" target="_blank" style={{color:'#3b82f6',fontSize:'0.7rem',textDecoration:'none',fontWeight:600}}>+ Gerenciar Empresas</Link>
                       </label>
                       <select className="input-control" value={companyId} onChange={e=>setCompanyId(e.target.value)} required style={{width:'100%'}}>
                         {companies.length===0?<option value="">Carregando empresas...</option>:companies.map(c=>(
@@ -431,7 +431,7 @@ export default function CampaignsPage() {
                       <div style={{display:'flex',gap:'1.5rem',marginBottom:'0.6rem'}}>
                         {(['GROUP','SEGMENT'] as const).map(t=>(
                           <label key={t} style={{display:'flex',alignItems:'center',gap:'0.4rem',fontSize:'0.82rem',cursor:'pointer',color:'#94a3b8',userSelect:'none'}}>
-                            <input type="radio" name="targetType" value={t} checked={targetType===t} onChange={()=>{setTargetType(t);if(t==='GROUP'){setGroupId(groups[0]?.id||'');setSegmentId('');}else{setSegmentId(segments[0]?.id||'');setGroupId('');}}} style={{accentColor:'#25d366'}}/>
+                            <input type="radio" name="targetType" value={t} checked={targetType===t} onChange={()=>{setTargetType(t);if(t==='GROUP'){setGroupId(groups[0]?.id||'');setSegmentId('');}else{setSegmentId(segments[0]?.id||'');setGroupId('');}}} style={{accentColor:'#3b82f6'}}/>
                             {t==='GROUP'?'Grupo Estático':'Segmentação Dinâmica'}
                           </label>
                         ))}
@@ -456,7 +456,7 @@ export default function CampaignsPage() {
                         const selTmpl = templates.find(t => t.id === templateId);
                         if (!selTmpl?.enableHook) return null;
                         return (
-                          <div style={{ marginTop: '0.5rem', padding: '0.5rem 0.75rem', borderRadius: '6px', background: 'rgba(37,211,102,0.08)', border: '1px solid rgba(37,211,102,0.25)', fontSize: '0.725rem', color: '#25d366', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                          <div style={{ marginTop: '0.5rem', padding: '0.5rem 0.75rem', borderRadius: '6px', background: 'rgba(59, 130, 246,0.08)', border: '1px solid rgba(59, 130, 246,0.25)', fontSize: '0.725rem', color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                             <Shield size={13} />
                             <span>
                               <strong>Proteção Anti-Ban Ativa:</strong> Envia saudação curta primeiro ({selTmpl.hookMode === 'ON_REPLY' ? 'aguarda resposta' : `após ${selTmpl.hookDelay || 15}s`}).
@@ -522,11 +522,11 @@ export default function CampaignsPage() {
 
                   {/* Informação sobre variações no template */}
                   <div style={{background:'rgba(52,211,153,0.02)',border:'1px solid rgba(52,211,153,0.12)',borderRadius:'10px',padding:'1rem'}}>
-                    <div style={{display:'flex',alignItems:'center',gap:'0.5rem',fontSize:'0.82rem',fontWeight:600,color:'#34d399',marginBottom:'0.35rem'}}>
+                    <div style={{display:'flex',alignItems:'center',gap:'0.5rem',fontSize:'0.82rem',fontWeight:600,color:'#60a5fa',marginBottom:'0.35rem'}}>
                       <Shuffle size={14}/> Variações de Texto Anti-Ban
                     </div>
                     <p style={{fontSize:'0.72rem',color:'rgba(255,255,255,0.4)',margin:0,lineHeight:1.5}}>
-                      As variações do texto são configuradas diretamente no <strong style={{color:'#34d399'}}>Template</strong> selecionado. O sistema rotaciona automaticamente entre as versões para cada contato.
+                      As variações do texto são configuradas diretamente no <strong style={{color:'#60a5fa'}}>Template</strong> selecionado. O sistema rotaciona automaticamente entre as versões para cada contato.
                     </p>
                   </div>
 
@@ -548,13 +548,13 @@ export default function CampaignsPage() {
                         style={{
                           padding:'0.75rem',
                           borderRadius:'8px',
-                          border: instanceMode === 'AUTO_MATURE' ? '1.5px solid #25d366' : '1px solid var(--border)',
-                          background: instanceMode === 'AUTO_MATURE' ? 'rgba(37,211,102,0.08)' : 'rgba(255,255,255,0.02)',
+                          border: instanceMode === 'AUTO_MATURE' ? '1.5px solid #3b82f6' : '1px solid var(--border)',
+                          background: instanceMode === 'AUTO_MATURE' ? 'rgba(59, 130, 246,0.08)' : 'rgba(255,255,255,0.02)',
                           cursor:'pointer',
                           transition:'all 0.2s',
                         }}
                       >
-                        <div style={{display:'flex',alignItems:'center',gap:'0.4rem',fontWeight:700,color:instanceMode==='AUTO_MATURE'?'#25d366':'#e2e8f0',fontSize:'0.8rem'}}>
+                        <div style={{display:'flex',alignItems:'center',gap:'0.4rem',fontWeight:700,color:instanceMode==='AUTO_MATURE'?'#3b82f6':'#e2e8f0',fontSize:'0.8rem'}}>
                           ⚡ Rotação Automática (Recomendado)
                         </div>
                         <p style={{fontSize:'0.68rem',color:'#94a3b8',margin:'0.3rem 0 0 0',lineHeight:1.35}}>
@@ -699,11 +699,11 @@ export default function CampaignsPage() {
                       <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'1rem'}}>
                         <div>
                           <label style={{fontSize:'0.68rem',color:'#94a3b8',display:'flex',justifyContent: 'space-between',marginBottom:'0.3rem'}}><span>Mínimo</span><strong style={{color:'#e2e8f0'}} translate="no">{delayMin} seg</strong></label>
-                          <input type="range" min={120} max={1200} step={10} value={delayMin} onChange={e=>{const v=parseInt(e.target.value);setDelayMin(v);if(v>=delayMax)setDelayMax(v+60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
+                          <input type="range" min={120} max={1200} step={10} value={delayMin} onChange={e=>{const v=parseInt(e.target.value);setDelayMin(v);if(v>=delayMax)setDelayMax(v+60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#3b82f6'}}/>
                         </div>
                         <div>
                           <label style={{fontSize:'0.68rem',color:'#94a3b8',display:'flex',justifyContent: 'space-between',marginBottom:'0.3rem'}}><span>Máximo</span><strong style={{color:'#e2e8f0'}} translate="no">{delayMax} seg</strong></label>
-                          <input type="range" min={120} max={1200} step={10} value={delayMax} onChange={e=>{const v=parseInt(e.target.value);setDelayMax(v);if(v<=delayMin)setDelayMin(v-60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#25d366'}}/>
+                          <input type="range" min={120} max={1200} step={10} value={delayMax} onChange={e=>{const v=parseInt(e.target.value);setDelayMax(v);if(v<=delayMin)setDelayMin(v-60);setDelayPreset('custom');}} style={{width:'100%',accentColor:'#3b82f6'}}/>
                         </div>
                       </div>
                       <div style={{marginTop:'0.8rem',display:'flex',alignItems:'center',gap:'0.6rem',background:'rgba(0,0,0,0.15)',padding:'0.5rem 0.8rem',borderRadius:'8px'}}>
@@ -868,9 +868,9 @@ export default function CampaignsPage() {
                                 fontSize:'0.72rem',
                                 fontWeight: active ? 700 : 500,
                                 borderRadius:'6px',
-                                border: active ? '1px solid #25d366' : '1px solid rgba(255,255,255,0.08)',
-                                background: active ? 'rgba(37,211,102,0.15)' : 'rgba(255,255,255,0.02)',
-                                color: active ? '#25d366' : '#9ca3af',
+                                border: active ? '1px solid #3b82f6' : '1px solid rgba(255,255,255,0.08)',
+                                background: active ? 'rgba(59, 130, 246,0.15)' : 'rgba(255,255,255,0.02)',
+                                color: active ? '#3b82f6' : '#9ca3af',
                                 cursor:'pointer',
                                 transition:'all 0.15s',
                               }}
@@ -890,7 +890,7 @@ export default function CampaignsPage() {
                   {/* AGENDAMENTO */}
                   <div style={{background:'rgba(255,255,255,0.02)',border:'1px solid rgba(255,255,255,0.05)',borderRadius:'10px',padding:'1.2rem'}}>
                     <label style={{display:'flex',alignItems:'center',gap:'0.5rem',cursor:'pointer',fontSize:'0.82rem',fontWeight:700,color:'#f1f5f9',userSelect:'none'}}>
-                      <input type="checkbox" checked={isScheduled} onChange={e=>{setIsScheduled(e.target.checked);if(e.target.checked&&!scheduledAt){const d=new Date();d.setDate(d.getDate()+1);setScheduledAt(d.toISOString().slice(0,16));}}} style={{accentColor:'#25d366'}}/>
+                      <input type="checkbox" checked={isScheduled} onChange={e=>{setIsScheduled(e.target.checked);if(e.target.checked&&!scheduledAt){const d=new Date();d.setDate(d.getDate()+1);setScheduledAt(d.toISOString().slice(0,16));}}} style={{accentColor:'#3b82f6'}}/>
                       📅 Agendar envio para depois
                     </label>
                     {isScheduled&&(
@@ -906,7 +906,7 @@ export default function CampaignsPage() {
                 <div style={{display:'flex',flexDirection:'column',background:'#0b141a',borderRadius:'12px',border:'1px solid rgba(255,255,255,0.06)',overflow:'hidden',maxHeight:'74vh',boxShadow:'0 10px 30px rgba(0,0,0,0.5)'}}>
                   <div style={{background:'#202c33',padding:'0.75rem 1rem',display:'flex',alignItems:'center',justifyContent:'space-between',borderBottom:'1px solid rgba(255,255,255,0.04)',flexShrink:0}}>
                     <div style={{display:'flex',alignItems:'center',gap:'0.65rem'}}>
-                      <Smartphone size={18} color="#25d366"/>
+                      <Smartphone size={18} color="#3b82f6"/>
                       <div>
                         <div style={{fontSize:'0.8rem',fontWeight:700,color:'white'}}>Visualização do Cliente</div>
                         <div style={{fontSize:'0.62rem',color:'#94a3b8'}}>Simulação em tempo real</div>
@@ -944,7 +944,7 @@ export default function CampaignsPage() {
                           {curTmpl.enableHook && (
                             <>
                               <div style={{alignSelf:'flex-start',maxWidth:'92%',background:'#005c4b',color:'white',padding:'0.55rem 0.85rem',borderRadius:'0 8px 8px 8px',fontSize:'0.78rem',lineHeight:1.4,boxShadow:'0 1px 2px rgba(0,0,0,0.3)',animation:'wa-fadeUp 0.15s ease'}}>
-                                <div style={{fontSize:'0.6rem',color:'#34d399',fontWeight:700,marginBottom:'0.2rem',textTransform:'uppercase',letterSpacing:'0.04em'}}>
+                                <div style={{fontSize:'0.6rem',color:'#60a5fa',fontWeight:700,marginBottom:'0.2rem',textTransform:'uppercase',letterSpacing:'0.04em'}}>
                                   1️⃣ Saudação Inicial (Anti-Ban)
                                 </div>
                                 <div>{curTmpl.hookMessage || 'Olá, tudo bem? Posso te passar uma informação rápida?'}</div>
@@ -968,7 +968,7 @@ export default function CampaignsPage() {
                           {/* Mensagem Principal (com mídia se houver) */}
                           <div style={{alignSelf:'flex-start',maxWidth:'92%',background:'#005c4b',color:'white',padding:'0.6rem 0.9rem',borderRadius:'0 8px 8px 8px',fontSize:'0.82rem',lineHeight:1.45,boxShadow:'0 1px 2px rgba(0,0,0,0.3)',wordBreak:'break-word',animation:'wa-fadeUp 0.15s ease'}}>
                             {curTmpl.enableHook && (
-                              <div style={{fontSize:'0.6rem',color:'#34d399',fontWeight:700,marginBottom:'0.35rem',textTransform:'uppercase',letterSpacing:'0.04em'}}>
+                              <div style={{fontSize:'0.6rem',color:'#60a5fa',fontWeight:700,marginBottom:'0.35rem',textTransform:'uppercase',letterSpacing:'0.04em'}}>
                                 2️⃣ Mensagem Principal / Oferta
                               </div>
                             )}
@@ -990,7 +990,7 @@ export default function CampaignsPage() {
                     <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:'0.6rem',marginBottom:'0.6rem',fontSize:'0.72rem'}}>
                       <div style={{color:'rgba(255,255,255,0.45)',display:'flex',flexDirection:'column',gap:'0.2rem'}}>
                         <span translate="no">⏱️ Delay: <strong style={{color:'#f8fafc'}}>{delayMin} seg – {delayMax} seg</strong></span>
-                        <span>🎲 Textos: <strong style={{color:'#34d399'}}>via template</strong></span>
+                        <span>🎲 Textos: <strong style={{color:'#60a5fa'}}>via template</strong></span>
                       </div>
                       <div style={{color:'rgba(255,255,255,0.45)',display:'flex',flexDirection:'column',gap:'0.2rem'}}>
                         <span>☕ Cooldown: <strong style={{color:'#a78bfa'}}>{batchSize>0?`Lote de ${batchSize} msgs`:'Desativado'}</strong></span>

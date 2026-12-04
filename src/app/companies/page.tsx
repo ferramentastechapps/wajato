@@ -375,7 +375,7 @@ export default function CompaniesPage() {
 
       {loading ? (
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando empresas e bases de conhecimento...</span>
         </div>
       ) : filteredCompanies.length === 0 ? (
@@ -397,9 +397,9 @@ export default function CompaniesPage() {
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                border: comp.isDefault ? '1px solid rgba(37, 211, 102, 0.35)' : '1px solid var(--border)',
-                background: comp.isDefault ? 'linear-gradient(180deg, rgba(37, 211, 102, 0.04) 0%, rgba(0,0,0,0.2) 100%)' : undefined,
-                boxShadow: comp.isDefault ? '0 8px 24px rgba(37, 211, 102, 0.08)' : undefined,
+                border: comp.isDefault ? '1px solid rgba(59, 130, 246, 0.35)' : '1px solid var(--border)',
+                background: comp.isDefault ? 'linear-gradient(180deg, rgba(59, 130, 246, 0.04) 0%, rgba(0,0,0,0.2) 100%)' : undefined,
+                boxShadow: comp.isDefault ? '0 8px 24px rgba(59, 130, 246, 0.08)' : undefined,
               }}
             >
               <div>
@@ -415,15 +415,15 @@ export default function CompaniesPage() {
                             fontWeight: 700,
                             padding: '0.15rem 0.5rem',
                             borderRadius: '12px',
-                            background: 'rgba(37, 211, 102, 0.15)',
-                            color: '#25d366',
-                            border: '1px solid rgba(37, 211, 102, 0.3)',
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            color: '#3b82f6',
+                            border: '1px solid rgba(59, 130, 246, 0.3)',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '0.2rem',
                           }}
                         >
-                          <Star size={10} style={{ fill: '#25d366' }} /> Padrão
+                          <Star size={10} style={{ fill: '#3b82f6' }} /> Padrão
                         </span>
                       )}
                     </div>
@@ -532,7 +532,7 @@ export default function CompaniesPage() {
           <div className="modal-content" style={{ maxWidth: '850px', width: '100%', border: '1px solid rgba(255,255,255,0.1)' }}>
             <div className="modal-header" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
               <h3 className="modal-title" style={{ fontSize: '1.2rem', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Building2 size={20} color="#25d366" />
+                <Building2 size={20} color="#3b82f6" />
                 {editingCompany ? `Editar Empresa: ${editingCompany.name}` : 'Cadastrar Nova Empresa & Base de Conhecimento'}
               </h3>
               <X className="modal-close" onClick={() => setIsModalOpen(false)} />
@@ -550,8 +550,8 @@ export default function CompaniesPage() {
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  color: activeTab === 'info' ? '#25d366' : '#94a3b8',
-                  borderBottom: activeTab === 'info' ? '2px solid #25d366' : '2px solid transparent',
+                  color: activeTab === 'info' ? '#3b82f6' : '#94a3b8',
+                  borderBottom: activeTab === 'info' ? '2px solid #3b82f6' : '2px solid transparent',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem',
@@ -571,8 +571,8 @@ export default function CompaniesPage() {
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  color: activeTab === 'catalog' ? '#25d366' : '#94a3b8',
-                  borderBottom: activeTab === 'catalog' ? '2px solid #25d366' : '2px solid transparent',
+                  color: activeTab === 'catalog' ? '#3b82f6' : '#94a3b8',
+                  borderBottom: activeTab === 'catalog' ? '2px solid #3b82f6' : '2px solid transparent',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem',
@@ -592,8 +592,8 @@ export default function CompaniesPage() {
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  color: activeTab === 'faq' ? '#25d366' : '#94a3b8',
-                  borderBottom: activeTab === 'faq' ? '2px solid #25d366' : '2px solid transparent',
+                  color: activeTab === 'faq' ? '#3b82f6' : '#94a3b8',
+                  borderBottom: activeTab === 'faq' ? '2px solid #3b82f6' : '2px solid transparent',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem',
@@ -613,8 +613,8 @@ export default function CompaniesPage() {
                   border: 'none',
                   background: 'none',
                   cursor: 'pointer',
-                  color: activeTab === 'ai' ? '#25d366' : '#94a3b8',
-                  borderBottom: activeTab === 'ai' ? '2px solid #25d366' : '2px solid transparent',
+                  color: activeTab === 'ai' ? '#3b82f6' : '#94a3b8',
+                  borderBottom: activeTab === 'ai' ? '2px solid #3b82f6' : '2px solid transparent',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem',
@@ -691,7 +691,7 @@ export default function CompaniesPage() {
                           type="checkbox"
                           checked={isDefault}
                           onChange={(e) => setIsDefault(e.target.checked)}
-                          style={{ accentColor: '#25d366' }}
+                          style={{ accentColor: '#3b82f6' }}
                         />
                         Definir como Empresa Padrão (Fallback quando nenhuma empresa específica for selecionada)
                       </label>
@@ -705,8 +705,8 @@ export default function CompaniesPage() {
                     {/* CARD DE IMPORTAÇÃO DE PLANILHA */}
                     <div
                       style={{
-                        background: 'linear-gradient(145deg, rgba(37, 211, 102, 0.04) 0%, rgba(15, 23, 42, 0.6) 100%)',
-                        border: '1px solid rgba(37, 211, 102, 0.2)',
+                        background: 'linear-gradient(145deg, rgba(59, 130, 246, 0.04) 0%, rgba(15, 23, 42, 0.6) 100%)',
+                        border: '1px solid rgba(59, 130, 246, 0.2)',
                         borderRadius: '12px',
                         padding: '1.25rem',
                         display: 'flex',
@@ -721,11 +721,11 @@ export default function CompaniesPage() {
                               width: '40px',
                               height: '40px',
                               borderRadius: '10px',
-                              background: 'rgba(37, 211, 102, 0.15)',
+                              background: 'rgba(59, 130, 246, 0.15)',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              color: '#25d366',
+                              color: '#3b82f6',
                               flexShrink: 0,
                             }}
                           >
@@ -810,7 +810,7 @@ export default function CompaniesPage() {
                               value="replace"
                               checked={importMode === 'replace'}
                               onChange={() => setImportMode('replace')}
-                              style={{ accentColor: '#25d366' }}
+                              style={{ accentColor: '#3b82f6' }}
                             />
                             Substituir catálogo
                           </label>
@@ -821,7 +821,7 @@ export default function CompaniesPage() {
                               value="append"
                               checked={importMode === 'append'}
                               onChange={() => setImportMode('append')}
-                              style={{ accentColor: '#25d366' }}
+                              style={{ accentColor: '#3b82f6' }}
                             />
                             Adicionar ao final
                           </label>
@@ -874,8 +874,8 @@ export default function CompaniesPage() {
                             padding: '0.65rem 0.85rem',
                             borderRadius: '8px',
                             fontSize: '0.78rem',
-                            background: importStatus.success ? 'rgba(37, 211, 102, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                            border: `1px solid ${importStatus.success ? 'rgba(37, 211, 102, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+                            background: importStatus.success ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
+                            border: `1px solid ${importStatus.success ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
                             color: importStatus.success ? '#4ade80' : '#f87171',
                           }}
                         >
@@ -1082,7 +1082,7 @@ export default function CompaniesPage() {
               {/* Formulário de Novo Usuário */}
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '10px', padding: '1.25rem', marginBottom: '1.5rem' }}>
                 <h4 style={{ fontSize: '0.9rem', fontWeight: 600, color: '#e2e8f0', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <UserCheck size={16} color="#25d366" /> Criar Novo Acesso (Email e Senha)
+                  <UserCheck size={16} color="#3b82f6" /> Criar Novo Acesso (Email e Senha)
                 </h4>
 
                 {userError && (

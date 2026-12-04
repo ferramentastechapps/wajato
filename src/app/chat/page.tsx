@@ -232,7 +232,7 @@ function AudioPlayer({ src }: { src: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', padding: '0.45rem 0.75rem', background: 'rgba(255,255,255,0.06)', borderRadius: 12, minWidth: 260 }}>
       <audio ref={ref} src={src} preload="metadata" />
-      <button type="button" onClick={toggle} style={{ width: 34, height: 34, borderRadius: '50%', border: 'none', background: '#25d366', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#0f172a', flexShrink: 0 }}>
+      <button type="button" onClick={toggle} style={{ width: 34, height: 34, borderRadius: '50%', border: 'none', background: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#0f172a', flexShrink: 0 }}>
         {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" style={{ marginLeft: 2 }} />}
       </button>
       <div style={{ flex: 1 }}>
@@ -242,7 +242,7 @@ function AudioPlayer({ src }: { src: string }) {
             const r = e.currentTarget.getBoundingClientRect();
             ref.current.currentTime = ((e.clientX - r.left) / r.width) * dur;
           }}>
-          <div style={{ height: '100%', background: '#25d366', borderRadius: 3, width: `${dur ? (cur / dur) * 100 : 0}%`, transition: 'width 0.1s linear' }} />
+          <div style={{ height: '100%', background: '#3b82f6', borderRadius: 3, width: `${dur ? (cur / dur) * 100 : 0}%`, transition: 'width 0.1s linear' }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.64rem', color: 'rgba(255,255,255,0.45)', marginTop: 3 }}>
           <span>{fmt(cur)}</span><span>{fmt(dur)}</span>
@@ -252,11 +252,11 @@ function AudioPlayer({ src }: { src: string }) {
         type="button"
         onClick={toggleRate}
         style={{
-          background: rate > 1 ? 'rgba(37,211,102,0.2)' : 'rgba(255,255,255,0.08)',
-          border: '1px solid ' + (rate > 1 ? 'rgba(37,211,102,0.4)' : 'rgba(255,255,255,0.12)'),
+          background: rate > 1 ? 'rgba(59, 130, 246,0.2)' : 'rgba(255,255,255,0.08)',
+          border: '1px solid ' + (rate > 1 ? 'rgba(59, 130, 246,0.4)' : 'rgba(255,255,255,0.12)'),
           borderRadius: 6,
           padding: '2px 7px',
-          color: rate > 1 ? '#25d366' : 'rgba(255,255,255,0.7)',
+          color: rate > 1 ? '#3b82f6' : 'rgba(255,255,255,0.7)',
           fontSize: '0.7rem',
           fontWeight: 700,
           cursor: 'pointer'
@@ -306,7 +306,7 @@ function Skeleton() {
 
 const C = {
   bg: '#0b141a', sidebar: '#111b21', panel: '#202c33',
-  input: '#2a3942', green: '#25d366', accent: '#00a884',
+  input: '#2a3942', green: '#3b82f6', accent: '#0ea5e9',
   myBubble: '#005c4b', theirBubble: '#202c33',
 };
 
@@ -871,7 +871,7 @@ export default function ChatPage() {
       const name = messageObj.documentMessage.title || messageObj.documentMessage.fileName || 'Documento';
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(255,255,255,0.06)', padding: '10px 14px', borderRadius: 8, minWidth: 210 }}>
-          <FileText size={22} color="#25d366" />
+          <FileText size={22} color="#3b82f6" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '0.84rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
             <div style={{ fontSize: '0.67rem', color: 'rgba(255,255,255,0.45)' }}>{messageObj.documentMessage.mimetype || 'documento'}</div>
@@ -907,10 +907,10 @@ export default function ChatPage() {
             borderRadius: 8, minWidth: 210, cursor: cleanPhone ? 'pointer' : 'default',
             transition: 'background 0.15s'
           }}
-          onMouseEnter={e => cleanPhone && (e.currentTarget.style.background = 'rgba(37,211,102,0.1)')}
+          onMouseEnter={e => cleanPhone && (e.currentTarget.style.background = 'rgba(59, 130, 246,0.1)')}
           onMouseLeave={e => cleanPhone && (e.currentTarget.style.background = 'rgba(255,255,255,0.06)')}
         >
-          <User size={22} color="#25d366" />
+          <User size={22} color="#3b82f6" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '0.84rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayName}</div>
             {phone && <div style={{ fontSize: '0.67rem', color: 'rgba(255,255,255,0.45)' }}>{phone}</div>}
@@ -935,7 +935,7 @@ export default function ChatPage() {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'rgba(255,255,255,0.06)', padding: '10px 14px', borderRadius: 8, minWidth: 210 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: 6 }}>
-            <Users size={18} color="#25d366" />
+            <Users size={18} color="#3b82f6" />
             <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>{contacts.length} Contatos</span>
           </div>
           {contacts.map((c: any, ci: number) => {
@@ -1437,6 +1437,16 @@ export default function ChatPage() {
         textarea::-webkit-scrollbar { display:none; }
         .wa-ctx-item:hover { background:rgba(255,255,255,0.07) !important; }
         .chat-override { margin:-2rem; }
+        .chat-main-pane { position: relative; }
+        /* Mobile: uma coluna por vez (lista OU conversa), altura sem ficar atrás da barra inferior */
+        @media (max-width: 768px) {
+          .chat-override { margin: -1.25rem; grid-template-columns: 1fr !important; height: calc(100dvh - var(--header-height) - var(--bottomnav-height, 60px) - env(safe-area-inset-bottom)) !important; }
+          .chat-override .chat-main-pane { display: none !important; }
+          .chat-override.has-chat .chat-main-pane { display: flex !important; }
+          .chat-override.has-chat .chat-list-pane { display: none !important; }
+          .chat-info-drawer { position: absolute !important; right: 0; top: 0; bottom: 0; width: min(350px, 92vw) !important; z-index: 40; box-shadow: -12px 0 32px rgba(0,0,0,0.45); }
+          .wa-status-modal { width: 95vw !important; height: auto !important; max-height: 92dvh; overflow-y: auto !important; grid-template-columns: 1fr !important; }
+        }
       `}</style>
 
       {/* Hidden file input for media attachments */}
@@ -1448,10 +1458,10 @@ export default function ChatPage() {
         accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.xls,.xlsx"
       />
 
-      <div className="chat-override" style={{ display: 'grid', gridTemplateColumns: sidebarCollapsed ? '0px 1fr' : '370px 1fr', height: 'calc(100vh - var(--header-height) - 1px)', overflow: 'hidden', background: C.bg, transition: 'grid-template-columns 0.3s ease' }}>
+      <div className={`chat-override${selChat ? ' has-chat' : ''}`} style={{ display: 'grid', gridTemplateColumns: sidebarCollapsed ? '0px 1fr' : '370px 1fr', height: 'calc(100vh - var(--header-height) - 1px)', overflow: 'hidden', background: C.bg, transition: 'grid-template-columns 0.3s ease' }}>
 
         {/* ════ SIDEBAR ════ */}
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.sidebar, borderRight: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden', opacity: sidebarCollapsed ? 0 : 1, transition: 'opacity 0.2s ease', pointerEvents: sidebarCollapsed ? 'none' : 'auto' }}>
+        <div className="chat-list-pane" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.sidebar, borderRight: '1px solid rgba(255,255,255,0.06)', overflow: 'hidden', opacity: sidebarCollapsed ? 0 : 1, transition: 'opacity 0.2s ease', pointerEvents: sidebarCollapsed ? 'none' : 'auto' }}>
 
           {/* Instance Header & Status trigger */}
           <div style={{ padding: '0.75rem 1rem 0.5rem', borderBottom: '1px solid rgba(255,255,255,0.04)', flexShrink: 0 }}>
@@ -1546,7 +1556,7 @@ export default function ChatPage() {
                 <span>{tab.label}</span>
                 {tab.count !== undefined && tab.count > 0 && (
                   <span style={{
-                    background: filter === tab.id ? C.green : 'rgba(37,211,102,0.2)',
+                    background: filter === tab.id ? C.green : 'rgba(59, 130, 246,0.2)',
                     color: filter === tab.id ? '#111b21' : C.green,
                     fontSize: '0.58rem', fontWeight: 800, padding: '0 5px', borderRadius: 8, minWidth: 14
                   }}>
@@ -1593,7 +1603,7 @@ export default function ChatPage() {
                         <div style={{ fontWeight: 600, fontSize: '0.85rem', color: 'white', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1, marginRight: 6, display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
                           {selInstance === 'all' && chat.instanceName && (
-                            <span style={{ fontSize: '0.6rem', padding: '1px 5px', background: 'rgba(37,211,102,0.12)', color: '#25d366', borderRadius: '4px', fontWeight: 600, flexShrink: 0 }}>
+                            <span style={{ fontSize: '0.6rem', padding: '1px 5px', background: 'rgba(59, 130, 246,0.12)', color: '#3b82f6', borderRadius: '4px', fontWeight: 600, flexShrink: 0 }}>
                               {chat.instanceName}
                             </span>
                           )}
@@ -1612,7 +1622,7 @@ export default function ChatPage() {
                             ● {chat.stage.name}
                           </span>
                           {chat.value ? (
-                            <span style={{ fontSize: '0.62rem', color: '#25d366', fontWeight: 700 }}>
+                            <span style={{ fontSize: '0.62rem', color: '#3b82f6', fontWeight: 700 }}>
                               R$ {chat.value.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}
                             </span>
                           ) : null}
@@ -1624,7 +1634,7 @@ export default function ChatPage() {
                           {chat.lastMessage || 'Mídia ou anexo'}
                         </div>
                         {unread && (
-                          <span style={{ background: C.green, color: '#111b21', fontSize: '0.65rem', fontWeight: 800, padding: '1px 7px', borderRadius: 10, minWidth: 18, textAlign: 'center', flexShrink: 0, boxShadow: '0 0 8px rgba(37,211,102,0.4)' }}>
+                          <span style={{ background: C.green, color: '#111b21', fontSize: '0.65rem', fontWeight: 800, padding: '1px 7px', borderRadius: 10, minWidth: 18, textAlign: 'center', flexShrink: 0, boxShadow: '0 0 8px rgba(59, 130, 246,0.4)' }}>
                             {chat.unreadCount}
                           </span>
                         )}
@@ -1638,7 +1648,7 @@ export default function ChatPage() {
         </div>
 
         {/* ════ CHAT PANEL ════ */}
-        <div style={{ display: 'flex', height: '100%', minWidth: 0, overflow: 'hidden' }}>
+        <div className="chat-main-pane" style={{ display: 'flex', height: '100%', minWidth: 0, overflow: 'hidden' }}>
           {/* Main Chat Column */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0, overflow: 'hidden', position: 'relative' }}>
             {selChat ? (
@@ -1648,7 +1658,11 @@ export default function ChatPage() {
                   {/* Toggle Sidebar Button */}
                   <button
                     type="button"
-                    onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                    onClick={() => {
+                      // No celular o botão vira "voltar pra lista" (uma coluna por vez)
+                      if (typeof window !== 'undefined' && window.innerWidth <= 768) setSelChat(null);
+                      else setSidebarCollapsed(!sidebarCollapsed);
+                    }}
                     title={sidebarCollapsed ? "Abrir lista de conversas" : "Fechar lista de conversas"}
                     style={{
                       background: 'rgba(255,255,255,0.05)',
@@ -1664,7 +1678,7 @@ export default function ChatPage() {
                       marginRight: '0.75rem'
                     }}
                     onMouseEnter={e => {
-                      e.currentTarget.style.background = 'rgba(37,211,102,0.1)';
+                      e.currentTarget.style.background = 'rgba(59, 130, 246,0.1)';
                       e.currentTarget.style.color = C.green;
                     }}
                     onMouseLeave={e => {
@@ -1687,7 +1701,7 @@ export default function ChatPage() {
                           {selChat.name && !selChat.name.includes('@') ? selChat.name : (selChat.phoneNumber ? `+${selChat.phoneNumber}` : selChat.id.split('@')[0])}
                         </h3>
                         {selChat.instanceName && (
-                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', background: 'rgba(37,211,102,0.12)', color: C.green, borderRadius: 4, fontWeight: 700 }}>
+                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', background: 'rgba(59, 130, 246,0.12)', color: C.green, borderRadius: 4, fontWeight: 700 }}>
                             {selChat.instanceName}
                           </span>
                         )}
@@ -1725,8 +1739,8 @@ export default function ChatPage() {
                       title="Painel CRM & Detalhes"
                       onClick={e => { e.stopPropagation(); setShowInfo(v => !v); }}
                       style={{
-                        background: showInfo ? 'rgba(37,211,102,0.15)' : 'rgba(255,255,255,0.05)',
-                        border: showInfo ? '1px solid rgba(37,211,102,0.3)' : '1px solid rgba(255,255,255,0.08)',
+                        background: showInfo ? 'rgba(59, 130, 246,0.15)' : 'rgba(255,255,255,0.05)',
+                        border: showInfo ? '1px solid rgba(59, 130, 246,0.3)' : '1px solid rgba(255,255,255,0.08)',
                         borderRadius: 6, padding: '4px 8px', color: showInfo ? C.green : 'rgba(255,255,255,0.7)',
                         cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 600
                       }}
@@ -1984,8 +1998,8 @@ export default function ChatPage() {
                         onClick={() => setShowQuickReplies(v => !v)}
                         title="Respostas Rápidas / Templates"
                         style={{
-                          background: showQuickReplies ? 'rgba(37,211,102,0.15)' : 'rgba(255,255,255,0.05)',
-                          border: showQuickReplies ? '1px solid rgba(37,211,102,0.3)' : '1px solid rgba(255,255,255,0.1)',
+                          background: showQuickReplies ? 'rgba(59, 130, 246,0.15)' : 'rgba(255,255,255,0.05)',
+                          border: showQuickReplies ? '1px solid rgba(59, 130, 246,0.3)' : '1px solid rgba(255,255,255,0.1)',
                           borderRadius: 8,
                           cursor: 'pointer',
                           color: showQuickReplies ? C.green : 'rgba(255,255,255,0.7)',
@@ -2025,7 +2039,7 @@ export default function ChatPage() {
             ) : (
               /* Empty state */
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', gap: '1.1rem', padding: '2rem', background: '#222e35' }}>
-                <div style={{ width: 82, height: 82, borderRadius: '50%', background: 'rgba(37,211,102,0.07)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(37,211,102,0.13)' }}>
+                <div style={{ width: 82, height: 82, borderRadius: '50%', background: 'rgba(59, 130, 246,0.07)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid rgba(59, 130, 246,0.13)' }}>
                   <MessageSquare size={36} style={{ color: C.green }} />
                 </div>
                 <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'white', fontWeight: 600 }}>WaJato Hub de Atendimento</h3>
@@ -2046,7 +2060,7 @@ export default function ChatPage() {
 
           {/* ════ CRM & CONTACT INTELLIGENCE DRAWER ════ */}
           {showInfo && selChat && (
-            <div style={{ width: 350, background: '#0d1b22', borderLeft: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', animation: 'wa-slideRight 0.22s ease', overflow: 'hidden', flexShrink: 0 }}>
+            <div className="chat-info-drawer" style={{ width: 350, background: '#0d1b22', borderLeft: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column', animation: 'wa-slideRight 0.22s ease', overflow: 'hidden', flexShrink: 0 }}>
               <div style={{ padding: '0.9rem 1.1rem', borderBottom: '1px solid rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Columns size={16} color={C.green} />
@@ -2060,7 +2074,7 @@ export default function ChatPage() {
               <div className="custom-scrollbar" style={{ flex: 1, overflowY: 'auto', padding: '1.25rem 1.1rem' }}>
                 {/* Toast Feedback */}
                 {crmToast && (
-                  <div style={{ padding: '0.45rem 0.8rem', background: 'rgba(37,211,102,0.15)', border: '1px solid rgba(37,211,102,0.3)', borderRadius: 8, color: '#25d366', fontSize: '0.78rem', fontWeight: 600, textAlign: 'center', marginBottom: '1rem', animation: 'wa-fadeUp 0.2s ease' }}>
+                  <div style={{ padding: '0.45rem 0.8rem', background: 'rgba(59, 130, 246,0.15)', border: '1px solid rgba(59, 130, 246,0.3)', borderRadius: 8, color: '#3b82f6', fontSize: '0.78rem', fontWeight: 600, textAlign: 'center', marginBottom: '1rem', animation: 'wa-fadeUp 0.2s ease' }}>
                     {crmToast}
                   </div>
                 )}
@@ -2113,13 +2127,13 @@ export default function ChatPage() {
 
                     {/* Opportunity Value */}
                     <div style={{ background: 'rgba(255,255,255,0.03)', padding: '0.85rem', borderRadius: 10, border: '1px solid rgba(255,255,255,0.06)' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.7rem', color: '#25d366', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.7rem', color: '#3b82f6', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>
                         <DollarSign size={13} />
                         Valor da Negociação (R$)
                       </label>
                       <div style={{ display: 'flex', gap: '0.4rem' }}>
                         <div style={{ position: 'relative', flex: 1 }}>
-                          <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#25d366', fontWeight: 700, fontSize: '0.8rem' }}>
+                          <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#3b82f6', fontWeight: 700, fontSize: '0.8rem' }}>
                             R$
                           </span>
                           <input
@@ -2140,7 +2154,7 @@ export default function ChatPage() {
                           disabled={savingCrm}
                           onClick={handleSaveCrmValue}
                           style={{
-                            padding: '0.45rem 0.75rem', borderRadius: 8, background: '#25d366',
+                            padding: '0.45rem 0.75rem', borderRadius: 8, background: '#3b82f6',
                             color: '#0f172a', fontWeight: 700, fontSize: '0.76rem', border: 'none', cursor: 'pointer'
                           }}
                         >
@@ -2165,7 +2179,7 @@ export default function ChatPage() {
                             disabled={savingCrm}
                             onClick={() => handlePauseChatbot(null)}
                             style={{
-                              width: '100%', padding: '0.45rem', borderRadius: 6, background: '#25d366',
+                              width: '100%', padding: '0.45rem', borderRadius: 6, background: '#3b82f6',
                               color: '#0f172a', fontWeight: 700, fontSize: '0.74rem', border: 'none', cursor: 'pointer'
                             }}
                           >
@@ -2174,7 +2188,7 @@ export default function ChatPage() {
                         </div>
                       ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          <div style={{ fontSize: '0.74rem', color: '#25d366', background: 'rgba(37,211,102,0.12)', border: '1px solid rgba(37,211,102,0.25)', padding: '5px 8px', borderRadius: 6 }}>
+                          <div style={{ fontSize: '0.74rem', color: '#3b82f6', background: 'rgba(59, 130, 246,0.12)', border: '1px solid rgba(59, 130, 246,0.25)', padding: '5px 8px', borderRadius: 6 }}>
                             🤖 IA Ativa (Respondendo automaticamente)
                           </div>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
@@ -2385,7 +2399,7 @@ export default function ChatPage() {
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                 {isAdmin && (
-                                  <span style={{ fontSize: '0.55rem', padding: '1px 5px', background: 'rgba(37,211,102,0.15)', color: C.green, borderRadius: 4, fontWeight: 700 }}>
+                                  <span style={{ fontSize: '0.55rem', padding: '1px 5px', background: 'rgba(59, 130, 246,0.15)', color: C.green, borderRadius: 4, fontWeight: 700 }}>
                                     Admin
                                   </span>
                                 )}
@@ -2399,7 +2413,7 @@ export default function ChatPage() {
                                     alignItems: 'center', justifyContent: 'center', color: 'white',
                                     transition: 'background 0.15s'
                                   }}
-                                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(37,211,102,0.2)'}
+                                  onMouseEnter={e => e.currentTarget.style.background = 'rgba(59, 130, 246,0.2)'}
                                   onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
                                 >
                                   <MessageSquare size={13} />
@@ -2575,7 +2589,7 @@ export default function ChatPage() {
             background: 'rgba(11, 20, 26, 0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center',
             zIndex: 1000, backdropFilter: 'blur(8px)'
           }} onClick={() => setShowStatusModal(false)}>
-            <div style={{
+            <div className="wa-status-modal" style={{
               width: '820px', height: '560px', background: '#222e35',
               borderRadius: 16, border: '1px solid rgba(255,255,255,0.08)',
               display: 'grid', gridTemplateColumns: '320px 1fr', overflow: 'hidden',
@@ -2944,7 +2958,7 @@ export default function ChatPage() {
             zIndex: 1100, backdropFilter: 'blur(8px)'
           }} onClick={() => setShowEditContactModal(false)}>
             <div style={{
-              width: '420px', background: '#222e35',
+              width: '420px', maxWidth: '92vw', maxHeight: '92dvh', overflowY: 'auto', background: '#222e35',
               borderRadius: 16, border: '1px solid rgba(255,255,255,0.08)',
               padding: '1.5rem',
               boxShadow: '0 24px 48px rgba(0,0,0,0.5)',

@@ -864,7 +864,7 @@ export const evolutionApi = {
       // Payload dinâmico de acordo com as exigências da Evolution API v2 para mídias
       const payload: any = {
         type: statusType,
-        backgroundColor: '#128C7E',
+        backgroundColor: '#2563eb',
         font: 2,
         statusJidList,
         allContacts: !cleanPhone,

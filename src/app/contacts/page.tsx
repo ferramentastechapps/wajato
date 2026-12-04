@@ -1055,8 +1055,8 @@ export default function ContactsPage() {
               padding: '0.5rem 1.25rem',
               borderRadius: 8,
               border: 'none',
-              background: activeTab === tab ? 'rgba(37,211,102,0.15)' : 'transparent',
-              color: activeTab === tab ? '#25d366' : '#6b7280',
+              background: activeTab === tab ? 'rgba(59, 130, 246,0.15)' : 'transparent',
+              color: activeTab === tab ? '#3b82f6' : '#6b7280',
               fontWeight: activeTab === tab ? 600 : 400,
               cursor: 'pointer',
               fontSize: '0.875rem',
@@ -1093,7 +1093,7 @@ export default function ContactsPage() {
                   id="btn-import-whatsapp"
                   onClick={openImportWA}
                   className="btn btn-secondary"
-                  style={{ color: '#25d366', borderColor: 'rgba(37,211,102,0.3)', background: 'rgba(37,211,102,0.06)' }}
+                  style={{ color: '#3b82f6', borderColor: 'rgba(59, 130, 246,0.3)', background: 'rgba(59, 130, 246,0.06)' }}
                 >
                   <Smartphone size={15} /> Importar do WhatsApp
                 </button>
@@ -1168,7 +1168,7 @@ export default function ContactsPage() {
                 display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap',
               }}>
                 <span style={{ fontSize: '0.85rem', color: '#9ca3af' }}>
-                  <strong style={{ color: '#25d366' }}>{selectedContacts.length}</strong> selecionado(s)
+                  <strong style={{ color: '#3b82f6' }}>{selectedContacts.length}</strong> selecionado(s)
                 </span>
                 <button
                   onClick={() => {
@@ -1202,7 +1202,7 @@ export default function ContactsPage() {
           <div className="card-glass" style={{ padding: 0, overflow: 'hidden' }}>
             {loading ? (
               <div style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-                <div style={{ width: 32, height: 32, border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+                <div style={{ width: 32, height: 32, border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
                 <span>Carregando contatos...</span>
               </div>
             ) : filteredContacts.length === 0 ? (
@@ -1666,8 +1666,8 @@ export default function ContactsPage() {
                     padding: '0.6rem 1rem',
                     background: 'none', border: 'none', cursor: 'pointer',
                     fontSize: '0.825rem', fontWeight: contactDetailTab === tab.key ? 600 : 400,
-                    color: contactDetailTab === tab.key ? '#25d366' : '#6b7280',
-                    borderBottom: contactDetailTab === tab.key ? '2px solid #25d366' : '2px solid transparent',
+                    color: contactDetailTab === tab.key ? '#3b82f6' : '#6b7280',
+                    borderBottom: contactDetailTab === tab.key ? '2px solid #3b82f6' : '2px solid transparent',
                     display: 'flex', alignItems: 'center', gap: '0.35rem',
                     transition: 'color 0.2s',
                     marginBottom: '-1px',
@@ -1762,7 +1762,7 @@ export default function ContactsPage() {
               <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
                 {contactHistory === null ? (
                   <div style={{ textAlign: 'center', padding: '3rem', color: '#6b7280' }}>
-                    <div style={{ width: 28, height: 28, border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+                    <div style={{ width: 28, height: 28, border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
                     Carregando histórico...
                   </div>
                 ) : contactHistory.length === 0 ? (
@@ -1942,7 +1942,7 @@ export default function ContactsPage() {
                       <strong>{importProgress.current.toLocaleString()} / {importProgress.total.toLocaleString()} ({Math.round((importProgress.current / importProgress.total) * 100)}%)</strong>
                     </div>
                     <div style={{ height: 8, background: 'rgba(255,255,255,0.08)', borderRadius: 4, overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${(importProgress.current / importProgress.total) * 100}%`, background: '#25d366', borderRadius: 4, transition: 'width 0.2s ease-out' }} />
+                      <div style={{ height: '100%', width: `${(importProgress.current / importProgress.total) * 100}%`, background: '#3b82f6', borderRadius: 4, transition: 'width 0.2s ease-out' }} />
                     </div>
                   </div>
                 ) : (
@@ -1952,7 +1952,7 @@ export default function ContactsPage() {
                       style={{ border: '1px dashed var(--border)', padding: '1.5rem', borderRadius: 8, cursor: 'pointer', backgroundColor: 'rgba(255,255,255,0.01)', width: '100%' }} required />
                     <div style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: '#9ca3af', lineHeight: 1.4 }}>
                       <p style={{ fontWeight: 600 }}>Formato esperado:</p>
-                      <p style={{ fontFamily: 'monospace', color: '#25d366', marginTop: '0.25rem' }}>Nome Cliente,5511999999999,tag1|tag2</p>
+                      <p style={{ fontFamily: 'monospace', color: '#3b82f6', marginTop: '0.25rem' }}>Nome Cliente,5511999999999,tag1|tag2</p>
                       <p style={{ marginTop: '0.5rem' }}>Suporta também colunas com cabeçalho (saved name, phone number, group name, etc.)</p>
                     </div>
                   </div>
@@ -2016,7 +2016,7 @@ export default function ContactsPage() {
                 <div className="form-group" style={{ marginTop: '1.25rem' }}>
                   <label className="form-label">Confirme digitando <strong>EXCLUIR</strong> abaixo:</label>
                   <input type="text" className="input-control" placeholder="EXCLUIR"
-                    style={{ borderColor: bulkDeleteConfirmText === 'EXCLUIR' ? '#25d366' : 'var(--border)' }}
+                    style={{ borderColor: bulkDeleteConfirmText === 'EXCLUIR' ? '#3b82f6' : 'var(--border)' }}
                     value={bulkDeleteConfirmText} onChange={e => setBulkDeleteConfirmText(e.target.value)} required />
                 </div>
               </div>
@@ -2112,10 +2112,10 @@ export default function ContactsPage() {
       {showImportWA && (
         <div className="modal-overlay" onClick={() => !waLoading && setShowImportWA(false)}>
           <div className="modal-content" style={{ maxWidth: 580, width: '95%' }} onClick={e => e.stopPropagation()}>
-            <div className="modal-header" style={{ borderBottom: '1px solid rgba(37,211,102,0.2)' }}>
+            <div className="modal-header" style={{ borderBottom: '1px solid rgba(59, 130, 246,0.2)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(37,211,102,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Smartphone size={18} color="#25d366" />
+                <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(59, 130, 246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Smartphone size={18} color="#3b82f6" />
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Importar do WhatsApp</h3>
@@ -2132,7 +2132,7 @@ export default function ContactsPage() {
             {/* Step indicator */}
             <div style={{ display: 'flex', gap: 3, marginBottom: '1.5rem', marginTop: '0.25rem' }}>
               {[1, 2, 3].map(s => (
-                <div key={s} style={{ flex: 1, height: 3, background: waStep >= s ? '#25d366' : 'rgba(255,255,255,0.1)', borderRadius: 2, transition: 'background 0.3s' }} />
+                <div key={s} style={{ flex: 1, height: 3, background: waStep >= s ? '#3b82f6' : 'rgba(255,255,255,0.1)', borderRadius: 2, transition: 'background 0.3s' }} />
               ))}
             </div>
 
@@ -2147,7 +2147,7 @@ export default function ContactsPage() {
                 <div>
                   {waLoading ? (
                     <div style={{ textAlign: 'center', padding: '2.5rem 0', color: '#6b7280' }}>
-                      <div style={{ width: 32, height: 32, border: '3px solid rgba(37,211,102,0.15)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+                      <div style={{ width: 32, height: 32, border: '3px solid rgba(59, 130, 246,0.15)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
                       <p style={{ margin: 0, fontSize: '0.9rem' }}>Buscando instâncias conectadas...</p>
                     </div>
                   ) : waInstances.length === 0 && !waError ? (
@@ -2160,7 +2160,7 @@ export default function ContactsPage() {
                         {waInstances.map(i => <option key={i.name} value={i.name}>{i.name}</option>)}
                       </select>
                       <p style={{ fontSize: '0.78rem', color: '#6b7280', marginTop: '0.5rem' }}>
-                        Apenas instâncias com status <strong style={{ color: '#25d366' }}>CONECTADO</strong> são exibidas.
+                        Apenas instâncias com status <strong style={{ color: '#10b981' }}>CONECTADO</strong> são exibidas.
                       </p>
                     </div>
                   )}
@@ -2171,7 +2171,7 @@ export default function ContactsPage() {
                 <div>
                   {waLoading ? (
                     <div style={{ textAlign: 'center', padding: '2.5rem 0', color: '#6b7280' }}>
-                      <div style={{ width: 32, height: 32, border: '3px solid rgba(37,211,102,0.15)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+                      <div style={{ width: 32, height: 32, border: '3px solid rgba(59, 130, 246,0.15)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
                       <p style={{ margin: 0 }}>Carregando grupos...</p>
                     </div>
                   ) : (
@@ -2186,8 +2186,8 @@ export default function ContactsPage() {
                         {waGroups.map(g => {
                           const selected = waSelectedGroupJids.includes(g.id);
                           return (
-                            <div key={g.id} onClick={() => toggleWAGroup(g.id)} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.65rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer', background: selected ? 'rgba(37,211,102,0.06)' : 'transparent', transition: 'background 0.15s' }}>
-                              {selected ? <CheckSquare size={16} color="#25d366" style={{ flexShrink: 0 }} /> : <Square size={16} color="#4b5563" style={{ flexShrink: 0 }} />}
+                            <div key={g.id} onClick={() => toggleWAGroup(g.id)} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.65rem 1rem', borderBottom: '1px solid rgba(255,255,255,0.04)', cursor: 'pointer', background: selected ? 'rgba(59, 130, 246,0.06)' : 'transparent', transition: 'background 0.15s' }}>
+                              {selected ? <CheckSquare size={16} color="#3b82f6" style={{ flexShrink: 0 }} /> : <Square size={16} color="#4b5563" style={{ flexShrink: 0 }} />}
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <p style={{ margin: 0, fontSize: '0.875rem', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.subject}</p>
                                 {g.desc && <p style={{ margin: 0, fontSize: '0.75rem', color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.desc}</p>}
@@ -2209,9 +2209,9 @@ export default function ContactsPage() {
                         )}
                       </div>
                       {waSelectedGroupJids.length > 0 && (
-                        <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.9rem', background: 'rgba(37,211,102,0.07)', borderRadius: 8, fontSize: '0.82rem', color: '#9ca3af' }}>
-                          <strong style={{ color: '#25d366' }}>{waSelectedGroupJids.length}</strong> grupo(s) selecionado(s)
-                          {waEstimatedContacts > 0 && <> · ~<strong style={{ color: '#25d366' }}>{waEstimatedContacts}</strong> membros estimados</>}
+                        <div style={{ marginTop: '0.75rem', padding: '0.6rem 0.9rem', background: 'rgba(59, 130, 246,0.07)', borderRadius: 8, fontSize: '0.82rem', color: '#9ca3af' }}>
+                          <strong style={{ color: '#3b82f6' }}>{waSelectedGroupJids.length}</strong> grupo(s) selecionado(s)
+                          {waEstimatedContacts > 0 && <> · ~<strong style={{ color: '#3b82f6' }}>{waEstimatedContacts}</strong> membros estimados</>}
                         </div>
                       )}
                     </>
@@ -2223,19 +2223,19 @@ export default function ContactsPage() {
                 <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
                   {waLoading ? (
                     <>
-                      <div style={{ width: 48, height: 48, border: '4px solid rgba(37,211,102,0.15)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1.5rem' }} />
+                      <div style={{ width: 48, height: 48, border: '4px solid rgba(59, 130, 246,0.15)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1.5rem' }} />
                       <p style={{ fontWeight: 600, marginBottom: '0.25rem' }}>Importando contatos...</p>
                       <p style={{ fontSize: '0.82rem', color: '#6b7280' }}>Isso pode levar alguns segundos para grupos grandes.</p>
                     </>
                   ) : waResult ? (
                     <>
-                      <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(37,211,102,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
-                        <Check size={28} color="#25d366" />
+                      <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(16,185,129,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
+                        <Check size={28} color="#10b981" />
                       </div>
                       <p style={{ fontWeight: 700, fontSize: '1.1rem', marginBottom: '0.5rem' }}>Importação concluída!</p>
                       <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', marginTop: '1rem', flexWrap: 'wrap' }}>
                         {[
-                          { label: 'Novos contatos', value: waResult.imported, color: '#25d366' },
+                          { label: 'Novos contatos', value: waResult.imported, color: '#10b981' },
                           { label: 'Atualizados', value: waResult.updated, color: '#60a5fa' },
                           { label: 'Total processado', value: waResult.total, color: '#9ca3af' },
                         ].map(s => (
@@ -2255,7 +2255,7 @@ export default function ContactsPage() {
               {waStep === 1 && (
                 <>
                   <button className="btn btn-secondary" onClick={() => setShowImportWA(false)} disabled={waLoading}>Cancelar</button>
-                  <button id="wa-btn-next-step1" className="btn btn-primary" onClick={fetchWAGroups} disabled={!waSelectedInstance || waLoading} style={{ background: '#25d366', borderColor: '#25d366' }}>
+                  <button id="wa-btn-next-step1" className="btn btn-primary" onClick={fetchWAGroups} disabled={!waSelectedInstance || waLoading} style={{ background: '#3b82f6', borderColor: '#3b82f6' }}>
                     {waLoading ? <RefreshCw size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <Download size={15} />}
                     Buscar Grupos
                   </button>
@@ -2266,14 +2266,14 @@ export default function ContactsPage() {
                   <button className="btn btn-secondary" onClick={() => setWaStep(1)}>← Voltar</button>
                   <button id="wa-btn-import" className="btn btn-primary" onClick={handleImportWASubmit}
                     disabled={waSelectedGroupJids.length === 0 || (!waTargetGroupId && !waNewGroupName.trim())}
-                    style={{ background: '#25d366', borderColor: '#25d366' }}>
+                    style={{ background: '#3b82f6', borderColor: '#3b82f6' }}>
                     <Smartphone size={15} />
                     Importar {waSelectedGroupJids.length > 0 ? `(${waSelectedGroupJids.length} grupo${waSelectedGroupJids.length > 1 ? 's' : ''})` : ''}
                   </button>
                 </>
               )}
               {waStep === 3 && !waLoading && (
-                <button className="btn btn-primary" onClick={() => setShowImportWA(false)} style={{ background: '#25d366', borderColor: '#25d366', width: '100%' }}>
+                <button className="btn btn-primary" onClick={() => setShowImportWA(false)} style={{ background: '#3b82f6', borderColor: '#3b82f6', width: '100%' }}>
                   <Check size={15} /> {waResult ? 'Ver Contatos' : 'Fechar'}
                 </button>
               )}

@@ -174,7 +174,7 @@ export default function SegmentsPage() {
 
       {loading ? (
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando segmentações...</span>
         </div>
       ) : segments.length === 0 ? (

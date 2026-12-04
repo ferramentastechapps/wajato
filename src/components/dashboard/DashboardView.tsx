@@ -206,12 +206,12 @@ export default function DashboardView({
       </div>
 
       {/* Campanhas Recentes e Métricas Rápida */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '2rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(450px, 100%), 1fr))', gap: '2rem' }}>
         {/* Lista de Campanhas Recentes */}
         <div className="card-glass">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
             <h3 style={{ fontSize: '1.125rem' }}>Campanhas Recentes</h3>
-            <Link href="/campaigns" style={{ fontSize: '0.875rem', color: '#25d366', fontWeight: 600 }}>Ver todas</Link>
+            <Link href="/campaigns" style={{ fontSize: '0.875rem', color: '#3b82f6', fontWeight: 600 }}>Ver todas</Link>
           </div>
 
           {campaigns.length === 0 ? (
@@ -293,7 +293,7 @@ export default function DashboardView({
             
             <div style={{ display: 'flex', justifyContent: 'space-around', textAlign: 'center', margin: '1rem 0' }}>
               <div>
-                <span style={{ fontSize: '2rem', fontWeight: 700, color: '#25d366' }}>{stats.sentToday}</span>
+                <span style={{ fontSize: '2rem', fontWeight: 700, color: '#3b82f6' }}>{stats.sentToday}</span>
                 <p style={{ fontSize: '0.75rem', color: '#9ca3af', marginTop: '0.25rem' }}>Enviadas Hoje</p>
               </div>
               <div style={{ borderLeft: '1px solid var(--border)', paddingLeft: '2rem' }}>
@@ -303,8 +303,8 @@ export default function DashboardView({
             </div>
 
             <div style={{
-              backgroundColor: 'rgba(37,211,102,0.04)',
-              border: '1px solid rgba(37,211,102,0.1)',
+              backgroundColor: 'rgba(59, 130, 246,0.04)',
+              border: '1px solid rgba(59, 130, 246,0.1)',
               borderRadius: '8px',
               padding: '0.75rem 1rem',
               fontSize: '0.75rem',
@@ -314,7 +314,7 @@ export default function DashboardView({
               gap: '0.5rem',
               marginTop: '1.5rem'
             }}>
-              <CheckCircle size={14} style={{ color: '#25d366', flexShrink: 0 }} />
+              <CheckCircle size={14} style={{ color: '#3b82f6', flexShrink: 0 }} />
               <span>Dica: Para manter a saúde do seu chip, não envie mais que 200 mensagens por dia.</span>
             </div>
           </div>

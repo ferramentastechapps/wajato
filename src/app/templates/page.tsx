@@ -382,7 +382,7 @@ export default function TemplatesPage() {
           <div className="card-glass" style={{ padding: '2rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.75rem', borderBottom: '1px solid var(--border)', paddingBottom: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(37,211,102,0.1)', color: '#25d366' }}>
+                <div style={{ padding: '0.5rem', borderRadius: '8px', background: 'rgba(59, 130, 246,0.1)', color: '#3b82f6' }}>
                   <FileText size={20} />
                 </div>
                 <div>
@@ -423,8 +423,8 @@ export default function TemplatesPage() {
               {/* ═════════════════════════════════════════════════════════════════ */}
               <div 
                 style={{
-                  border: enableHook ? '1px solid rgba(37,211,102,0.4)' : '1px solid var(--border)',
-                  background: enableHook ? 'rgba(37,211,102,0.03)' : 'rgba(255,255,255,0.02)',
+                  border: enableHook ? '1px solid rgba(59, 130, 246,0.4)' : '1px solid var(--border)',
+                  background: enableHook ? 'rgba(59, 130, 246,0.03)' : 'rgba(255,255,255,0.02)',
                   borderRadius: '12px',
                   padding: '1.25rem',
                   transition: 'all 0.3s ease',
@@ -437,14 +437,14 @@ export default function TemplatesPage() {
                       style={{
                         padding: '0.4rem',
                         borderRadius: '8px',
-                        background: enableHook ? 'rgba(37,211,102,0.15)' : 'rgba(255,255,255,0.05)',
-                        color: enableHook ? '#25d366' : '#9ca3af',
+                        background: enableHook ? 'rgba(59, 130, 246,0.15)' : 'rgba(255,255,255,0.05)',
+                        color: enableHook ? '#3b82f6' : '#9ca3af',
                       }}
                     >
                       {enableHook ? <ShieldCheck size={20} /> : <Shield size={20} />}
                     </div>
                     <div>
-                      <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: enableHook ? '#25d366' : '#e5e7eb', margin: 0 }}>
+                      <h4 style={{ fontSize: '0.95rem', fontWeight: 600, color: enableHook ? '#3b82f6' : '#e5e7eb', margin: 0 }}>
                         Mensagem Prévia Anti-Bloqueio (Envio em 2 Etapas)
                       </h4>
                       <p style={{ fontSize: '0.75rem', color: '#9ca3af', margin: '0.2rem 0 0 0' }}>
@@ -460,8 +460,8 @@ export default function TemplatesPage() {
                       width: '46px',
                       height: '24px',
                       borderRadius: '999px',
-                      background: enableHook ? '#25d366' : 'rgba(255,255,255,0.1)',
-                      border: enableHook ? '1px solid #25d366' : '1px solid var(--border)',
+                      background: enableHook ? '#3b82f6' : 'rgba(255,255,255,0.1)',
+                      border: enableHook ? '1px solid #3b82f6' : '1px solid var(--border)',
                       position: 'relative',
                       cursor: 'pointer',
                       transition: 'all 0.25s',
@@ -502,13 +502,13 @@ export default function TemplatesPage() {
                           style={{
                             padding: '0.875rem',
                             borderRadius: '8px',
-                            border: hookMode === 'ON_REPLY' ? '1.5px solid #25d366' : '1px solid var(--border)',
-                            background: hookMode === 'ON_REPLY' ? 'rgba(37,211,102,0.08)' : 'rgba(255,255,255,0.02)',
+                            border: hookMode === 'ON_REPLY' ? '1.5px solid #3b82f6' : '1px solid var(--border)',
+                            background: hookMode === 'ON_REPLY' ? 'rgba(59, 130, 246,0.08)' : 'rgba(255,255,255,0.02)',
                             cursor: 'pointer',
                             transition: 'all 0.2s',
                           }}
                         >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600, color: hookMode === 'ON_REPLY' ? '#25d366' : '#e5e7eb', fontSize: '0.85rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600, color: hookMode === 'ON_REPLY' ? '#3b82f6' : '#e5e7eb', fontSize: '0.85rem' }}>
                             <Zap size={15} />
                             Ao Responder (Recomendado)
                           </div>
@@ -1056,10 +1056,10 @@ export default function TemplatesPage() {
               {enableHook && (
                 <>
                   <div style={{ alignSelf: 'flex-end', width: '90%', maxWidth: '280px' }}>
-                    <div style={{ fontSize: '0.675rem', color: '#25d366', fontWeight: 600, marginBottom: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <div style={{ fontSize: '0.675rem', color: '#3b82f6', fontWeight: 600, marginBottom: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                       <Shield size={10} /> 1ª Mensagem (Saudação Curta Anti-Ban)
                     </div>
-                    <div className="wa-message" style={{ width: '100%', borderColor: 'rgba(37,211,102,0.3)' }}>
+                    <div className="wa-message" style={{ width: '100%', borderColor: 'rgba(59, 130, 246,0.3)' }}>
                       <div style={{ wordBreak: 'break-word' }}>
                         {formatBodyPreview(currentHookPreview)}
                       </div>
@@ -1144,7 +1144,7 @@ export default function TemplatesPage() {
         <div className="card-glass" style={{ padding: 0, overflow: 'hidden' }}>
           {loading ? (
             <div style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-              <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+              <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
               <span>Carregando templates...</span>
             </div>
           ) : templates.length === 0 ? (

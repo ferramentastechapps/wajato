@@ -126,7 +126,7 @@ export default function MetricsPage() {
     return (
       <AppLayout title="Métricas & Relatórios">
         <div className="card-glass" style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}>
-          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(37,211,102,0.1)', borderTopColor: '#25d366', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
+          <div style={{ width: '32px', height: '32px', border: '3px solid rgba(59, 130, 246,0.1)', borderTopColor: '#3b82f6', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 1rem' }} />
           <span>Carregando métricas...</span>
         </div>
       </AppLayout>
@@ -295,7 +295,7 @@ export default function MetricsPage() {
       {/* Gráfico Histórico Semanal em SVG */}
       <div className="card-glass" style={{ marginBottom: '2.5rem', padding: '1.75rem' }}>
         <h3 style={{ fontSize: '1.125rem', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <BarChart3 size={18} style={{ color: '#25d366' }} />
+          <BarChart3 size={18} style={{ color: '#3b82f6' }} />
           Volume de Envios nos Últimos 7 Dias
         </h3>
 
@@ -303,8 +303,8 @@ export default function MetricsPage() {
           <svg viewBox={`0 0 ${chartWidth} ${chartHeight}`} style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}>
             <defs>
               <linearGradient id="chartGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#25d366" stopOpacity="0.25" />
-                <stop offset="100%" stopColor="#25d366" stopOpacity="0.0" />
+                <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.25" />
+                <stop offset="100%" stopColor="#3b82f6" stopOpacity="0.0" />
               </linearGradient>
             </defs>
 
@@ -343,7 +343,7 @@ export default function MetricsPage() {
               <path 
                 d={pathD} 
                 fill="none" 
-                stroke="#25d366" 
+                stroke="#3b82f6" 
                 strokeWidth="2.5" 
                 strokeLinecap="round" 
                 strokeLinejoin="round" 
@@ -358,7 +358,7 @@ export default function MetricsPage() {
                   cy={p.y} 
                   r="4" 
                   fill="#121318" 
-                  stroke="#25d366" 
+                  stroke="#3b82f6" 
                   strokeWidth="2" 
                 />
                 {/* Rótulo de Data e valor em X */}
