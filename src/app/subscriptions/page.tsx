@@ -87,6 +87,7 @@ export default function SubscriptionsPage() {
   const [confirmDelete, setConfirmDelete] = useState<Subscription | null>(null);
   const [confirmPayment, setConfirmPayment] = useState<Subscription | null>(null);
   const [paymentMonths, setPaymentMonths] = useState(1);
+  const [paymentConnections, setPaymentConnections] = useState(1);
   const [isConfirming, setIsConfirming] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'success' | 'warn' | 'error'; text: string } | null>(null);
 
@@ -193,6 +194,7 @@ export default function SubscriptionsPage() {
   const openConfirmPayment = (sub: Subscription) => {
     setConfirmPayment(sub);
     setPaymentMonths(1);
+    setPaymentConnections(sub.connections && [1, 2, 3].includes(sub.connections) ? sub.connections : 1);
     setNotice(null);
   };
 
@@ -203,7 +205,7 @@ export default function SubscriptionsPage() {
       const res = await fetch(`/api/subscriptions/${confirmPayment.id}/confirm-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ months: paymentMonths }),
+        body: JSON.stringify({ months: paymentMonths, connections: paymentConnections }),
       });
       const data = await res.json();
       if (!res.ok && data.result !== 'not_found') {
@@ -488,6 +490,14 @@ export default function SubscriptionsPage() {
                 <p style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '0.35rem' }}>
                   O novo vencimento soma a duração ao vencimento atual (se ainda estiver no futuro) ou a partir de agora.
                 </p>
+              </div>
+              <div>
+                <label style={{ fontSize: '0.82rem', fontWeight: 600, color: '#cbd5e1', display: 'block', marginBottom: '0.35rem' }}>Telas do plano pago</label>
+                <select value={paymentConnections} onChange={(e) => setPaymentConnections(Number(e.target.value))} className="input-control">
+                  <option value={1}>1 tela</option>
+                  <option value={2}>2 telas</option>
+                  <option value={3}>3 telas</option>
+                </select>
               </div>
             </div>
             <div className="modal-footer" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>

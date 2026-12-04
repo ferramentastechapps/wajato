@@ -48,13 +48,31 @@ export async function POST(
 
     const body = await request.json().catch(() => null);
     const months = Number(body?.months);
-    const planName = PLAN_BY_MONTHS[months];
-    if (!planName) {
+    const basePlanName = PLAN_BY_MONTHS[months];
+    if (!basePlanName) {
       return NextResponse.json(
         { message: 'Duração inválida (use 1, 3, 6 ou 12 meses)' },
         { status: 400 }
       );
     }
+
+    // Telas (conexões) do plano pago: a CineON vende 1, 2 ou 3. Sem o campo,
+    // mantém o que a assinatura já tem.
+    const connectionsRaw = body?.connections;
+    let connections: number | null = null;
+    if (connectionsRaw !== undefined && connectionsRaw !== null) {
+      connections = Number(connectionsRaw);
+      if (![1, 2, 3].includes(connections)) {
+        return NextResponse.json(
+          { message: 'Telas inválidas (use 1, 2 ou 3)' },
+          { status: 400 }
+        );
+      }
+    }
+    const planName =
+      connections && connections > 1
+        ? `${basePlanName} — ${connections} telas`
+        : basePlanName;
 
     const now = new Date();
     const base = sub.expiresAt.getTime() > now.getTime() ? sub.expiresAt : now;
@@ -67,6 +85,7 @@ export async function POST(
       username: sub.username,
       expiresAt,
       planName,
+      connections,
       source: 'manual',
     });
 
