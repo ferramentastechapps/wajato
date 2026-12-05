@@ -32,6 +32,9 @@ async function reconnectChips() {
       // Tenta criar instância (reconecta se já existe no volume)
       const response = await evolutionClient.post('/instance/create', {
         name: chip.name,
+        instanceName: chip.name,
+        token: `wajato_token_${chip.name}`,
+        qrcode: true,
       });
 
       const state = response.data?.instance?.state;

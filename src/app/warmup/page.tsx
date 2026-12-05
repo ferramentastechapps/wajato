@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
-import { Flame, Plus, MessageSquare, Pause, Play, TrendingUp, Clock, Activity, Users, HeartPulse, ChevronDown, ChevronRight, Smartphone, Edit, AlertTriangle, RotateCw, Sliders, Check, X } from 'lucide-react';
+import { Flame, Plus, MessageSquare, Pause, Play, TrendingUp, Clock, Activity, Users, HeartPulse, ChevronDown, ChevronRight, Smartphone, Edit, AlertTriangle, RotateCw, Sliders, Check, X, Trash2 } from 'lucide-react';
 import CreateWarmupModal from '@/components/warmup/CreateWarmupModal';
 import CreateWarmupPoolModal from '@/components/warmup/CreateWarmupPoolModal';
 import EditWarmupModal from '@/components/warmup/EditWarmupModal';
@@ -259,6 +259,17 @@ export default function WarmupPage() {
     }
   };
 
+  const handleDeleteCampaign = async (id: string) => {
+    if (!confirm('Apagar permanentemente este aquecimento? Esta ação não pode ser desfeita.')) return;
+    setActionLoading(id);
+    try {
+      const res = await fetch(`/api/warmup/${id}`, { method: 'DELETE' });
+      if (res.ok) await fetchCampaigns();
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const handlePoolQuickAction = async (id: string, action: 'pause' | 'resume' | 'stop') => {
     setActionLoading(id);
     try {
@@ -267,6 +278,17 @@ export default function WarmupPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
+      if (res.ok) await fetchPools();
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDeletePool = async (id: string) => {
+    if (!confirm('Apagar permanentemente este grupo P2P? Esta ação não pode ser desfeita.')) return;
+    setActionLoading(id);
+    try {
+      const res = await fetch(`/api/warmup/pools/${id}`, { method: 'DELETE' });
       if (res.ok) await fetchPools();
     } finally {
       setActionLoading(null);
@@ -944,6 +966,18 @@ export default function WarmupPage() {
                                   ✗
                                 </button>
                               )}
+
+                              {(camp.status === 'STOPPED' || camp.status === 'COMPLETED') && (
+                                <button
+                                  className="btn btn-secondary"
+                                  style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem', color: '#ef4444' }}
+                                  onClick={() => handleDeleteCampaign(camp.id)}
+                                  disabled={isLoading}
+                                  title="Apagar permanentemente"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </div>
                         );
@@ -1175,6 +1209,18 @@ export default function WarmupPage() {
                         disabled={isLoading}
                       >
                         ✗
+                      </button>
+                    )}
+
+                    {(pool.status === 'STOPPED' || pool.status === 'COMPLETED') && (
+                      <button
+                        className="btn btn-secondary"
+                        style={{ padding: '0.4rem 0.75rem', fontSize: '0.78rem', color: '#ef4444' }}
+                        onClick={() => handleDeletePool(pool.id)}
+                        disabled={isLoading}
+                        title="Apagar permanentemente"
+                      >
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>
