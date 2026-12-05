@@ -1942,11 +1942,13 @@ export default function ConnectionsPage() {
                   background: 'rgba(0,0,0,0.15)',
                   borderTop: '1px solid rgba(255,255,255,0.05)',
                   display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
                   gap: '0.5rem',
                 }}>
                   {isInitializing && (
                     <div style={{
-                      flex: 1,
+                      flex: '1 1 100%',
                       padding: '0.5rem',
                       background: 'rgba(251,191,36,0.1)',
                       border: '1px solid rgba(251,191,36,0.3)',
@@ -1977,7 +1979,7 @@ export default function ConnectionsPage() {
                       {isInitializing && (
                         <button
                           className="btn btn-primary"
-                          style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                          style={{ flex: 1, padding: '0.35rem 0.75rem', fontSize: '0.75rem', justifyContent: 'center' }}
                           onClick={() => handleForceSync(inst.name)}
                           disabled={isActLoading}
                           title="Forçar sincronização de status"
@@ -1988,7 +1990,7 @@ export default function ConnectionsPage() {
                       )}
                       <button
                         className="btn btn-primary"
-                        style={{ flex: isInitializing ? 'none' : 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
+                        style={{ flex: 1, padding: '0.35rem 0.5rem', fontSize: '0.75rem', justifyContent: 'center' }}
                         onClick={() => currentTab === 'qr' ? handleRefresh(inst.name) : handleGeneratePairingCode(inst.name)}
                         disabled={isActLoading || isPairLoading}
                       >
@@ -2000,7 +2002,7 @@ export default function ConnectionsPage() {
 
                   <button
                     className="btn btn-secondary"
-                    style={{ padding: '0.35rem 0.5rem', color: '#ef4444', borderColor: 'rgba(239,68,68,0.2)' }}
+                    style={{ padding: '0.35rem 0.5rem', color: '#ef4444', borderColor: 'rgba(239,68,68,0.2)', flexShrink: 0 }}
                     onClick={() => handleDelete(inst.name)}
                     disabled={isActLoading}
                     title="Excluir Conexão"
