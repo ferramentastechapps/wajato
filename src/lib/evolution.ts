@@ -4,7 +4,7 @@ import { sentMessagesCache } from './sent-messages-cache';
 import { recordChatMessage, getLocalContactName } from './chat-store';
 
 const EVOLUTION_API_URL = process.env.EVOLUTION_API_URL || 'http://localhost:8080';
-const EVOLUTION_NODE_URL = process.env.EVOLUTION_NODE_URL || 'http://localhost:8081';
+const EVOLUTION_NODE_URL = process.env.EVOLUTION_NODE_URL || 'http://localhost:8082';
 const EVOLUTION_API_KEY = process.env.EVOLUTION_API_KEY;
 if (!EVOLUTION_API_KEY) throw new Error('EVOLUTION_API_KEY não configurado no .env');
 
@@ -1050,13 +1050,11 @@ export const evolutionApi = {
    */
   async fetchGroups(instanceName: string): Promise<any[]> {
     try {
-      // Usa Evolution Node (porta 8081) que tem endpoint de grupos completo
+      // Evolution Node v2 (porta 8082) tem endpoint completo de grupos
       const response = await evolutionNodeClient.get(`/group/fetchAllGroups/${instanceName}?getParticipants=false`);
       return Array.isArray(response.data) ? response.data : [];
     } catch (error: any) {
-      // Evolution Go 0.7.3 não tem endpoint de grupos implementado
-      // Retorna array vazio para não quebrar a UI
-      console.warn(`Evolution Go não suporta busca de grupos. Aguarde atualização ou use Evolution API v2.`);
+      console.error(`Erro ao buscar grupos da instância ${instanceName}:`, error?.response?.data || error.message);
       return [];
     }
   },

@@ -36,17 +36,6 @@ export async function GET(request: Request) {
 
     const groups = await evolutionApi.fetchGroups(instanceName);
 
-    if (groups.length === 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Evolution Go 0.7.3 não suporta busca de grupos. Funcionalidade temporariamente indisponível até atualização da API.',
-          groups: []
-        },
-        { status: 503 }
-      );
-    }
-
     // Normaliza e ordena por nome
     const normalized = groups
       .map((g: any) => ({
