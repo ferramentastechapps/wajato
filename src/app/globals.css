@@ -1,11 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
 
 :root {
-  /* Cores Principais - Tema Dark Futurista com Azul */
-  --bg-primary: #0b0f19;
-  --bg-secondary: #111827;
-  --bg-tertiary: #1f2937;
-  --bg-glass: rgba(17, 24, 39, 0.7);
+  /* Cores Principais - Tema Clay Escuro (padrão EcoSis) com destaque Azul */
+  --bg-primary: #101114;
+  --bg-secondary: #1C1E21;
+  --bg-tertiary: #26282D;
+  --bg-glass: rgba(28, 30, 33, 0.85);
+  --bg-input: #131518;
+  --bg-hover: #222429;
+  --card-sheen: none;
   --border: rgba(255, 255, 255, 0.06);
   --border-focus: rgba(59, 130, 246, 0.5);
   
@@ -14,9 +17,9 @@
   --primary-glow: rgba(59, 130, 246, 0.15);
   --secondary: #0ea5e9;
   
-  --text-primary: #f3f4f6;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
+  --text-primary: #EFEFEA;
+  --text-secondary: #A8ABB1;
+  --text-muted: #75787F;
   
   /* Status */
   --success: #10b981;
@@ -28,17 +31,18 @@
   --info: #3b82f6;
   --info-glow: rgba(59, 130, 246, 0.1);
   
-  /* Transições e Shadows */
+  /* Transições e Shadows — relevo Clay contido (profundidade preta suave) */
   --transition-fast: 0.15s ease;
   --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.18);
-  --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.28);
-  --shadow-lg: 0 14px 40px rgba(0, 0, 0, 0.42);
+  --shadow-sm: 3px 3px 4px rgba(0, 0, 0, 0.55), -2px -2px 4px rgba(255, 255, 255, 0.05);
+  --shadow-md: 4px 4px 6px rgba(0, 0, 0, 0.6), -2px -2px 5px rgba(255, 255, 255, 0.06);
+  --shadow-lg: 5px 5px 8px rgba(0, 0, 0, 0.65), -3px -3px 6px rgba(255, 255, 255, 0.06);
+  --shadow-inset: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   --shadow-glow: 0 0 15px var(--primary-glow);
-  
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
   --radius-full: 9999px;
   
   --sidebar-width: 260px;
@@ -46,11 +50,15 @@
 }
 
 [data-theme='light'] {
-  --bg-primary: #f8fafc;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f1f5f9;
-  --bg-glass: rgba(255, 255, 255, 0.75);
-  --border: rgba(0, 0, 0, 0.08);
+  /* Clay claro: fundo E cards na mesma cor #E8E6E1 — quem separa é o relevo */
+  --bg-primary: #E8E6E1;
+  --bg-secondary: #E8E6E1;
+  --bg-tertiary: #E3E1DC;
+  --bg-glass: rgba(232, 230, 225, 0.88);
+  --bg-input: #E3E1DC;
+  --bg-hover: #F2F1ED;
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0) 140px);
+  --border: rgba(96, 93, 88, 0.16);
   --border-focus: rgba(37, 99, 235, 0.55);
   
   --primary: #2563eb;
@@ -58,13 +66,14 @@
   --primary-glow: rgba(37, 99, 235, 0.12);
   --secondary: #0284c7;
   
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
-  
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 6px 16px -2px rgba(15, 23, 42, 0.07), 0 3px 6px -2px rgba(15, 23, 42, 0.04);
-  --shadow-lg: 0 16px 32px -8px rgba(15, 23, 42, 0.1), 0 6px 12px -4px rgba(15, 23, 42, 0.05);
+  --text-primary: #1C1D21;
+  --text-secondary: #555962;
+  --text-muted: #83868C;
+
+  --shadow-sm: 3px 3px 4px rgba(96, 93, 88, 0.25), -2px -2px 4px rgba(255, 255, 255, 0.35);
+  --shadow-md: 4px 4px 6px rgba(96, 93, 88, 0.30), -2px -2px 5px rgba(255, 255, 255, 0.35);
+  --shadow-lg: 5px 5px 8px rgba(96, 93, 88, 0.32), -3px -3px 6px rgba(255, 255, 255, 0.35);
+  --shadow-inset: inset 3px 3px 6px rgba(96, 93, 88, 0.16), inset -3px -3px 6px rgba(255, 255, 255, 0.7);
   --shadow-glow: 0 0 10px rgba(37, 99, 235, 0.15);
   
   --success-glow: rgba(16, 185, 129, 0.15);
@@ -171,7 +180,7 @@ button, input, select, textarea {
 /* Sidebar */
 .sidebar {
   width: var(--sidebar-width);
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-primary);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -238,7 +247,7 @@ button, input, select, textarea {
   align-items: center;
   gap: 0.75rem;
   padding: 0.65rem 0.85rem;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   color: var(--text-secondary);
   font-weight: 500;
   font-size: 0.925rem;
@@ -246,22 +255,23 @@ button, input, select, textarea {
   flex-shrink: 0;
 }
 
-.nav-link:hover, .nav-link.active {
+.nav-link:hover {
   color: var(--text-primary);
-  background-color: rgba(255, 255, 255, 0.03);
+  background-color: var(--bg-tertiary);
 }
 
 .nav-link.active {
-  background-color: var(--primary-glow);
-  color: var(--primary);
+  background-color: var(--primary);
+  color: #ffffff;
   font-weight: 600;
+  box-shadow: var(--shadow-sm);
 }
 
 .sidebar-footer {
   padding: 1rem;
   border-top: 1px solid var(--border);
   flex-shrink: 0;
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-primary);
 }
 
 .user-profile {
@@ -314,11 +324,10 @@ button, input, select, textarea {
   z-index: 9;
 }
 
-/* Glassmorphism e Cards */
+/* Cards Clay: face na cor do chão + brilho convexo (só no claro) + relevo */
 .card-glass {
-  background: var(--bg-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--bg-secondary);
+  background-image: var(--card-sheen);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 1.5rem;
@@ -327,7 +336,8 @@ button, input, select, textarea {
 }
 
 .card-glass:hover {
-  border-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--bg-hover);
+  border-color: var(--border);
   box-shadow: var(--shadow-lg);
 }
 
@@ -358,11 +368,12 @@ button, input, select, textarea {
   gap: 0.5rem;
   padding: 0.625rem 1.25rem;
   min-height: 40px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   font-weight: 600;
   font-size: 0.875rem;
   cursor: pointer;
   transition: var(--transition-fast);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-primary {
@@ -373,8 +384,7 @@ button, input, select, textarea {
 
 .btn-primary:hover {
   background-color: var(--primary-hover);
-  box-shadow: var(--shadow-glow);
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
 }
 
 .btn-primary:disabled {
@@ -386,14 +396,15 @@ button, input, select, textarea {
 }
 
 .btn-secondary {
-  background-color: var(--bg-tertiary);
+  background-color: var(--bg-secondary);
+  background-image: var(--card-sheen);
   color: var(--text-primary);
   border: 1px solid var(--border);
 }
 
 .btn-secondary:hover {
-  background-color: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.15);
+  background-color: var(--bg-hover);
+  border-color: var(--border);
 }
 
 .btn-danger {
@@ -403,8 +414,7 @@ button, input, select, textarea {
 
 .btn-danger:hover {
   background-color: #dc2626;
-  box-shadow: 0 0 15px rgba(239, 68, 68, 0.25);
-  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
 }
 
 /* Inputs e Formulários */
@@ -424,9 +434,10 @@ button, input, select, textarea {
 .input-control {
   width: 100%;
   padding: 0.75rem 1rem;
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-input);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-inset);
   color: var(--text-primary);
   font-size: 0.875rem;
   transition: var(--transition-fast);
@@ -434,7 +445,12 @@ button, input, select, textarea {
 
 .input-control:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px var(--primary-glow);
+  box-shadow: var(--shadow-inset), 0 0 0 3px var(--primary-glow);
+}
+
+/* Textarea é poço clay também, mas com canto de card (pílula é p/ 1 linha) */
+textarea.input-control {
+  border-radius: 20px;
 }
 
 .input-control::placeholder {
@@ -446,6 +462,9 @@ button, input, select, textarea {
   overflow-x: auto;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border);
+  background-color: var(--bg-secondary);
+  background-image: var(--card-sheen);
+  box-shadow: var(--shadow-md);
 }
 
 .custom-table {
@@ -455,7 +474,7 @@ button, input, select, textarea {
 }
 
 .custom-table th {
-  background-color: var(--bg-secondary);
+  background-color: var(--bg-tertiary);
   padding: 1rem 1.5rem;
   font-size: 0.75rem;
   font-weight: 600;
@@ -470,7 +489,7 @@ button, input, select, textarea {
   font-size: 0.875rem;
   color: var(--text-primary);
   border-bottom: 1px solid var(--border);
-  background-color: var(--bg-glass);
+  background-color: transparent;
 }
 
 .custom-table tr:last-child td {
@@ -478,7 +497,7 @@ button, input, select, textarea {
 }
 
 .custom-table tr:hover td {
-  background-color: rgba(255, 255, 255, 0.01);
+  background-color: var(--bg-hover);
 }
 
 /* Badges e Status */
@@ -589,6 +608,7 @@ button, input, select, textarea {
 
 .modal-content {
   background-color: var(--bg-secondary);
+  background-image: var(--card-sheen);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   max-width: 500px;
@@ -640,6 +660,7 @@ button, input, select, textarea {
   border-radius: var(--radius-full);
   overflow: hidden;
   margin-top: 0.5rem;
+  box-shadow: var(--shadow-inset);
 }
 
 .progress-bar {
@@ -749,8 +770,8 @@ button, input, select, textarea {
 
 /* Alternador de Tema */
 .theme-toggle {
-  background: none;
-  border: none;
+  background: var(--bg-secondary);
+  background-image: var(--card-sheen);
   cursor: pointer;
   color: var(--text-secondary);
   display: flex;
@@ -758,31 +779,30 @@ button, input, select, textarea {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   transition: var(--transition-fast);
 }
 .theme-toggle:hover {
   color: var(--text-primary);
-  background-color: rgba(255, 255, 255, 0.05);
-}
-[data-theme='light'] .theme-toggle:hover {
-  background-color: rgba(0, 0, 0, 0.03);
+  background-color: var(--bg-hover);
 }
 
 /* Botão do Menu Mobile (Hamburger) */
 .menu-toggle {
   display: none;
-  background: none;
-  border: none;
+  background: var(--bg-secondary);
+  background-image: var(--card-sheen);
   cursor: pointer;
   color: var(--text-primary);
   align-items: center;
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Sino de Notificações */
@@ -792,8 +812,8 @@ button, input, select, textarea {
 
 .notifications-bell {
   position: relative;
-  background: none;
-  border: none;
+  background: var(--bg-secondary);
+  background-image: var(--card-sheen);
   cursor: pointer;
   color: var(--text-secondary);
   display: flex;
@@ -801,16 +821,14 @@ button, input, select, textarea {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
   transition: var(--transition-fast);
 }
 .notifications-bell:hover {
   color: var(--text-primary);
-  background-color: rgba(255, 255, 255, 0.05);
-}
-[data-theme='light'] .notifications-bell:hover {
-  background-color: rgba(0, 0, 0, 0.03);
+  background-color: var(--bg-hover);
 }
 
 .notifications-badge {
@@ -838,6 +856,7 @@ button, input, select, textarea {
   width: 320px;
   max-height: 400px;
   background-color: var(--bg-secondary);
+  background-image: var(--card-sheen);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
@@ -884,10 +903,7 @@ button, input, select, textarea {
   transition: var(--transition-fast);
 }
 .notification-item:hover {
-  background-color: rgba(255, 255, 255, 0.02);
-}
-[data-theme='light'] .notification-item:hover {
-  background-color: rgba(0, 0, 0, 0.01);
+  background-color: var(--bg-hover);
 }
 .notification-item:last-child {
   border-bottom: none;
@@ -1179,4 +1195,21 @@ button, input, select, textarea {
   .btn {
     width: 100%;
   }
+}
+
+/* --- CLAY: RELEVO 3D EM TODOS OS BOTÕES DO PAINEL (padrão EcoSis) --- */
+/* Botões sem sombra própria ganham o relevo clay; quem já define
+   box-shadow inline mantém o seu. Controles (switch/checkbox/radio)
+   ficam de fora — são controles, não botões. */
+.app-container button:not([role="switch"]):not([role="checkbox"]):not([role="radio"]):not(:disabled) {
+  box-shadow: var(--shadow-sm);
+}
+
+/* O Chat tem paleta escura própria (objeto C na página): os tokens de
+   sombra dentro dele são sempre os do Clay escuro, nos dois temas. */
+.chat-override {
+  --shadow-sm: 3px 3px 4px rgba(0, 0, 0, 0.55), -2px -2px 4px rgba(255, 255, 255, 0.05);
+  --shadow-md: 4px 4px 6px rgba(0, 0, 0, 0.6), -2px -2px 5px rgba(255, 255, 255, 0.06);
+  --shadow-lg: 5px 5px 8px rgba(0, 0, 0, 0.65), -3px -3px 6px rgba(255, 255, 255, 0.06);
+  --shadow-inset: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }

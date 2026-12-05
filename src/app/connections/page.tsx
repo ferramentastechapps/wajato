@@ -1011,7 +1011,7 @@ export default function ConnectionsPage() {
                         background: '#10b981', borderRadius: '50%',
                         width: '16px', height: '16px',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        border: '2px solid #222e35'
+                        border: '2px solid #1C1E21'
                       }}>
                         <Edit3 size={9} color="#111b21" />
                       </div>
@@ -1046,7 +1046,7 @@ export default function ConnectionsPage() {
                           background: '#10b981', borderRadius: '50%',
                           width: '16px', height: '16px',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          border: '2px solid #222e35'
+                          border: '2px solid #1C1E21'
                         }}>
                           <Edit3 size={9} color="#111b21" />
                         </div>
@@ -2192,7 +2192,7 @@ export default function ConnectionsPage() {
           zIndex: 9999, transition: 'all 0.3s ease'
         }}>
           <div className="modal-content" style={{
-            maxWidth: '450px', width: '100%', background: '#222e35',
+            maxWidth: '450px', width: '100%', background: '#1C1E21',
             border: '1px solid rgba(255,255,255,0.08)', borderRadius: '16px',
             boxShadow: '0 20px 25px -5px rgba(0,0,0,0.5), 0 10px 10px -5px rgba(0,0,0,0.4)',
             overflow: 'hidden', padding: '1.5rem', animation: 'scaleUp 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
@@ -2252,7 +2252,7 @@ export default function ConnectionsPage() {
                     background: '#10b981', borderRadius: '50%',
                     width: '28px', height: '28px',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    border: '3px solid #222e35', cursor: 'pointer',
+                    border: '3px solid #1C1E21', cursor: 'pointer',
                     boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
                     transition: 'transform 0.2s'
                   }}

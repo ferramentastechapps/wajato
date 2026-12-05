@@ -131,7 +131,7 @@ export default function EditWarmupModal({ campaignId, onClose, onUpdated }: Prop
 
   return (
     <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(8px)', zIndex: 1000, position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <div className="modal-content" style={{ width: '100%', maxWidth: '600px', background: 'linear-gradient(145deg, #0f172a, #0b0f19)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '1.75rem', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div className="modal-content" style={{ width: '100%', maxWidth: '600px', background: 'linear-gradient(145deg, #1C1E21, #101114)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '24px', padding: '1.75rem', boxShadow: '5px 5px 8px rgba(0, 0, 0, 0.65), -3px -3px 6px rgba(255, 255, 255, 0.06)', maxHeight: '90vh', overflowY: 'auto' }}>
         
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
@@ -265,7 +265,7 @@ export default function EditWarmupModal({ campaignId, onClose, onUpdated }: Prop
                     style={{ flex: 1, padding: '0.45rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', color: '#fff', outline: 'none', fontSize: '0.8rem' }}
                   >
                     {Array.from({ length: 24 }).map((_, h) => (
-                      <option key={h} value={h} style={{ background: '#0b0f19' }}>{String(h).padStart(2, '0')}:00</option>
+                      <option key={h} value={h} style={{ background: '#101114' }}>{String(h).padStart(2, '0')}:00</option>
                     ))}
                   </select>
                   <span style={{ color: 'rgba(255,255,255,0.4)', fontSize: '0.8rem' }}>até</span>
@@ -275,7 +275,7 @@ export default function EditWarmupModal({ campaignId, onClose, onUpdated }: Prop
                     style={{ flex: 1, padding: '0.45rem', background: 'rgba(0,0,0,0.2)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '6px', color: '#fff', outline: 'none', fontSize: '0.8rem' }}
                   >
                     {Array.from({ length: 24 }).map((_, h) => (
-                      <option key={h} value={h} style={{ background: '#0b0f19' }}>{String(h).padStart(2, '0')}:00</option>
+                      <option key={h} value={h} style={{ background: '#101114' }}>{String(h).padStart(2, '0')}:00</option>
                     ))}
                   </select>
                 </div>

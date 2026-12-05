@@ -938,7 +938,7 @@ export default function CrmPage() {
               width: '420px',
               maxWidth: '90vw',
               height: '100%',
-              backgroundColor: '#111b21',
+              backgroundColor: '#1C1E21',
               borderLeft: '1px solid rgba(255,255,255,0.08)',
               boxShadow: '-10px 0 30px rgba(0,0,0,0.6)',
               display: 'flex',

@@ -264,7 +264,7 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
 
   return (
     <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(8px)', zIndex: 1000, position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}>
-      <div className="modal-content" style={{ width: '100%', maxWidth: '620px', background: 'linear-gradient(145deg, #0f172a, #0b0f19)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '20px', padding: '1.75rem', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div className="modal-content" style={{ width: '100%', maxWidth: '620px', background: 'linear-gradient(145deg, #1C1E21, #101114)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '24px', padding: '1.75rem', boxShadow: '5px 5px 8px rgba(0, 0, 0, 0.65), -3px -3px 6px rgba(255, 255, 255, 0.06)', maxHeight: '90vh', overflowY: 'auto' }}>
         
         {/* Header */}
         <div className="modal-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
@@ -336,9 +336,9 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                       required
                       style={{ width: '100%', padding: '0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '10px', color: '#fff', outline: 'none' }}
                     >
-                      <option value="" style={{ background: '#0b0f19' }}>Selecione...</option>
+                      <option value="" style={{ background: '#101114' }}>Selecione...</option>
                       {instances.map(inst => (
-                        <option key={inst.name} value={inst.name} style={{ background: '#0b0f19' }}>
+                        <option key={inst.name} value={inst.name} style={{ background: '#101114' }}>
                           {inst.name}
                         </option>
                       ))}
@@ -368,9 +368,9 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                       onChange={e => setTargetInstance(e.target.value)}
                       style={{ width: '100%', padding: '0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '10px', color: '#fff', outline: 'none' }}
                     >
-                      <option value="" style={{ background: '#0b0f19' }}>Sem resposta (Unidirecional)</option>
+                      <option value="" style={{ background: '#101114' }}>Sem resposta (Unidirecional)</option>
                       {instances.filter(i => i.name !== sourceInstance).map(inst => (
-                        <option key={inst.name} value={inst.name} style={{ background: '#0b0f19' }}>
+                        <option key={inst.name} value={inst.name} style={{ background: '#101114' }}>
                           {inst.name}
                         </option>
                       ))}
@@ -451,10 +451,10 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                             onChange={e => setStatusFrequency(Number(e.target.value))}
                             style={{ width: '100%', padding: '0.55rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '0.8rem' }}
                           >
-                            <option value={1} style={{ background: '#0b0f19' }}>1 vez por dia</option>
-                            <option value={2} style={{ background: '#0b0f19' }}>2 vezes por dia</option>
-                            <option value={3} style={{ background: '#0b0f19' }}>3 vezes por dia</option>
-                            <option value={5} style={{ background: '#0b0f19' }}>5 vezes por dia</option>
+                            <option value={1} style={{ background: '#101114' }}>1 vez por dia</option>
+                            <option value={2} style={{ background: '#101114' }}>2 vezes por dia</option>
+                            <option value={3} style={{ background: '#101114' }}>3 vezes por dia</option>
+                            <option value={5} style={{ background: '#101114' }}>5 vezes por dia</option>
                           </select>
                         </div>
                         <div>
@@ -467,9 +467,9 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                             onChange={e => setStatusType(e.target.value as any)}
                             style={{ width: '100%', padding: '0.55rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '0.8rem' }}
                           >
-                            <option value="text" style={{ background: '#0b0f19' }}>Apenas texto</option>
-                            <option value="image" style={{ background: '#0b0f19' }}>Texto + Imagens</option>
-                            <option value="random" style={{ background: '#0b0f19' }}>Aleatório (Texto e Mídia)</option>
+                            <option value="text" style={{ background: '#101114' }}>Apenas texto</option>
+                            <option value="image" style={{ background: '#101114' }}>Texto + Imagens</option>
+                            <option value="random" style={{ background: '#101114' }}>Aleatório (Texto e Mídia)</option>
                           </select>
                         </div>
                       </div>
@@ -543,9 +543,9 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                             required={enableGroup}
                             style={{ width: '100%', padding: '0.65rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255, 255, 255, 0.08)', borderRadius: '8px', color: '#fff', outline: 'none', fontSize: '0.82rem' }}
                           >
-                            <option value="" style={{ background: '#0b0f19' }}>Selecione um grupo...</option>
+                            <option value="" style={{ background: '#101114' }}>Selecione um grupo...</option>
                             {groups.map(g => (
-                              <option key={g.id} value={g.id} style={{ background: '#0b0f19' }}>
+                              <option key={g.id} value={g.id} style={{ background: '#101114' }}>
                                 👥 {g.subject}
                               </option>
                             ))}
@@ -725,7 +725,7 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                       style={{ width: '100%', padding: '0.65rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#fff', outline: 'none' }}
                     >
                       {Array.from({ length: 24 }, (_, i) => (
-                        <option key={i} value={i} style={{ background: '#0b0f19' }}>Das {String(i).padStart(2, '0')}:00</option>
+                        <option key={i} value={i} style={{ background: '#101114' }}>Das {String(i).padStart(2, '0')}:00</option>
                       ))}
                     </select>
                   </div>
@@ -738,7 +738,7 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                       style={{ width: '100%', padding: '0.65rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#fff', outline: 'none' }}
                     >
                       {Array.from({ length: 24 }, (_, i) => (
-                        <option key={i} value={i} style={{ background: '#0b0f19' }}>{String(i).padStart(2, '0')}:00</option>
+                        <option key={i} value={i} style={{ background: '#101114' }}>{String(i).padStart(2, '0')}:00</option>
                       ))}
                     </select>
                   </div>
@@ -758,7 +758,7 @@ export default function CreateWarmupModal({ initialSourceInstance, onClose, onCr
                     style={{ flex: 1, padding: '0.65rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '10px', color: '#fff', outline: 'none' }}
                   >
                     {Array.from({ length: selectedConfig.days }, (_, i) => i + 1).map(d => (
-                      <option key={d} value={d} style={{ background: '#0b0f19' }}>
+                      <option key={d} value={d} style={{ background: '#101114' }}>
                         Dia {d}{d === 1 ? ' (padrão)' : ''}
                       </option>
                     ))}
