@@ -12,21 +12,40 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    // 1. Verifica o estado global de todas as instâncias cadastradas:
-    // Se houver qualquer instância conectada, o cabeçalho mostra CONECTADO.
-    const activeConnected = await prisma.whatsAppInstance.findFirst({
-      where: { status: 'CONNECTED' },
-    });
+    // 1. Estado real do gateway — a mesma fonte que a tela de Conexões
+    // sincroniza: qualquer instância 'open' ⇒ WhatsApp conectado.
+    // (Ler só o `status` do banco mostrava "Desconectado" com os chips
+    // online: o banco é um cache que só atualiza quando alguma tela chama
+    // /api/whatsapp/instances.)
+    let status: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED' | null = null;
+    try {
+      const gatewayInstances = await evolutionApi.fetchInstances();
+      if (Array.isArray(gatewayInstances) && gatewayInstances.length > 0) {
+        if (gatewayInstances.some((i: any) => i.connectionStatus === 'open')) {
+          status = 'CONNECTED';
+        } else if (gatewayInstances.some((i: any) => i.connectionStatus === 'connecting')) {
+          status = 'INITIALIZING';
+        } else {
+          status = 'DISCONNECTED';
+        }
+      }
+    } catch {}
 
-    let status: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED' = 'DISCONNECTED';
-
-    if (activeConnected) {
-      status = 'CONNECTED';
-    } else {
-      const activeInitializing = await prisma.whatsAppInstance.findFirst({
-        where: { status: 'INITIALIZING' },
+    // 2. Gateway sem resposta (lista vazia): cai para o último estado
+    // conhecido no banco — nunca o contrário.
+    if (!status) {
+      const activeConnected = await prisma.whatsAppInstance.findFirst({
+        where: { status: 'CONNECTED' },
       });
-      status = activeInitializing ? 'INITIALIZING' : 'DISCONNECTED';
+
+      if (activeConnected) {
+        status = 'CONNECTED';
+      } else {
+        const activeInitializing = await prisma.whatsAppInstance.findFirst({
+          where: { status: 'INITIALIZING' },
+        });
+        status = activeInitializing ? 'INITIALIZING' : 'DISCONNECTED';
+      }
     }
 
     return NextResponse.json({

@@ -117,8 +117,11 @@ export async function GET() {
               },
             });
           }
-        } else {
-          // Se a instância não existe no Evolution API mas existe no banco, marcamos como desconectada
+        } else if (Array.isArray(apiInstances) && apiInstances.length > 0) {
+          // Se a instância não existe no Evolution API mas existe no banco, marcamos como desconectada.
+          // Lista do gateway VAZIA não entra aqui: fetchInstances devolve []
+          // em qualquer falha do gateway, e uma falha transitória não pode
+          // gravar DISCONNECTED em todos os chips de uma vez.
           if (dbInst.status !== 'DISCONNECTED') {
             status = 'DISCONNECTED';
             await prisma.whatsAppInstance.update({

@@ -49,6 +49,7 @@ export default function DashboardView({
   const [campaigns, setCampaigns] = useState<RecentCampaign[]>(initialCampaigns);
   const [refreshing, setRefreshing] = useState(false);
   const [instances, setInstances] = useState<{ name: string; status: string; phone: string | null; profileName: string | null }[]>([]);
+  const [loadedConnections, setLoadedConnections] = useState(false);
 
   // Carrega resumo de conexões
   const fetchConnectionsSummary = async () => {
@@ -59,6 +60,8 @@ export default function DashboardView({
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setLoadedConnections(true);
     }
   };
 
@@ -96,9 +99,11 @@ export default function DashboardView({
               Status de Conexões WhatsApp
             </h3>
             <p style={{ color: '#9ca3af', fontSize: '0.85rem', maxWidth: '550px', margin: 0 }}>
-              {instances.length === 0 
-                ? 'Nenhum chip de WhatsApp conectado ou cadastrado. Vá em Conexões para adicionar um chip.'
-                : `Você tem ${instances.length} chip(s) cadastrado(s) (${totalConnected} Online e ${totalDisconnected} Offline).`}
+              {!loadedConnections
+                ? 'Verificando conexões…'
+                : instances.length === 0
+                  ? 'Nenhum chip de WhatsApp conectado ou cadastrado. Vá em Conexões para adicionar um chip.'
+                  : `Você tem ${instances.length} chip(s) cadastrado(s) (${totalConnected} Online e ${totalDisconnected} Offline).`}
             </p>
           </div>
 
