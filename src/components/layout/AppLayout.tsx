@@ -24,9 +24,13 @@ interface Toast {
 interface AppLayoutProps {
   children: React.ReactNode;
   title: string;
+  /** Esconde o título da página no cabeçalho (ex.: chat, que já tem topo próprio). */
+  hideTitle?: boolean;
+  /** Esconde o selo de status do WhatsApp no cabeçalho (o status segue em Conexões). */
+  hideStatusBadge?: boolean;
 }
 
-export default function AppLayout({ children, title }: AppLayoutProps) {
+export default function AppLayout({ children, title, hideTitle, hideStatusBadge }: AppLayoutProps) {
   const [waStatus, setWaStatus] = useState<'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED'>('DISCONNECTED');
   const [username, setUsername] = useState('Admin');
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -166,9 +170,11 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
 
       {/* Área de conteúdo principal */}
       <div className="main-content">
-        <Header 
-          title={title} 
-          waStatus={waStatus} 
+        <Header
+          title={title}
+          hideTitle={hideTitle}
+          hideStatusBadge={hideStatusBadge}
+          waStatus={waStatus}
           onMenuToggle={() => setIsSidebarOpen(true)}
           theme={theme}
           onThemeToggle={toggleTheme}

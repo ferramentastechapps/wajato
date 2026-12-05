@@ -1421,7 +1421,7 @@ export default function ChatPage() {
   // ─── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <AppLayout title="Conversas Chat">
+    <AppLayout title="Conversas Chat" hideTitle hideStatusBadge>
       <style>{`
         @keyframes wa-pulse { 0%,100%{opacity:1}50%{opacity:0.35} }
         @keyframes wa-slideRight { from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1} }
@@ -1440,7 +1440,16 @@ export default function ChatPage() {
         .chat-main-pane { position: relative; }
         /* Mobile: uma coluna por vez (lista OU conversa), altura sem ficar atrás da barra inferior */
         @media (max-width: 768px) {
-          .chat-override { margin: -1.25rem; grid-template-columns: 1fr !important; height: calc(100dvh - var(--header-height) - var(--bottomnav-height, 60px) - env(safe-area-inset-bottom)) !important; }
+          /* Trava anti-deslize lateral: nada na tela de chat pode empurrar a página pro lado */
+          body:has(.chat-override) { overflow-x: clip; }
+          .chat-override { margin: -1.25rem; grid-template-columns: minmax(0, 1fr) !important; overflow-x: clip !important; height: calc(100dvh - var(--header-height) - var(--bottomnav-height, 60px) - env(safe-area-inset-bottom)) !important; }
+          .chat-list-pane, .chat-main-pane { min-width: 0; }
+          /* Barra do contato: menos respiro lateral, sem apertar avatar/nome/botões */
+          .wa-chat-header { padding: 0.5rem 0.6rem !important; }
+          /* Composer: sempre inteiro acima da navegação inferior, campo encolhe sem estourar */
+          .wa-composer { flex-shrink: 0; padding: 0.5rem 0.6rem calc(0.5rem + env(safe-area-inset-bottom)) !important; gap: 0.45rem !important; }
+          .wa-composer textarea { min-width: 0; }
+          .wa-quick-label { display: none; }
           .chat-override .chat-main-pane { display: none !important; }
           .chat-override.has-chat .chat-main-pane { display: flex !important; }
           .chat-override.has-chat .chat-list-pane { display: none !important; }
@@ -1659,7 +1668,7 @@ export default function ChatPage() {
             {selChat ? (
               <>
                 {/* Header */}
-                <div style={{ padding: '0.55rem 1.2rem', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: C.panel, flexShrink: 0 }}>
+                <div className="wa-chat-header" style={{ padding: '0.55rem 1.2rem', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: C.panel, flexShrink: 0 }}>
                   {/* Toggle Sidebar Button */}
                   <button
                     type="button"
@@ -1706,7 +1715,7 @@ export default function ChatPage() {
                           {selChat.name && !selChat.name.includes('@') ? selChat.name : (selChat.phoneNumber ? `+${selChat.phoneNumber}` : selChat.id.split('@')[0])}
                         </h3>
                         {selChat.instanceName && (
-                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', background: 'rgba(59, 130, 246,0.12)', color: C.green, borderRadius: 4, fontWeight: 700 }}>
+                          <span style={{ fontSize: '0.62rem', padding: '1px 5px', background: 'rgba(59, 130, 246,0.12)', color: C.green, borderRadius: 4, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
                             {selChat.instanceName}
                           </span>
                         )}
@@ -1983,7 +1992,7 @@ export default function ChatPage() {
                     </div>
                   )}
 
-                  <form onSubmit={handleSend} style={{ padding: '0.5rem 1rem', display: 'flex', alignItems: 'flex-end', gap: '0.7rem' }}>
+                  <form onSubmit={handleSend} className="wa-composer" style={{ padding: '0.5rem 1rem', display: 'flex', alignItems: 'flex-end', gap: '0.7rem' }}>
                     <div style={{ display: 'flex', gap: '0.65rem', color: 'rgba(255,255,255,0.48)', paddingBottom: '0.3rem', alignItems: 'center' }}>
                       <button type="button" data-emoji-btn onClick={() => setShowEmoji(v => !v)}
                         style={{ background: 'none', border: 'none', cursor: 'pointer', color: showEmoji ? C.green : 'rgba(255,255,255,0.5)', display: 'flex', alignItems: 'center', padding: 2 }}>
@@ -2018,7 +2027,7 @@ export default function ChatPage() {
                         }}
                       >
                         <Zap size={13} color={showQuickReplies ? C.green : '#fbbf24'} />
-                        <span>Rápidas</span>
+                        <span className="wa-quick-label">Rápidas</span>
                       </button>
                     </div>
                     <textarea ref={inputRef} value={newMsg} onChange={e => {
@@ -2031,7 +2040,7 @@ export default function ChatPage() {
                     }} onKeyDown={handleKey}
                       placeholder="Mensagem... (Enter para enviar, Shift+Enter para quebra de linha)"
                       disabled={sending} rows={1}
-                      style={{ flex: 1, padding: '0.5rem 1rem', background: C.input, border: 'none', borderRadius: 24, boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.04)', color: 'white', fontSize: '0.85rem', outline: 'none', lineHeight: 1.45, maxHeight: 120, overflowY: 'auto' }}
+                      style={{ flex: 1, minWidth: 0, padding: '0.5rem 1rem', background: C.input, border: 'none', borderRadius: 24, boxShadow: 'inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.04)', color: 'white', fontSize: '0.85rem', outline: 'none', lineHeight: 1.45, maxHeight: 120, overflowY: 'auto' }}
                       onInput={e => { const t = e.currentTarget; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 120) + 'px'; }}
                     />
                     <button type="submit" disabled={!newMsg.trim() || sending}

@@ -12,6 +12,8 @@ interface Notification {
 
 interface HeaderProps {
   title: string;
+  hideTitle?: boolean;
+  hideStatusBadge?: boolean;
   waStatus?: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED';
   onMenuToggle?: () => void;
   theme?: 'dark' | 'light';
@@ -20,8 +22,10 @@ interface HeaderProps {
   onClearNotifications?: () => void;
 }
 
-export default function Header({ 
-  title, 
+export default function Header({
+  title,
+  hideTitle,
+  hideStatusBadge,
   waStatus = 'DISCONNECTED',
   onMenuToggle,
   theme = 'dark',
@@ -73,14 +77,16 @@ export default function Header({
             <Menu size={20} />
           </button>
         )}
-        <h1 style={{ fontSize: '1.5rem', fontWeight: 600 }}>{title}</h1>
+        {!hideTitle && <h1 style={{ fontSize: '1.5rem', fontWeight: 600 }}>{title}</h1>}
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
         {/* WhatsApp Connection status indicator */}
-        <div style={{ display: 'flex', alignItems: 'center' }}>
-          {getStatusBadge()}
-        </div>
+        {!hideStatusBadge && (
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            {getStatusBadge()}
+          </div>
+        )}
 
         {/* Theme Toggle Button */}
         {onThemeToggle && (
