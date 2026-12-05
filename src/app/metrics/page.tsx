@@ -71,6 +71,7 @@ interface MetricsData {
 export default function MetricsPage() {
   const [metrics, setMetrics] = useState<MetricsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activePoint, setActivePoint] = useState<number | null>(null);
 
   const fetchMetrics = async () => {
     setLoading(true);
@@ -353,26 +354,66 @@ export default function MetricsPage() {
             {/* Pontos Interativos */}
             {points.map((p, idx) => (
               <g key={idx}>
-                <circle 
-                  cx={p.x} 
-                  cy={p.y} 
-                  r="4" 
-                  fill="#121318" 
-                  stroke="#3b82f6" 
-                  strokeWidth="2" 
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={activePoint === idx ? '5.5' : '4'}
+                  fill={activePoint === idx ? '#3b82f6' : '#121318'}
+                  stroke="#3b82f6"
+                  strokeWidth="2"
                 />
                 {/* Rótulo de Data e valor em X */}
-                <text 
-                  x={p.x} 
-                  y={chartHeight - 6} 
-                  fill="#6b7280" 
-                  fontSize="8" 
+                <text
+                  x={p.x}
+                  y={chartHeight - 6}
+                  fill="#6b7280"
+                  fontSize="8"
                   textAnchor="middle"
                 >
                   {new Date(dailyHistory[idx].date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' })}
                 </text>
+                {/* Área ampliada de hover/toque do ponto */}
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r="16"
+                  fill="transparent"
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setActivePoint(idx)}
+                  onMouseLeave={() => setActivePoint(null)}
+                  onClick={() => setActivePoint(activePoint === idx ? null : idx)}
+                />
               </g>
             ))}
+
+            {/* Tooltip do ponto ativo (hover no desktop, toque no celular) */}
+            {activePoint !== null && points[activePoint] && (() => {
+              const d = dailyHistory[activePoint];
+              const p = points[activePoint];
+              const total = d.sent + d.delivered + d.read;
+              const fmt = (n: number) => n.toLocaleString('pt-BR');
+              const tipW = 152;
+              const tipH = 56;
+              const tipX = Math.min(Math.max(p.x - tipW / 2, 2), chartWidth - tipW - 2);
+              const tipY = p.y - tipH - 10 >= 0 ? p.y - tipH - 10 : p.y + 12;
+              return (
+                <g pointerEvents="none">
+                  <rect x={tipX} y={tipY} width={tipW} height={tipH} rx="6" fill="#17181d" stroke="rgba(255,255,255,0.14)" />
+                  <text x={tipX + 9} y={tipY + 14} fill="#9ca3af" fontSize="8.5">
+                    {new Date(d.date).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </text>
+                  <text x={tipX + 9} y={tipY + 27} fill="#ffffff" fontSize="10" fontWeight="700">
+                    {fmt(total)} envios
+                  </text>
+                  <text x={tipX + 9} y={tipY + 39} fill="#d1d5db" fontSize="8.5">
+                    {`Entregues: ${fmt(d.delivered)} • Lidas: ${fmt(d.read)}`}
+                  </text>
+                  <text x={tipX + 9} y={tipY + 50} fill="#d1d5db" fontSize="8.5">
+                    {`Enviadas: ${fmt(d.sent)} • Falhas: ${fmt(d.failed)}`}
+                  </text>
+                </g>
+              );
+            })()}
           </svg>
         </div>
       </div>
