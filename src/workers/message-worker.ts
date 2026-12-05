@@ -1,7 +1,7 @@
 import { Worker, Job } from 'bullmq';
 import { redisConfiguration } from '../lib/redis';
 import { prisma } from '../lib/prisma';
-import { evolutionApi } from '../lib/evolution';
+import { evolutionApi, extractSentMessageId } from '../lib/evolution';
 import { MessageJobData, queueMessage } from '../lib/queue';
 import { getNextWhatsAppInstance, reportChipSuccess, reportChipFailure } from '../lib/chip-router';
 import { logger } from '../lib/logger';
@@ -408,7 +408,7 @@ const worker = new Worker(
 
       try {
         const hookResp = await evolutionApi.sendTextMessage(hookInstanceName, phone, hookText);
-        hookMessageId = hookResp?.key?.id || null;
+        hookMessageId = extractSentMessageId(hookResp);
         hookSentSuccess = true;
         await reportChipSuccess(hookInstanceName);
         logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', { messageLogId, phone, instance: hookInstanceName, hookMessageId });
@@ -420,7 +420,7 @@ const worker = new Worker(
         if (fallback && fallback !== hookInstanceName) {
           try {
             const hookFbResp = await evolutionApi.sendTextMessage(fallback, phone, hookText);
-            hookMessageId = hookFbResp?.key?.id || null;
+            hookMessageId = extractSentMessageId(hookFbResp);
             hookSentSuccess = true;
             await reportChipSuccess(fallback);
           } catch (fbErr: any) {
@@ -521,7 +521,7 @@ const worker = new Worker(
             'image',
             messageText
           );
-          sentMessageId = mediaResp?.key?.id || null;
+          sentMessageId = extractSentMessageId(mediaResp);
         } catch (mediaErr: any) {
           const isTransient = isTransientSocketError(mediaErr?.message);
           logger.warn(`[Worker] Falha ao enviar mídia (${mediaErr?.message}).`, {
@@ -538,12 +538,12 @@ const worker = new Worker(
 
           // Se for erro de mídia (ex: formato/url), tenta texto simples de segurança no mesmo chip
           const textResp = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
-          sentMessageId = textResp?.key?.id || null;
+          sentMessageId = extractSentMessageId(textResp);
         }
       } else {
         // Envia texto simples
         const textResp = await evolutionApi.sendTextMessage(activeInstanceName, phone, messageText);
-        sentMessageId = textResp?.key?.id || null;
+        sentMessageId = extractSentMessageId(textResp);
       }
 
       sentSuccess = true;
@@ -581,18 +581,18 @@ const worker = new Worker(
                 'image',
                 messageText
               );
-              sentMessageId = fbMediaResp?.key?.id || null;
+              sentMessageId = extractSentMessageId(fbMediaResp);
             } catch (mediaFbErr: any) {
               if (isTransientSocketError(mediaFbErr?.message)) {
                 throw mediaFbErr;
               }
               logger.warn(`[Worker Fallback] Falha na mídia no chip reserva (${mediaFbErr?.message}). Enviando texto simples.`);
               const fbTextResp = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
-              sentMessageId = fbTextResp?.key?.id || null;
+              sentMessageId = extractSentMessageId(fbTextResp);
             }
           } else {
             const fbTextResp = await evolutionApi.sendTextMessage(fallbackInstance, phone, messageText);
-            sentMessageId = fbTextResp?.key?.id || null;
+            sentMessageId = extractSentMessageId(fbTextResp);
           }
 
           sentSuccess = true;
