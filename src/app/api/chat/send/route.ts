@@ -61,10 +61,15 @@ export async function POST(req: Request) {
     // A chamada direta ao endpoint antigo /message/sendText não funciona na Go.
     const data = await evolutionApi.sendTextMessage(activeInstance, formattedPhone, message, 1000, quoted);
     if (message) {
+      // Grava na MESMA conversa que o usuário está vendo (o remoteJid
+      // recebido), igual ao caminho de mídia acima: derivar a chave de
+      // formattedPhone criava uma conversa gêmea, porque formatPhone
+      // devolve JIDs completos intactos e a mensagem ganhava um segundo
+      // "@s.whatsapp.net".
       await recordChatMessage({
         instanceName: activeInstance,
-        remoteJid: remoteJid.endsWith('@g.us') ? remoteJid : `${formattedPhone}@s.whatsapp.net`,
-        phone: formattedPhone,
+        remoteJid,
+        phone: remoteJid.endsWith('@s.whatsapp.net') ? remoteJid.split('@')[0] : null,
         fromMe: true,
         body: message,
         messageId: data?.key?.id || data?.id || null,

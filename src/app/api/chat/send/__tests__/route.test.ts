@@ -1,0 +1,97 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { POST } from '../route';
+import { evolutionApi } from '@/lib/evolution';
+import { recordChatMessage } from '@/lib/chat-store';
+
+// Mock da Evolution API (formatPhone fiel ao real: JID com '@' passa intacto)
+vi.mock('@/lib/evolution', () => {
+  return {
+    evolutionApi: {
+      formatPhone: (p: string) => (p.includes('@') ? p : p.replace(/\D/g, '')),
+      sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.999' } }),
+      sendMediaMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.998' } }),
+    },
+  };
+});
+
+// Mock do prisma (seleção de instância ativa quando instanceName vem 'all')
+vi.mock('@/lib/prisma', () => {
+  return {
+    prisma: {
+      whatsAppInstance: {
+        findFirst: vi.fn().mockResolvedValue({ name: 'diogo' }),
+      },
+    },
+  };
+});
+
+// Mock do histórico local: captura o que a rota manda gravar
+vi.mock('@/lib/chat-store', () => {
+  return {
+    recordChatMessage: vi.fn().mockResolvedValue(undefined),
+  };
+});
+
+function postRequest(body: any) {
+  return new Request('http://localhost/api/chat/send', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  (evolutionApi.sendTextMessage as any).mockResolvedValue({
+    key: { id: 'wamid.999' },
+  });
+});
+
+describe('POST /api/chat/send', () => {
+  it('envio a partir da thread do número grava na MESMA conversa (não cria a gêmea)', async () => {
+    const res = await POST(
+      postRequest({
+        instanceName: 'diogo',
+        remoteJid: '554196723153@s.whatsapp.net',
+        message: 'Perfeito, Philco! Vamos instalar o Zuxo.',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(recordChatMessage).toHaveBeenCalledTimes(1);
+    const arg = (recordChatMessage as any).mock.calls[0][0];
+    expect(arg.remoteJid).toBe('554196723153@s.whatsapp.net');
+    expect(arg.phone).toBe('554196723153');
+    expect(arg.fromMe).toBe(true);
+  });
+
+  it('envio a partir de uma thread @lid grava na mesma conversa @lid', async () => {
+    const res = await POST(
+      postRequest({
+        instanceName: 'diogo',
+        remoteJid: '123456789@lid',
+        message: 'Olá!',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const arg = (recordChatMessage as any).mock.calls[0][0];
+    expect(arg.remoteJid).toBe('123456789@lid');
+    expect(arg.phone).toBeNull();
+  });
+
+  it('envio para grupo grava na conversa do grupo', async () => {
+    const res = await POST(
+      postRequest({
+        instanceName: 'diogo',
+        remoteJid: '120363012345@g.us',
+        message: 'Bom dia, grupo!',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const arg = (recordChatMessage as any).mock.calls[0][0];
+    expect(arg.remoteJid).toBe('120363012345@g.us');
+    expect(arg.phone).toBeNull();
+  });
+});

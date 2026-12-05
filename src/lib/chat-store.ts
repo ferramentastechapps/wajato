@@ -2,6 +2,21 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { dedupeChatMessages } from './chat-dedupe';
 
+/**
+ * Corrige a chave de conversa gerada quando um JID completo passava por
+ * formatPhone() (que devolve JIDs intactos) e ganhava um segundo
+ * "@s.whatsapp.net" ao ser gravado: "554196723153@s.whatsapp.net@s.whatsapp.net"
+ * ou "<lid>@lid@s.whatsapp.net". Remove o sufixo duplicado e devolve o JID
+ * original da conversa. JIDs legítimos passam intactos.
+ */
+export function normalizeChatRemoteJid(jid: string): string {
+  if (jid.endsWith('@s.whatsapp.net')) {
+    const local = jid.slice(0, -'@s.whatsapp.net'.length);
+    if (local.includes('@')) return local;
+  }
+  return jid;
+}
+
 export interface ChatMessageInput {
   instanceName: string;
   remoteJid: string;
@@ -23,6 +38,17 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
   try {
     if (!input.instanceName || !input.remoteJid) return;
 
+    // A conversa é sempre chaveada pelo JID original: um JID que já veio
+    // completo nunca pode ganhar um segundo "@s.whatsapp.net" aqui, senão
+    // nasce uma conversa gêmea e a mensagem some da thread certa.
+    const remoteJid = normalizeChatRemoteJid(input.remoteJid);
+    // Telefone nunca é um JID: se um JID veio no lugar do telefone (envio a
+    // partir da conversa aberta pelo painel), deriva do JID normalizado.
+    let phone = input.phone || null;
+    if (phone && phone.includes('@')) {
+      phone = remoteJid.endsWith('@s.whatsapp.net') ? remoteJid.split('@')[0] : null;
+    }
+
     const ts = input.timestamp || Math.floor(Date.now() / 1000);
 
     // Dedupe pelo id da mensagem (webhook pode entregar 2x; o eco do envio
@@ -41,7 +67,7 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
     const sameContent = await prisma.chatMessage.findFirst({
       where: {
         instanceName: input.instanceName,
-        remoteJid: input.remoteJid,
+        remoteJid,
         fromMe: input.fromMe,
         body: input.body || '',
         timestamp: ts,
@@ -53,8 +79,8 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
     await prisma.chatMessage.create({
       data: {
         instanceName: input.instanceName,
-        remoteJid: input.remoteJid,
-        phone: input.phone || null,
+        remoteJid,
+        phone,
         pushName: input.pushName || null,
         fromMe: input.fromMe,
         body: input.body || '',
@@ -92,13 +118,19 @@ export async function getLocalChatSummaries(instanceNames: string[]): Promise<Lo
 
   const byChat = new Map<string, LocalChatSummary>();
   for (const r of rows) {
-    const key = `${r.instanceName}|${r.remoteJid}`;
+    // Registros antigos gravados com o sufixo duplicado (conversa gêmea)
+    // são apresentados sob o JID original, para a lista mesclar as duas.
+    const remoteJid = normalizeChatRemoteJid(r.remoteJid);
+    const phone = r.phone && r.phone.includes('@')
+      ? (remoteJid.endsWith('@s.whatsapp.net') ? remoteJid.split('@')[0] : null)
+      : r.phone;
+    const key = `${r.instanceName}|${remoteJid}`;
     const existing = byChat.get(key);
     if (!existing) {
       byChat.set(key, {
         instanceName: r.instanceName,
-        remoteJid: r.remoteJid,
-        phone: r.phone,
+        remoteJid,
+        phone,
         pushName: r.pushName,
         lastBody: r.body,
         lastTimestamp: r.timestamp,
@@ -153,12 +185,21 @@ export async function getLocalContactName(instanceName: string, phone: string): 
 
 /** Mensagens do histórico local de uma conversa, no formato da Evolution. */
 export async function getLocalMessages(instanceName: string, remoteJid: string, limit: number = 100) {
+  // Inclui a variante com o sufixo duplicado ("<jid>@s.whatsapp.net") sob a
+  // qual envios manuais antigos foram gravados, para as mensagens da
+  // conversa gêmea aparecerem mescladas na conversa certa.
+  const jidVariants = [remoteJid];
+  if (remoteJid.endsWith('@s.whatsapp.net') || remoteJid.endsWith('@lid')) {
+    jidVariants.push(`${remoteJid}@s.whatsapp.net`);
+  }
   const rows = await prisma.chatMessage.findMany({
-    where: { instanceName, remoteJid },
+    where: { instanceName, remoteJid: { in: jidVariants } },
     orderBy: { timestamp: 'desc' },
     take: limit,
   });
   // Registros antigos podem estar duplicados no banco (webhook entregou 2x
   // antes da trava por conteúdo) — a leitura já sai sem duplicados.
-  return dedupeChatMessages(rows.map(localMessageToEvolutionShape));
+  return dedupeChatMessages(
+    rows.map((r) => localMessageToEvolutionShape({ ...r, remoteJid: normalizeChatRemoteJid(r.remoteJid) }))
+  );
 }
