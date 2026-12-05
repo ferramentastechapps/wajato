@@ -8,6 +8,7 @@ import { recordChipReadEngagement } from '@/lib/chip-router';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
+import { detectOptOutRequest } from '@/lib/opt-out';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -413,13 +414,7 @@ export async function POST(request: Request) {
               } catch {}
 
               // ── Detecção de opt-out por palavras-chave ────────────────────────────
-              const optOutKeywords = ['sair', 'parar', 'cancelar', 'stop', 'descadastrar', 'remover', 'nao quero', 'não quero', 'chega', 'desinscrever'];
-              const normalizedMsg = messageText.toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-              const isOptOutRequest = optOutKeywords.some(kw =>
-                normalizedMsg === kw ||
-                normalizedMsg.startsWith(kw + ' ') ||
-                normalizedMsg.endsWith(' ' + kw)
-              );
+              const isOptOutRequest = detectOptOutRequest(messageText);
 
               if (isOptOutRequest) {
                 try {
