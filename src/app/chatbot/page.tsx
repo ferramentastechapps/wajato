@@ -50,6 +50,7 @@ interface ChatbotConfig {
   flowScript?: string | null;
   trialPanelConfig?: string | null;
   agentMedia?: string | null;
+  ownerAlertPhone?: string | null;
   geminiApiKey?: string | null;
   businessHoursOnly: boolean;
   startHour: number;
@@ -140,6 +141,7 @@ export default function ChatbotPage() {
     flowScript: '',
     trialPanelConfig: '',
     agentMedia: '',
+    ownerAlertPhone: '',
     geminiApiKey: '',
     businessHoursOnly: false,
     startHour: 8,
@@ -427,6 +429,20 @@ export default function ChatbotPage() {
               >
                 {config.aiEnabled ? <ToggleRight size={40} /> : <ToggleLeft size={40} />}
               </button>
+            </div>
+
+            {/* WhatsApp do dono para alertas de respostas de campanha */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <label style={{ fontSize: '0.85rem', color: '#9ca3af' }}>WhatsApp do dono para alertas de respostas:</label>
+              <input
+                type="text"
+                value={config.ownerAlertPhone || ''}
+                onChange={(e) => setConfig({ ...config, ownerAlertPhone: e.target.value })}
+                className="form-control"
+                style={{ fontSize: '0.85rem' }}
+                placeholder="Ex: 5516999999999 (DDI + DDD + número)"
+              />
+              <span style={{ fontSize: '0.72rem', color: '#6b7280' }}>Quando um contato responder a uma campanha desta empresa pela primeira vez, o chip principal (instância oficial) manda um aviso para este número. Vazio = sem alertas.</span>
             </div>
 
             {/* Prompt de Contexto da IA */}

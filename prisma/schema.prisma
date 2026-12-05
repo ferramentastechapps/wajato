@@ -292,6 +292,7 @@ model ChatbotConfig {
   flowScript        String?
   trialPanelConfig  String?
   agentMedia        String?
+  ownerAlertPhone   String?
   company           Company? @relation(fields: [companyId], references: [id])
 }
 
