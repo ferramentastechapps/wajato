@@ -1446,6 +1446,11 @@ export default function ChatPage() {
           .chat-override.has-chat .chat-list-pane { display: none !important; }
           .chat-info-drawer { position: absolute !important; right: 0; top: 0; bottom: 0; width: min(350px, 92vw) !important; z-index: 40; box-shadow: -12px 0 32px rgba(0,0,0,0.45); }
           .wa-status-modal { width: 95vw !important; height: auto !important; max-height: 92dvh; overflow-y: auto !important; grid-template-columns: 1fr !important; }
+          /* Conversa mobile padrão WhatsApp: bolhas compactas empilhadas, largura do conteúdo */
+          .wa-messages { padding: 0.55rem 0.6rem !important; }
+          .wa-bubble-wrap { max-width: 85% !important; }
+          .wa-bubble { padding: 0.34rem 0.55rem 0.3rem !important; box-shadow: 0 1px 2px rgba(0,0,0,0.4) !important; }
+          .wa-bubble-row .wa-hover-btns { display: none !important; }
         }
       `}</style>
 
@@ -1751,7 +1756,7 @@ export default function ChatPage() {
                 </div>
 
                 {/* Messages Area */}
-                <div ref={msgAreaRef}
+                <div ref={msgAreaRef} className="wa-messages"
                   onScroll={() => {
                     const a = msgAreaRef.current;
                     if (a) setShowScrollBtn(a.scrollHeight - a.scrollTop - a.clientHeight > 180);
@@ -1820,7 +1825,7 @@ export default function ChatPage() {
                                 </span>
                               )}
 
-                              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, flexDirection: fromMe ? 'row-reverse' : 'row', maxWidth: '67%' }}>
+                              <div className="wa-bubble-wrap" style={{ display: 'flex', alignItems: 'flex-end', gap: 5, flexDirection: fromMe ? 'row-reverse' : 'row', maxWidth: '67%' }}>
                                 {/* Group avatar */}
                                 {isGroup && !fromMe && !sameNext && (
                                   <div 
@@ -1834,8 +1839,8 @@ export default function ChatPage() {
                                 {isGroup && !fromMe && sameNext && <div style={{ width: 24, flexShrink: 0 }} />}
 
                                 {/* Bubble */}
-                                <div style={{ padding: '0.45rem 0.72rem', borderRadius: br, background: fromMe ? C.myBubble : C.theirBubble, color: 'white', fontSize: '0.85rem', lineHeight: 1.45, boxShadow: fromMe ? '0 2px 6px rgba(37,99,235,0.35)' : '3px 3px 4px rgba(0,0,0,0.55), -2px -2px 4px rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.02)' }}>
-                                  <div style={{ marginBottom: 3 }}>{renderContent(msg)}</div>
+                                <div className="wa-bubble" style={{ padding: '0.45rem 0.72rem', borderRadius: br, background: fromMe ? C.myBubble : C.theirBubble, color: 'white', fontSize: '0.85rem', lineHeight: 1.45, boxShadow: fromMe ? '0 2px 6px rgba(37,99,235,0.35)' : '3px 3px 4px rgba(0,0,0,0.55), -2px -2px 4px rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.02)' }}>
+                                  <div style={{ marginBottom: 1 }}>{renderContent(msg)}</div>
                                   <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 4, fontSize: '0.58rem', color: fromMe ? 'rgba(255,255,255,0.45)' : 'rgba(255,255,255,0.35)' }}>
                                     <span>{fmtTime(msg.messageTimestamp)}</span>
                                     {fromMe && renderMessageStatus(msg)}
