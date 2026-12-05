@@ -432,7 +432,17 @@ export async function handleChatbotIncoming(
       // Envia resposta (REPLY, TAG_AND_REPLY, OPTOUT_AND_REPLY)
       if (matchedRule.response?.trim()) {
         if (matchedRule.imageUrl) {
-          await evolutionApi.sendMediaMessage(instanceName, phone, matchedRule.imageUrl, 'image', matchedRule.response);
+          // Blindagem: o texto vai como legenda da mídia; se a mídia falhar,
+          // a resposta sai em texto puro — ela NUNCA morre por causa da imagem.
+          try {
+            await evolutionApi.sendMediaMessage(instanceName, phone, matchedRule.imageUrl, 'image', matchedRule.response);
+          } catch (mediaErr: any) {
+            logger.error(
+              `[ChatbotMedia] Falha ao enviar a imagem da regra '${matchedRule.trigger}' para ${phone} — enviando a resposta só em texto`,
+              mediaErr
+            );
+            await evolutionApi.sendTextMessage(instanceName, phone, matchedRule.response);
+          }
         } else {
           await evolutionApi.sendTextMessage(instanceName, phone, matchedRule.response);
         }
@@ -746,7 +756,10 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
               }
             }
           } catch (mediaErr: any) {
-            logger.error(`Erro ao enviar mídia '${asset}' do chatbot`, mediaErr);
+            logger.error(
+              `[ChatbotMedia] Falha ao enviar a mídia '${asset}' do roteiro para ${phone} — a resposta de texto já foi enviada; seguindo sem a mídia`,
+              mediaErr
+            );
           }
         }
       }

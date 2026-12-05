@@ -200,6 +200,111 @@ describe('Chatbot Processor Unit Tests', () => {
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith('instancia-teste', '5511999999999', 'Nossos planos começam em R$99.');
   });
 
+  it('deve enviar a resposta da regra como mídia com legenda quando a regra tem imagem', async () => {
+    vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValueOnce({
+      id: 'global',
+      companyId: null,
+      aiEnabled: false,
+      aiContext: '',
+      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null,
+      geminiApiKey: null,
+      businessHoursOnly: false,
+      startHour: 8,
+      endHour: 18,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    vi.mocked(prisma.chatbotRule.findMany).mockResolvedValueOnce([
+      {
+        id: 'rule-img',
+        trigger: 'catalogo',
+        matchType: 'EXACT',
+        response: 'Segue nosso catálogo!',
+        imageUrl: 'https://exemplo.com/catalogo.jpg',
+        isActive: true,
+        priority: 0,
+        category: null,
+        action: 'REPLY',
+        autoTags: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+
+    await handleChatbotIncoming('5511999999999', 'catalogo', 'instancia-teste');
+
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledWith(
+      'instancia-teste',
+      '5511999999999',
+      'https://exemplo.com/catalogo.jpg',
+      'image',
+      'Segue nosso catálogo!'
+    );
+    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+    expect(prisma.chatbotLog.create).toHaveBeenCalledWith({
+      data: {
+        phone: '5511999999999',
+        messageIn: 'catalogo',
+        messageOut: 'Segue nosso catálogo!',
+        source: 'RULE',
+      },
+    });
+  });
+
+  it('deve cair para texto puro se o envio da imagem da regra falhar (blindagem)', async () => {
+    vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValueOnce({
+      id: 'global',
+      companyId: null,
+      aiEnabled: false,
+      aiContext: '',
+      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null,
+      geminiApiKey: null,
+      businessHoursOnly: false,
+      startHour: 8,
+      endHour: 18,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    vi.mocked(prisma.chatbotRule.findMany).mockResolvedValueOnce([
+      {
+        id: 'rule-img-fail',
+        trigger: 'catalogo',
+        matchType: 'EXACT',
+        response: 'Segue nosso catálogo!',
+        imageUrl: 'https://exemplo.com/catalogo.jpg',
+        isActive: true,
+        priority: 0,
+        category: null,
+        action: 'REPLY',
+        autoTags: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+
+    // A Evolution rejeita o envio da mídia — a resposta NÃO pode morrer junto
+    vi.mocked(evolutionApi.sendMediaMessage).mockRejectedValueOnce(new Error('Falha ao enviar mídia'));
+
+    await handleChatbotIncoming('5511999999999', 'catalogo', 'instancia-teste');
+
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
+      'instancia-teste',
+      '5511999999999',
+      'Segue nosso catálogo!'
+    );
+    expect(prisma.chatbotLog.create).toHaveBeenCalledWith({
+      data: {
+        phone: '5511999999999',
+        messageIn: 'catalogo',
+        messageOut: 'Segue nosso catálogo!',
+        source: 'RULE',
+      },
+    });
+  });
+
   it('deve acionar IA Gemini se nenhuma regra bater e IA estiver ativada', async () => {
     process.env.GEMINI_API_KEY = 'test-key';
 
