@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { 
   Columns, 
@@ -151,15 +151,31 @@ export default function CrmPage() {
   const [editNotes, setEditNotes] = useState('');
 
   // ── Carregar Dados do CRM ───────────────────────────────────────────────────
-  const fetchCrmData = async () => {
+  // `background`: refresh automático (polling/foco) — é ignorado enquanto um
+  // card está sendo arrastado e só aplica o resultado se algo realmente
+  // mudou, pra tela não piscar nem reordenar os cards sozinha.
+  const isDraggingRef = useRef(false);
+
+  const fetchCrmData = async (options?: { background?: boolean }) => {
+    if (options?.background && isDraggingRef.current) return;
     try {
       const response = await fetch('/api/crm/stages');
       if (response.ok) {
         const data = await response.json();
-        setStages(data.stages || []);
-        setUnassigned(data.unassignedContacts || []);
-        if (data.metrics) {
-          setMetrics(data.metrics);
+        const nextStages: Stage[] = data.stages || [];
+        const nextUnassigned: Contact[] = data.unassignedContacts || [];
+        if (options?.background) {
+          setStages(prev => JSON.stringify(prev) !== JSON.stringify(nextStages) ? nextStages : prev);
+          setUnassigned(prev => JSON.stringify(prev) !== JSON.stringify(nextUnassigned) ? nextUnassigned : prev);
+          if (data.metrics) {
+            setMetrics(prev => JSON.stringify(prev) !== JSON.stringify(data.metrics) ? data.metrics : prev);
+          }
+        } else {
+          setStages(nextStages);
+          setUnassigned(nextUnassigned);
+          if (data.metrics) {
+            setMetrics(data.metrics);
+          }
         }
       }
     } catch (err) {
@@ -171,6 +187,24 @@ export default function CrmPage() {
 
   useEffect(() => {
     fetchCrmData();
+  }, []);
+
+  // ── Atualização automática do Kanban (polling + retorno do foco) ──────────
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchCrmData({ background: true });
+    }, 30000);
+    const handleVisibility = () => {
+      if (!document.hidden) fetchCrmData({ background: true });
+    };
+    const handleFocus = () => fetchCrmData({ background: true });
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
   // ── Lista de Todas as Tags Existentes ───────────────────────────────────────
@@ -197,8 +231,15 @@ export default function CrmPage() {
 
   // ── Drag and Drop Handlers ──────────────────────────────────────────────────
   const handleDragStart = (e: React.DragEvent, contactId: string) => {
+    isDraggingRef.current = true;
     setDraggedContactId(contactId);
     e.dataTransfer.setData('text/plain', contactId);
+  };
+
+  const handleDragEnd = () => {
+    isDraggingRef.current = false;
+    setDraggedContactId(null);
+    setDragOverStageId(null);
   };
 
   const handleDragOver = (e: React.DragEvent, stageId: string | null) => {
@@ -214,6 +255,7 @@ export default function CrmPage() {
 
   const handleDrop = async (e: React.DragEvent, targetStageId: string | null) => {
     e.preventDefault();
+    isDraggingRef.current = false;
     setDragOverStageId(null);
     const contactId = e.dataTransfer.getData('text/plain') || draggedContactId;
     if (!contactId) return;
@@ -1324,6 +1366,7 @@ export default function CrmPage() {
         key={contact.id}
         draggable
         onDragStart={(e) => handleDragStart(e, contact.id)}
+        onDragEnd={handleDragEnd}
         onClick={() => openLeadDrawer(contact, stageId)}
         className="card-glass kanban-card"
         style={{

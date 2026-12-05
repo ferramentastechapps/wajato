@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
+import { computePipelineMetrics } from '@/lib/crm-metrics';
 import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
 import { z } from 'zod';
@@ -118,32 +119,9 @@ export async function GET() {
       take: 100,
     });
 
-    // 4. Calcula métricas do pipeline de vendas (KPIs)
-    let totalLeads = 0;
-    let totalPipelineValue = 0;
-    let totalWonValue = 0;
-    let wonCount = 0;
-
-    for (const stage of stages) {
-      totalLeads += stage.contacts.length;
-      const isWon = stage.name.toLowerCase().includes('ganho') || stage.name.toLowerCase().includes('fechado');
-      for (const c of stage.contacts) {
-        const v = Number(c.value) || 0;
-        totalPipelineValue += v;
-        if (isWon) {
-          totalWonValue += v;
-          wonCount++;
-        }
-      }
-    }
-
-    const metrics = {
-      totalLeads,
-      totalPipelineValue,
-      totalWonValue,
-      wonCount,
-      unassignedCount: unassignedContacts.length,
-    };
+    // 4. Calcula métricas do pipeline de vendas (KPIs) — inclui os contatos
+    // sem estágio, que também aparecem no funil
+    const metrics = computePipelineMetrics(stages, unassignedContacts);
 
     return NextResponse.json({
       success: true,
