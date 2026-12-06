@@ -39,6 +39,33 @@ const RATE_LIMIT_MS = 4_000; // 4 segundos de cooldown contra cliques duplos ime
 const HOOK_COOLDOWN_SECONDS = 90; // 90 segundos de resguardo após resposta ao gancho de campanha
 const REDIS_COOLDOWN_PREFIX = 'wajato:hook_cooldown:';
 
+// ── Espera a vez (anti-perda de mensagens) ──────────────────────────────────
+// Quando o cliente manda outra mensagem enquanto o agente ainda está
+// respondendo a anterior, a trava inFlight DESCARTAVA a nova ("Mensagem
+// ignorada — processamento já em andamento"). O cliente ficava sem resposta
+// (caso Kaua/CineON, 06/12/2026: 3 mensagens no mesmo minuto, a 3ª caiu
+// durante o envio da resposta e sumiu). Agora a mensagem espera a vez —
+// libera a trava E o cooldown de 4s — em vez de ser descartada.
+
+const WAIT_POLL_MS = 500;
+const WAIT_TIMEOUT_MS = 45_000;
+
+/**
+ * Aguarda a vez deste telefone: trava livre E cooldown de 4s expirado.
+ * Devolve false só se a trava não liberar dentro do timeout.
+ */
+async function waitForTurn(normPhone: string): Promise<boolean> {
+  const started = Date.now();
+  while (Date.now() - started < WAIT_TIMEOUT_MS) {
+    const busy = inFlightPhones.has(normPhone);
+    const last = lastResponseMap.get(normPhone);
+    const cooling = last !== undefined && Date.now() - last < RATE_LIMIT_MS;
+    if (!busy && !cooling) return true;
+    await new Promise((r) => setTimeout(r, WAIT_POLL_MS));
+  }
+  return !inFlightPhones.has(normPhone);
+}
+
 /**
  * Ativa o cooldown do chatbot para um telefone (usado após envio de template pós-gancho)
  */
@@ -114,6 +141,8 @@ function markResponded(phone: string): void {
 export function _resetRateLimits(): void {
   lastResponseMap.clear();
   inFlightPhones.clear();
+  for (const entry of debouncePending.values()) clearTimeout(entry.timer);
+  debouncePending.clear();
 }
 
 // ── Helpers de matching de regras ─────────────────────────────────────────────
@@ -300,9 +329,13 @@ export async function handleChatbotIncoming(
   if (!cleanText) return;
 
   // ── Prevenir requisições simultâneas para o mesmo telefone ────────────────
+  // A mensagem espera a vez em vez de ser descartada (ver waitForTurn).
   if (inFlightPhones.has(normPhone)) {
-    logger.info('[Chatbot] Mensagem ignorada — processamento já em andamento para este telefone', { phone: normPhone });
-    return;
+    const gotTurn = await waitForTurn(normPhone);
+    if (!gotTurn) {
+      logger.info('[Chatbot] Mensagem ignorada — processamento não liberou em 45s para este telefone', { phone: normPhone });
+      return;
+    }
   }
 
   // ── Verificar se o contato está na janela de cooldown pós-gancho/disparo ──
@@ -783,4 +816,71 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
   } finally {
     inFlightPhones.delete(normPhone);
   }
+}
+
+// ── Debounce de entrada (agrupa mensagens picadas) ─────────────────────────
+// O cliente costuma digitar em rajada (várias mensagens curtas seguidas).
+// Em vez de responder à primeira na hora, o agente espera 45s de silêncio
+// (cada mensagem nova reinicia a contagem) e responde à rajada de uma vez,
+// lendo o histórico completo da conversa. Sem isso, a última mensagem da
+// rajada caía durante o envio da primeira resposta e sumia
+// (caso Kaua/CineON, 06/12/2026).
+const DEBOUNCE_DEFAULT_MS = 45_000;
+let debounceMs = DEBOUNCE_DEFAULT_MS;
+const debouncePending = new Map<string, {
+  timer: ReturnType<typeof setTimeout>;
+  phone: string;
+  text: string;
+  instanceName: string;
+  opts: ProcessorOptions;
+}>();
+
+/** Ajusta a janela do debounce (usado nos testes). */
+export function _setDebounceMs(ms: number): void {
+  debounceMs = ms;
+}
+
+function scheduleDebounce(normPhone: string): void {
+  const entry = debouncePending.get(normPhone);
+  if (!entry) return;
+  clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    debouncePending.delete(normPhone);
+    handleChatbotIncoming(entry.phone, entry.text, entry.instanceName, entry.opts).catch((err) => {
+      logger.error('[Chatbot] Erro ao processar mensagem após o debounce', err);
+    });
+  }, debounceMs);
+}
+
+/**
+ * Entrada com debounce usada pelo webhook: guarda a mensagem mais recente
+ * do telefone e só processa quando o cliente para de digitar por `debounceMs`.
+ */
+export function handleChatbotIncomingDebounced(
+  phone: string,
+  text: string,
+  instanceName: string,
+  opts: ProcessorOptions = {}
+): void {
+  const normPhone = phone.replace(/\D/g, '');
+  if (!text.trim()) return;
+
+  const existing = debouncePending.get(normPhone);
+  if (existing) {
+    existing.phone = phone;
+    existing.text = text;
+    existing.instanceName = instanceName;
+    existing.opts = opts;
+    scheduleDebounce(normPhone);
+    return;
+  }
+
+  debouncePending.set(normPhone, {
+    timer: setTimeout(() => {}, 0),
+    phone,
+    text,
+    instanceName,
+    opts,
+  });
+  scheduleDebounce(normPhone);
 }
