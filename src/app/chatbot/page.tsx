@@ -51,6 +51,7 @@ interface ChatbotConfig {
   trialPanelConfig?: string | null;
   agentMedia?: string | null;
   ownerAlertPhone?: string | null;
+  aiModel?: string | null;
   geminiApiKey?: string | null;
   businessHoursOnly: boolean;
   startHour: number;
@@ -142,6 +143,7 @@ export default function ChatbotPage() {
     trialPanelConfig: '',
     agentMedia: '',
     ownerAlertPhone: '',
+    aiModel: '',
     geminiApiKey: '',
     businessHoursOnly: false,
     startHour: 8,
@@ -443,6 +445,28 @@ export default function ChatbotPage() {
                 placeholder="Ex: 5516999999999 (DDI + DDD + número)"
               />
               <span style={{ fontSize: '0.72rem', color: '#6b7280' }}>Quando um contato responder a uma campanha desta empresa pela primeira vez, o chip principal (instância oficial) manda um aviso para este número. Vazio = sem alertas.</span>
+            </div>
+
+            {/* Modelo de IA do atendente (TeamSocLo) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <label style={{ fontSize: '0.85rem', color: '#9ca3af' }}>Modelo de IA do atendente:</label>
+              <select
+                value={config.aiModel || ''}
+                onChange={(e) => setConfig({ ...config, aiModel: e.target.value })}
+                className="form-control"
+                style={{ fontSize: '0.85rem' }}
+              >
+                <option value="">Automático (padrão do sistema)</option>
+                <option value="gpt-5.6-luna">Luna 5.6 — mais barato</option>
+                <option value="gpt-6-luna">Luna 6</option>
+                <option value="gpt-6.2-luna">Luna 6.2</option>
+                <option value="gpt-5.6-terra">Terra 5.6</option>
+                <option value="gpt-6-sol">Sol 6 — mais forte</option>
+                <option value="gpt-6.2-sol">Sol 6.2</option>
+                <option value="gpt-6-astra">Astra 6</option>
+                <option value="gpt-6.2-astra">Astra 6.2</option>
+              </select>
+              <span style={{ fontSize: '0.72rem', color: '#6b7280' }}>Modelo usado nas respostas do agente desta empresa. Se um canal cair no provedor, troque aqui e salve: vale na hora, sem deploy. Vazio = padrão do sistema.</span>
             </div>
 
             {/* Prompt de Contexto da IA */}
