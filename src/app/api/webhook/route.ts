@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { handleChatbotIncoming, isPhoneInCampaignCooldown, setChatbotCooldown } from '@/lib/chatbot-processor';
+import { handleChatbotIncomingDebounced, isPhoneInCampaignCooldown, setChatbotCooldown } from '@/lib/chatbot-processor';
 import { queueWarmupMessage, cancelCampaignWarmupJobs } from '@/lib/warmup-queue';
 import { lidResolver } from '@/lib/lid-resolver';
 import { sentMessagesCache } from '@/lib/sent-messages-cache';
@@ -712,9 +712,9 @@ export async function POST(request: Request) {
                     contactCompanyId = contactRow?.companyId || null;
                   } catch {}
 
-                  handleChatbotIncoming(phone, messageText, instanceName, { companyId: contactCompanyId }).catch((err) => {
-                    console.error('[Webhook] Erro no processamento do chatbot:', err);
-                  });
+                  // Debounce de 45s: agrupa as mensagens picadas do cliente
+                  // e o agente responde uma vez só, com a conversa completa.
+                  handleChatbotIncomingDebounced(phone, messageText, instanceName, { companyId: contactCompanyId });
                 }
               }
             }

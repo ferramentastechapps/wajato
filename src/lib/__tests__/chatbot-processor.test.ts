@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleChatbotIncoming, _resetRateLimits, setChatbotCooldown, isPhoneInCampaignCooldown } from '../chatbot-processor';
+import { handleChatbotIncoming, handleChatbotIncomingDebounced, _resetRateLimits, _setDebounceMs, setChatbotCooldown, isPhoneInCampaignCooldown } from '../chatbot-processor';
 import { prisma } from '../prisma';
 import { evolutionApi } from '../evolution';
 import { isWithinBusinessHours } from '../warmup-schedule';
@@ -389,4 +389,96 @@ describe('Chatbot Processor Unit Tests', () => {
     const inCooldown = await isPhoneInCampaignCooldown('5511977776666');
     expect(inCooldown).toBe(true);
   });
+
+  it('deve responder a mensagem que chega enquanto outra resposta está em andamento (caso Kaua)', async () => {
+    // Config: IA desligada, sem restrição de horário
+    vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValue({
+      id: 'global',
+      companyId: null,
+      aiEnabled: false,
+      aiContext: '',
+      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null, aiModel: null,
+      geminiApiKey: null,
+      businessHoursOnly: false,
+      startHour: 8,
+      endHour: 18,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as any);
+
+    // Regras para as duas mensagens
+    vi.mocked(prisma.chatbotRule.findMany).mockResolvedValue([
+      {
+        id: 'rule-1', trigger: 'ajuda', matchType: 'EXACT', response: 'Como posso te ajudar?',
+        imageUrl: null, isActive: true, priority: 0, category: null, action: 'REPLY', autoTags: [],
+        createdAt: new Date(), updatedAt: new Date(),
+      },
+      {
+        id: 'rule-2', trigger: 'oi', matchType: 'EXACT', response: 'Oi! Tudo bem?',
+        imageUrl: null, isActive: true, priority: 0, category: null, action: 'REPLY', autoTags: [],
+        createdAt: new Date(), updatedAt: new Date(),
+      },
+    ] as any);
+
+    // 1º envio lento (simula o agente digitando/enviando a 1ª resposta)
+    vi.mocked(evolutionApi.sendTextMessage).mockImplementationOnce(async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return {};
+    });
+
+    // 1ª mensagem entra em processamento; a 2ª chega no meio (igual ao Kaua)
+    const p1 = handleChatbotIncoming('5511988887777', 'ajuda', 'instancia-teste');
+    await new Promise((r) => setTimeout(r, 300));
+    const p2 = handleChatbotIncoming('5511988887777', 'oi', 'instancia-teste');
+    await Promise.all([p1, p2]);
+
+    // Antes do fix, a 2ª mensagem era descartada (só 1 envio). Agora as duas saem.
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(2);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith('instancia-teste', '5511988887777', 'Como posso te ajudar?');
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith('instancia-teste', '5511988887777', 'Oi! Tudo bem?');
+  }, 15000);
+
+  it('deve agrupar mensagens picadas e responder uma vez só após o silêncio (debounce)', async () => {
+    // Config: IA desligada, sem restrição de horário
+    vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValue({
+      id: 'global',
+      companyId: null,
+      aiEnabled: false,
+      aiContext: '',
+      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null, aiModel: null,
+      geminiApiKey: null,
+      businessHoursOnly: false,
+      startHour: 8,
+      endHour: 18,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    } as any);
+
+    vi.mocked(prisma.chatbotRule.findMany).mockResolvedValue([
+      {
+        id: 'rule-tv', trigger: 'televisão', matchType: 'CONTAINS', response: 'Pega sim! Na TV é pelo app Zuxo.',
+        imageUrl: null, isActive: true, priority: 0, category: null, action: 'REPLY', autoTags: [],
+        createdAt: new Date(), updatedAt: new Date(),
+      },
+    ] as any);
+
+    _setDebounceMs(200);
+    try {
+      // Rajada do cliente: 2 mensagens seguidas, a 2ª reinicia a contagem
+      handleChatbotIncomingDebounced('5511988887777', 'Me explica como é', 'instancia-teste');
+      await new Promise((r) => setTimeout(r, 100));
+      handleChatbotIncomingDebounced('5511988887777', 'Pega em televisão?', 'instancia-teste');
+
+      // Dentro da janela de silêncio, nada é respondido ainda
+      await new Promise((r) => setTimeout(r, 100));
+      expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+
+      // Janela fechou: processa uma vez só, com a última mensagem da rajada
+      await new Promise((r) => setTimeout(r, 600));
+      expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
+      expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith('instancia-teste', '5511988887777', 'Pega sim! Na TV é pelo app Zuxo.');
+    } finally {
+      _setDebounceMs(45_000);
+    }
+  }, 15000);
 });
