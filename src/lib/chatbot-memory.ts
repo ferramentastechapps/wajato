@@ -81,7 +81,8 @@ ${items.join('\n')}
  */
 export async function summarizeOlderHistory(
   olderMessages: Array<{ role: 'user' | 'model'; text: string }>,
-  apiKey: string
+  apiKey: string,
+  model?: string
 ): Promise<string> {
   if (olderMessages.length === 0) return '';
 
@@ -104,7 +105,7 @@ Resumo objetivo:`;
       return await callLunaChatCompletions(
         apiKey,
         [{ role: 'user', content: prompt }],
-        { temperature: 0.3, maxTokens: 60 }
+        { temperature: 0.3, maxTokens: 60, model }
       );
     } else if (isGroq || isOpenRouter) {
       const url = isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
@@ -150,7 +151,8 @@ export async function extractAndUpdateMemoryAsync(
   userMessage: string,
   aiResponse: string,
   apiKey: string,
-  existingName?: string | null
+  existingName?: string | null,
+  model?: string
 ): Promise<void> {
   // Executa em setImmediate / background para não atrasar a resposta
   setImmediate(async () => {
@@ -187,7 +189,7 @@ Retorne SOMENTE um objeto JSON com esta estrutura (sem markdown, sem explicaçõ
         extractedJsonText = await callLunaChatCompletions(
           apiKey,
           [{ role: 'user', content: prompt }],
-          { temperature: 0.1, maxTokens: 150 }
+          { temperature: 0.1, maxTokens: 150, model }
         );
       } else if (isGroq || isOpenRouter) {
         const url = isGroq ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';

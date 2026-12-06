@@ -43,6 +43,8 @@ export interface LunaChatMessage {
 export interface LunaChatOptions {
   temperature?: number;
   maxTokens?: number;
+  /** Modelo TeamSocLo desta chamada (config da empresa no painel). Vazio = LUNA_MODEL do ambiente. */
+  model?: string;
 }
 
 /**
@@ -70,7 +72,7 @@ export async function callLunaChatCompletions(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: LUNA_MODEL,
+        model: options.model || LUNA_MODEL,
         messages,
         temperature: options.temperature ?? 0.7,
         max_tokens: options.maxTokens ?? 180,

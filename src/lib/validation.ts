@@ -110,6 +110,7 @@ export const chatbotConfigSchema = z.object({
   trialPanelConfig: z.string().nullable().optional(),
   agentMedia: z.string().nullable().optional(),
   ownerAlertPhone: z.string().trim().nullable().optional(),
+  aiModel: z.string().trim().nullable().optional(),
   geminiApiKey: z.string().trim().nullable().optional(),
   businessHoursOnly: z.boolean(),
   startHour: z.coerce.number().int().min(0).max(23),
