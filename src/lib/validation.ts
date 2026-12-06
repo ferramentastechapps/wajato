@@ -84,6 +84,7 @@ export const companySchema = z.object({
   contactInfo: z.string().trim().nullable().optional(),
   toneOfVoice: z.string().trim().nullable().optional(),
   aiInstructions: z.string().trim().nullable().optional(),
+  ownerAlertPhone: z.string().trim().nullable().optional(),
   isDefault: z.boolean().default(false),
 });
 

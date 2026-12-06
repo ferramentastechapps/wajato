@@ -83,6 +83,7 @@ export async function PUT(
         contactInfo: data.contactInfo || null,
         toneOfVoice: data.toneOfVoice || null,
         aiInstructions: data.aiInstructions || null,
+        ownerAlertPhone: data.ownerAlertPhone || null,
         isDefault: data.isDefault,
       },
     });

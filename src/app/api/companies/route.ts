@@ -95,6 +95,7 @@ export async function POST(request: Request) {
         contactInfo: data.contactInfo || null,
         toneOfVoice: data.toneOfVoice || 'Amigável e profissional',
         aiInstructions: data.aiInstructions || null,
+        ownerAlertPhone: data.ownerAlertPhone || null,
         isDefault: shouldBeDefault,
       },
     });

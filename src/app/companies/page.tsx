@@ -47,6 +47,7 @@ interface Company {
   contactInfo?: string | null;
   toneOfVoice?: string | null;
   aiInstructions?: string | null;
+  ownerAlertPhone?: string | null;
   isDefault: boolean;
   _count?: {
     campaigns: number;
@@ -74,6 +75,7 @@ export default function CompaniesPage() {
   const [contactInfo, setContactInfo] = useState('');
   const [toneOfVoice, setToneOfVoice] = useState('Amigável, consultivo e prestativo');
   const [aiInstructions, setAiInstructions] = useState('');
+  const [ownerAlertPhone, setOwnerAlertPhone] = useState('');
   const [isDefault, setIsDefault] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -197,6 +199,7 @@ export default function CompaniesPage() {
     setContactInfo('');
     setToneOfVoice('Amigável, consultivo e prestativo');
     setAiInstructions('');
+    setOwnerAlertPhone('');
     setIsDefault(companies.length === 0);
     setActiveTab('info');
     setErrorMsg('');
@@ -215,6 +218,7 @@ export default function CompaniesPage() {
     setContactInfo(comp.contactInfo || '');
     setToneOfVoice(comp.toneOfVoice || 'Amigável, consultivo e prestativo');
     setAiInstructions(comp.aiInstructions || '');
+    setOwnerAlertPhone(comp.ownerAlertPhone || '');
     setIsDefault(comp.isDefault);
     setActiveTab('info');
     setErrorMsg('');
@@ -286,6 +290,7 @@ export default function CompaniesPage() {
         contactInfo: contactInfo || null,
         toneOfVoice: toneOfVoice || null,
         aiInstructions: aiInstructions || null,
+        ownerAlertPhone: ownerAlertPhone || null,
         isDefault,
       };
 
@@ -682,6 +687,23 @@ export default function CompaniesPage() {
                       />
                       <span style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '0.2rem', display: 'block' }}>
                         A IA usará esta descrição quando o cliente perguntar "quem são vocês?", "onde fica?", etc.
+                      </span>
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" style={{ fontWeight: 600, fontSize: '0.8rem', color: '#e2e8f0', marginBottom: '0.4rem', display: 'block' }}>
+                        WhatsApp do dono (alertas)
+                      </label>
+                      <input
+                        type="text"
+                        className="input-control"
+                        placeholder="Ex: 5516999999999 (DDI + DDD + número)"
+                        value={ownerAlertPhone}
+                        onChange={(e) => setOwnerAlertPhone(e.target.value)}
+                        style={{ width: '100%' }}
+                      />
+                      <span style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '0.2rem', display: 'block' }}>
+                        Quando um contato responder a uma campanha desta empresa pela primeira vez, o chip principal (instância oficial) manda um aviso para este número. Vazio = usa o número da config do chatbot ou fica sem alertas.
                       </span>
                     </div>
 

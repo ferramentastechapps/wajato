@@ -10,7 +10,7 @@ import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
 import { detectOptOutRequest } from '@/lib/opt-out';
 import { parseGoReceiptState, extractReceiptMessageIds, mapBaileysAckStatus, shouldAdvanceStatus } from '@/lib/message-status';
-import { decideOwnerAlert, resolveOwnerAlertPhone, buildOwnerAlertMessage } from '@/lib/owner-alert';
+import { decideOwnerAlert, resolveOwnerAlertPhoneChain, buildOwnerAlertMessage } from '@/lib/owner-alert';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -53,8 +53,9 @@ function matchBrazilianPhone(phone1: string, phone2: string): boolean {
 /**
  * Alerta ao dono (WhatsApp) quando um contato responde a uma campanha pela
  * PRIMEIRA vez naquela campanha: o chip principal (instância oficial da
- * empresa) avisa o telefone configurado em ChatbotConfig.ownerAlertPhone
- * (fallback: env OWNER_ALERT_PHONE; a config global vale como padrão).
+ * empresa) avisa o telefone do dono, resolvido nesta ordem: cadastro da
+ * empresa (Company.ownerAlertPhone), config do chatbot da empresa, config
+ * global do chatbot e, por fim, a env OWNER_ALERT_PHONE.
  * Fire-and-forget: quem chama usa .catch — falha aqui NUNCA quebra o webhook.
  */
 async function notifyOwnerOfCampaignReply(args: {
@@ -89,10 +90,17 @@ async function notifyOwnerOfCampaignReply(args: {
     companyId = contact?.companyId || null;
   }
 
-  // Telefone do dono: config da empresa; sem valor, a global é o padrão;
-  // sem nenhum dos dois, a env OWNER_ALERT_PHONE (resolvido no helper).
+  // Telefone do dono: (1) cadastro da empresa; (2) config do chatbot da
+  // empresa; (3) config global do chatbot; (4) env OWNER_ALERT_PHONE
+  // (a env é o último elo, resolvido no helper).
+  let companyPhone: string | null = null;
   let configPhone: string | null = null;
   if (companyId) {
+    const company = await prisma.company.findUnique({
+      where: { id: companyId },
+      select: { ownerAlertPhone: true },
+    });
+    companyPhone = company?.ownerAlertPhone || null;
     const cfg = await prisma.chatbotConfig.findUnique({
       where: { companyId },
       select: { ownerAlertPhone: true },
@@ -106,7 +114,10 @@ async function notifyOwnerOfCampaignReply(args: {
     });
     configPhone = globalCfg?.ownerAlertPhone || null;
   }
-  const ownerPhone = resolveOwnerAlertPhone(configPhone, process.env.OWNER_ALERT_PHONE);
+  const ownerPhone = resolveOwnerAlertPhoneChain(
+    [companyPhone, configPhone],
+    process.env.OWNER_ALERT_PHONE
+  );
 
   // Instâncias da empresa, para o helper escolher a oficial como remetente.
   const instances = companyId
