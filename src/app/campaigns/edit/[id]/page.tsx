@@ -57,7 +57,8 @@ export default function EditCampaignPage() {
 
       if (!campRes.ok) throw new Error('Campanha não encontrada');
 
-      const camp = await campRes.json();
+      const campData = await campRes.json();
+      const camp = campData.campaign || campData;
       const tpls = tplRes.ok ? await tplRes.json() : [];
       const grps = grpRes.ok ? await grpRes.json() : [];
       const segs = segRes.ok ? await segRes.json() : [];
@@ -76,9 +77,9 @@ export default function EditCampaignPage() {
       setBatchCooldown(camp.batchCooldown || 600);
       setStartHour(camp.startHour || 8);
       setEndHour(camp.endHour || 20);
-      setAllowedDays(camp.allowedDays || [1, 2, 3, 4, 5, 6]);
+      setAllowedDays(camp.allowedDays ?? [1, 2, 3, 4, 5, 6]);
       setInstanceMode(camp.instanceMode || 'AUTO_MATURE');
-      setSelectedInstances(camp.instanceNames || []);
+      setSelectedInstances(camp.instanceNames ?? []);
 
       setTemplates(tpls);
       setGroups(grps);
@@ -252,22 +253,29 @@ export default function EditCampaignPage() {
           <div>
             <label className="form-label">Dias permitidos</label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-              {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((day, idx) => (
-                <label key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', background: allowedDays.includes(idx) ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={allowedDays.includes(idx)}
-                    onChange={() => {
-                      if (allowedDays.includes(idx)) {
-                        setAllowedDays(allowedDays.filter(d => d !== idx));
-                      } else {
-                        setAllowedDays([...allowedDays, idx].sort());
-                      }
-                    }}
-                  />
-                  {day}
-                </label>
-              ))}
+              {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((day, idx) => {
+                const isChecked = Array.isArray(allowedDays) && allowedDays.includes(idx);
+                return (
+                  <label key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', background: isChecked ? 'rgba(16,185,129,0.1)' : 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => {
+                        if (!Array.isArray(allowedDays)) {
+                          setAllowedDays([idx]);
+                          return;
+                        }
+                        if (allowedDays.includes(idx)) {
+                          setAllowedDays(allowedDays.filter(d => d !== idx));
+                        } else {
+                          setAllowedDays([...allowedDays, idx].sort());
+                        }
+                      }}
+                    />
+                    {day}
+                  </label>
+                );
+              })}
             </div>
           </div>
 
