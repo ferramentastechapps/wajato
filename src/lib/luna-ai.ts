@@ -8,12 +8,12 @@
  * ANTES de qualquer checagem de prefixo da chave nos 3 arquivos de IA
  * (chatbot-processor, warmup-ai, chatbot-memory).
  *
- * - Modelo: `gpt-5.6-luna`
+ * - Modelo: `LUNA_MODEL` no ambiente, ou `gpt-5.6-luna` se a env não existir
  * - Base URL: somente de `LUNA_BASE_URL` (sem URL fixa e sem padrão embutido)
  * - Chave: a mesma resolução já existente em cada arquivo (campo
  *   `config.geminiApiKey` no banco ou env) — o campo guarda só um bearer key
  */
-export const LUNA_MODEL = 'gpt-5.6-luna';
+export const LUNA_MODEL = process.env.LUNA_MODEL || 'gpt-5.6-luna';
 
 /** Timeout de uma chamada à Luna: sem ele, um proxy travado prende o processamento do número. */
 const LUNA_TIMEOUT_MS = 60000;
