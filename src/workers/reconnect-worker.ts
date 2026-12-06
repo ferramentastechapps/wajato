@@ -26,34 +26,42 @@ async function reconnectDisconnectedChips() {
 
     for (const chip of disconnected) {
       try {
-        // Tenta conectar via Evolution API (restartInstance força reconexão se sessão existe)
-        const result = await evolutionApi.restartInstance(chip.name);
+        // Verifica se instância existe no Evolution
+        const state = await evolutionApi.getConnectionState(chip.name);
 
-        if (result.success) {
-          logger.info(`[ReconnectWorker] ✓ Chip ${chip.name} reconectando...`);
+        if (state === 'CONNECTED') {
+          // Já conectado, apenas atualiza banco
+          await prisma.whatsAppInstance.update({
+            where: { id: chip.id },
+            data: { status: 'CONNECTED', updatedAt: new Date() },
+          });
+          logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} já está conectado`);
+          continue;
+        }
 
-          // Aguarda 3s e verifica status
-          await new Promise(resolve => setTimeout(resolve, 3000));
+        // Tenta forçar conexão via Evolution Node (tem endpoint de connect)
+        logger.info(`[ReconnectWorker] Tentando reconectar ${chip.name}...`);
 
-          const state = await evolutionApi.getConnectionState(chip.name);
+        await evolutionApi.connect(chip.name);
 
-          if (state === 'CONNECTED') {
-            await prisma.whatsAppInstance.update({
-              where: { id: chip.id },
-              data: {
-                status: 'CONNECTED',
-                updatedAt: new Date(),
-              },
-            });
-            logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} RECONECTADO`);
-          } else {
-            logger.warn(`[ReconnectWorker] ⚠️ Chip ${chip.name} precisa escanear QR code (sessão perdida)`);
-          }
+        // Aguarda 5s e verifica se conectou
+        await new Promise(resolve => setTimeout(resolve, 5000));
+
+        const newState = await evolutionApi.getConnectionState(chip.name);
+
+        if (newState === 'CONNECTED') {
+          await prisma.whatsAppInstance.update({
+            where: { id: chip.id },
+            data: { status: 'CONNECTED', updatedAt: new Date() },
+          });
+          logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} RECONECTADO`);
+        } else {
+          logger.warn(`[ReconnectWorker] ⚠️ Chip ${chip.name} não reconectou (precisa QR code ou sessão perdida)`);
         }
       } catch (error: any) {
-        // 404 = instância não existe no Evolution, pula
+        // 404 = instância não existe, pula
         if (error.response?.status === 404) {
-          logger.warn(`[ReconnectWorker] Chip ${chip.name} não existe no Evolution (UUID mudou ou nunca foi criado)`);
+          logger.warn(`[ReconnectWorker] Chip ${chip.name} não existe no Evolution`);
           continue;
         }
 

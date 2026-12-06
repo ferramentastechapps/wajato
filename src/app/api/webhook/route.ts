@@ -933,6 +933,24 @@ export async function POST(request: Request) {
       }
     }
 
+    // ── QRTIMEOUT / LOGGEDOUT: QR code expirou ou logout forçado (evita loop infinito) ───
+    if (eventUpper === 'QRTIMEOUT' || eventUpper === 'LOGGEDOUT') {
+      const instanceName = data?.instance || payload.instance || payload.instanceName;
+
+      if (instanceName) {
+        await prisma.whatsAppInstance.update({
+          where: { name: instanceName },
+          data: {
+            status: 'DISCONNECTED',
+            qrCode: null,
+            updatedAt: new Date(),
+          },
+        }).catch(() => {});
+
+        console.log(`[Webhook] ${eventUpper} ${instanceName} -> DISCONNECTED (evita loop infinito)`);
+      }
+    }
+
     return NextResponse.json({ status: 'ok' });
   } catch (error: any) {
     console.error('Erro ao processar webhook:', error);
