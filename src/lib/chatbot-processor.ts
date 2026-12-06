@@ -565,7 +565,7 @@ ${sections.join('\n\n')}
       if (normalizedList.length > 5) {
         const olderPart = normalizedList.slice(0, normalizedList.length - 4);
         const recentPart = normalizedList.slice(normalizedList.length - 4);
-        const summary = await summarizeOlderHistory(olderPart, apiKey);
+        const summary = await summarizeOlderHistory(olderPart, apiKey, config.aiModel || undefined);
         const recentText = recentPart.map((m) => (m.role === 'model' ? `Você: ${m.text}` : `Cliente: ${m.text}`)).join('\n');
         historyPrompt = summary ? `[Resumo do início do diálogo]: ${summary}\n\n[Mensagens mais recentes]:\n${recentText}` : recentText;
       } else {
@@ -623,7 +623,7 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
       aiResponse = await callLunaChatCompletions(
         apiKey,
         [{ role: 'user', content: prompt }],
-        { temperature: 0.7, maxTokens: 1000 }
+        { temperature: 0.7, maxTokens: 1000, model: config.aiModel || undefined }
       );
     } else if (isGroq || isOpenRouter) {
       const url = isGroq
@@ -776,7 +776,7 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
       markResponded(phone);
 
       // Atualiza memória de fatos do cliente em background (Redis)
-      extractAndUpdateMemoryAsync(phone, text, fullResponse, apiKey, contactName);
+      extractAndUpdateMemoryAsync(phone, text, fullResponse, apiKey, contactName, config.aiModel || undefined);
     }
   } catch (error: any) {
     logger.error('Erro ao processar chatbot incoming', error);

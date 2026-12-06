@@ -83,6 +83,7 @@ export async function GET(request: NextRequest) {
             trialPanelConfig: globalConfig.trialPanelConfig,
             agentMedia: globalConfig.agentMedia,
             ownerAlertPhone: globalConfig.ownerAlertPhone,
+            aiModel: globalConfig.aiModel,
             geminiApiKey: globalConfig.geminiApiKey,
             businessHoursOnly: globalConfig.businessHoursOnly,
             startHour: globalConfig.startHour,
@@ -123,10 +124,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const { companyId, aiEnabled, aiContext, flowScript, trialPanelConfig, agentMedia, ownerAlertPhone, geminiApiKey, businessHoursOnly, startHour, endHour } = result.data;
+    const { companyId, aiEnabled, aiContext, flowScript, trialPanelConfig, agentMedia, ownerAlertPhone, aiModel, geminiApiKey, businessHoursOnly, startHour, endHour } = result.data;
 
     // WhatsApp do dono para alertas de respostas de campanha (vazio = sem alertas)
     const ownerAlertPhoneToSave = ownerAlertPhone?.trim() ? ownerAlertPhone.trim() : null;
+
+    // Modelo de IA do atendente desta empresa (vazio = padrão do sistema: env LUNA_MODEL)
+    const aiModelToSave = aiModel?.trim() ? aiModel.trim() : null;
 
     // Roteiro e links dos painéis DESTA empresa (vazio = sem roteiro / sem links)
     const flowScriptToSave = flowScript?.trim() ? flowScript : null;
@@ -179,6 +183,7 @@ export async function POST(request: Request) {
           trialPanelConfig: trialPanelConfigToSave,
           agentMedia: agentMediaToSave,
           ownerAlertPhone: ownerAlertPhoneToSave,
+          aiModel: aiModelToSave,
           geminiApiKey: finalApiKey,
           businessHoursOnly,
           startHour,
@@ -193,6 +198,7 @@ export async function POST(request: Request) {
           trialPanelConfig: trialPanelConfigToSave,
           agentMedia: agentMediaToSave,
           ownerAlertPhone: ownerAlertPhoneToSave,
+          aiModel: aiModelToSave,
           geminiApiKey: finalApiKey,
           businessHoursOnly,
           startHour,
@@ -219,6 +225,7 @@ export async function POST(request: Request) {
         trialPanelConfig: trialPanelConfigToSave,
         agentMedia: agentMediaToSave,
         ownerAlertPhone: ownerAlertPhoneToSave,
+        aiModel: aiModelToSave,
         geminiApiKey: finalApiKey,
         businessHoursOnly,
         startHour,
@@ -232,6 +239,7 @@ export async function POST(request: Request) {
         trialPanelConfig: trialPanelConfigToSave,
         agentMedia: agentMediaToSave,
         ownerAlertPhone: ownerAlertPhoneToSave,
+        aiModel: aiModelToSave,
         geminiApiKey: finalApiKey,
         businessHoursOnly,
         startHour,
