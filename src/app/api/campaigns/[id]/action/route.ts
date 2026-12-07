@@ -1,9 +1,94 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
-import { queueMessage, cancelCampaignJobs } from '@/lib/queue';
-import { evolutionApi } from '@/lib/evolution';
-import { resolveContactsForSegment } from '@/lib/segment-resolver';
+import { logger } from '@/lib/logger';
+import { cancelCampaignJobs, queueMessage } from '@/lib/queue';
+import {
+  cancelPendingCampaignLogs,
+  countConnectedCampaignInstances,
+  findCampaignWithSegmentAndGroup,
+  prepareCampaignLogsForStart,
+  resolveCampaignTargetContacts,
+  setCampaignStatus,
+} from '@/lib/repositories/campaign-repository';
+
+async function startCampaignAction(
+  id: string,
+  campaign: NonNullable<
+    Awaited<ReturnType<typeof findCampaignWithSegmentAndGroup>>
+  >
+): Promise<NextResponse> {
+  const connectedCount = await countConnectedCampaignInstances(
+    campaign.instanceMode,
+    campaign.instanceNames || []
+  );
+  if (connectedCount === 0) {
+    return NextResponse.json(
+      {
+        message:
+          'Nenhuma instância de WhatsApp conectada. Conecte ao menos um chip antes de disparar.',
+      },
+      { status: 400 }
+    );
+  }
+
+  const contacts = await resolveCampaignTargetContacts(campaign);
+  if (contacts.length === 0) {
+    return NextResponse.json(
+      {
+        message:
+          'A segmentação ou grupo selecionado não possui contatos válidos.',
+      },
+      { status: 400 }
+    );
+  }
+
+  await setCampaignStatus(id, 'SENDING');
+  await cancelCampaignJobs(id);
+
+  const firstPending = await prepareCampaignLogsForStart(id, contacts);
+  if (firstPending) {
+    await queueMessage(
+      {
+        messageLogId: firstPending.id,
+        campaignId: id,
+        contactId: firstPending.contactId,
+        phone: firstPending.contact.phone,
+      },
+      0
+    );
+  } else {
+    await setCampaignStatus(id, 'COMPLETED');
+  }
+
+  logger.info(
+    `[Campanha] ${campaign.name} iniciada/retomada. Disparos agendados dinamicamente.`
+  );
+  return NextResponse.json({
+    success: true,
+    message: 'Campanha iniciada com sucesso',
+  });
+}
+
+async function pauseCampaignAction(
+  id: string,
+  campaignName: string
+): Promise<NextResponse> {
+  await setCampaignStatus(id, 'PAUSED');
+  await cancelCampaignJobs(id);
+  logger.info(`[Campanha] ${campaignName} pausada. Fila limpa.`);
+  return NextResponse.json({ success: true, message: 'Campanha pausada' });
+}
+
+async function cancelCampaignAction(
+  id: string,
+  campaignName: string
+): Promise<NextResponse> {
+  await setCampaignStatus(id, 'CANCELLED');
+  await cancelCampaignJobs(id);
+  await cancelPendingCampaignLogs(id);
+  logger.info(`[Campanha] ${campaignName} cancelada.`);
+  return NextResponse.json({ success: true, message: 'Campanha cancelada' });
+}
 
 export async function POST(
   request: Request,
@@ -16,174 +101,30 @@ export async function POST(
     }
 
     const { id } = await params;
-    const { action } = await request.json();
-
-    const campaign = await prisma.campaign.findUnique({
-      where: { id },
-      include: { group: true, segment: true },
-    });
-
+    const { action } = (await request.json()) as { action?: string };
+    const campaign = await findCampaignWithSegmentAndGroup(id);
     if (!campaign) {
-      return NextResponse.json({ message: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { message: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
-    if (action === 'START') {
-      // 1. Verifica se há instâncias de WhatsApp conectadas para envio
-      let connectedCount = 0;
-      if (campaign.instanceMode === 'SPECIFIC' && campaign.instanceNames && campaign.instanceNames.length > 0) {
-        connectedCount = await prisma.whatsAppInstance.count({
-          where: {
-            name: { in: campaign.instanceNames },
-            status: 'CONNECTED',
-          },
-        });
-      } else {
-        connectedCount = await prisma.whatsAppInstance.count({
-          where: { status: 'CONNECTED' },
-        });
-      }
-
-      if (connectedCount === 0) {
-        return NextResponse.json(
-          { message: 'Nenhuma instância de WhatsApp conectada. Conecte ao menos um chip antes de disparar.' },
-          { status: 400 }
-        );
-      }
-
-      // 2. Busca contatos vinculados ao grupo ou segmento da campanha
-      let contacts: any[] = [];
-      if (campaign.segmentId && campaign.segment) {
-        const filters = typeof campaign.segment.filters === 'string'
-          ? JSON.parse(campaign.segment.filters)
-          : (campaign.segment.filters as any);
-        contacts = await resolveContactsForSegment(filters);
-      } else if (campaign.groupId) {
-        contacts = await prisma.contact.findMany({
-          where: { groupId: campaign.groupId },
-        });
-      }
-
-      if (contacts.length === 0) {
-        return NextResponse.json(
-          { message: 'A segmentação ou grupo selecionado não possui contatos válidos.' },
-          { status: 400 }
-        );
-      }
-
-      // 3. Atualiza status da campanha para SENDING
-      await prisma.campaign.update({
-        where: { id },
-        data: { status: 'SENDING' },
-      });
-
-      // 4. Limpa quaisquer jobs pendentes residuais no BullMQ por precaução
-      await cancelCampaignJobs(id);
-
-      // 5. Prepara os logs dos contatos da campanha
-      for (const contact of contacts) {
-        // Verifica se já existe um log de sucesso/falha definitiva para evitar re-enviar
-        let log = await prisma.messageLog.findFirst({
-          where: {
-            campaignId: id,
-            contactId: contact.id,
-          },
-        });
-
-        // Se já foi enviado com sucesso, ignora
-        if (log && ['SENT', 'DELIVERED', 'READ'].includes(log.status)) {
-          continue;
-        }
-
-        // Se for um log falho ou inexistente, cria ou reseta para PENDING
-        if (!log) {
-          await prisma.messageLog.create({
-            data: {
-              campaignId: id,
-              contactId: contact.id,
-              status: 'PENDING',
-            },
-          });
-        } else {
-          await prisma.messageLog.update({
-            where: { id: log.id },
-            data: { status: 'PENDING', error: null },
-          });
-        }
-      }
-
-      // 6. Enfileira o primeiro disparo pendente imediatamente (a esteira encadeia os seguintes dinamicamente)
-      const firstPending = await prisma.messageLog.findFirst({
-        where: { campaignId: id, status: 'PENDING' },
-        orderBy: { updatedAt: 'asc' },
-        include: { contact: true },
-      });
-
-      if (firstPending) {
-        await queueMessage(
-          {
-            messageLogId: firstPending.id,
-            campaignId: id,
-            contactId: firstPending.contactId,
-            phone: firstPending.contact.phone,
-          },
-          0
-        );
-      } else {
-        await prisma.campaign.update({
-          where: { id },
-          data: { status: 'COMPLETED' },
-        });
-      }
-
-      console.log(`[Campanha] ${campaign.name} iniciada/retomada. Disparos agendados dinamicamente.`);
-      return NextResponse.json({ success: true, message: 'Campanha iniciada com sucesso' });
-    }
-
-    if (action === 'PAUSE') {
-      // 1. Atualiza status para PAUSED no banco
-      await prisma.campaign.update({
-        where: { id },
-        data: { status: 'PAUSED' },
-      });
-
-      // 2. Remove jobs pendentes da fila no Redis
-      await cancelCampaignJobs(id);
-
-      console.log(`[Campanha] ${campaign.name} pausada. Fila limpa.`);
-      return NextResponse.json({ success: true, message: 'Campanha pausada' });
-    }
-
-    if (action === 'CANCEL') {
-      // 1. Atualiza status para CANCELLED no banco
-      await prisma.campaign.update({
-        where: { id },
-        data: { status: 'CANCELLED' },
-      });
-
-      // 2. Remove da fila no Redis
-      await cancelCampaignJobs(id);
-
-      // 3. Marca mensagens restantes que continuavam PENDING como FAILED (canceladas)
-      await prisma.messageLog.updateMany({
-        where: {
-          campaignId: id,
-          status: 'PENDING',
-        },
-        data: {
-          status: 'FAILED',
-          error: 'Campanha cancelada pelo usuário',
-        },
-      });
-
-      console.log(`[Campanha] ${campaign.name} cancelada.`);
-      return NextResponse.json({ success: true, message: 'Campanha cancelada' });
-    }
+    if (action === 'START') return startCampaignAction(id, campaign);
+    if (action === 'PAUSE') return pauseCampaignAction(id, campaign.name);
+    if (action === 'CANCEL') return cancelCampaignAction(id, campaign.name);
 
     return NextResponse.json({ message: 'Ação inválida' }, { status: 400 });
-  } catch (error: any) {
-    console.error('Erro na ação da campanha:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro na ação da campanha:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return NextResponse.json(
-      { message: error.message || 'Erro interno no servidor' },
+      {
+        message:
+          error instanceof Error ? error.message : 'Erro interno no servidor',
+      },
       { status: 500 }
     );
   }

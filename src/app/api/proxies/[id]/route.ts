@@ -1,73 +1,100 @@
+import type { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  deleteProxyById,
+  findProxyById,
+  updateProxyById,
+} from '@/lib/repositories/proxy-repository';
 
-// GET - Busca proxy específico
+interface PatchProxyBody {
+  url?: string;
+  name?: string | null;
+  isActive?: boolean;
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const proxy = await prisma.proxy.findUnique({
-      where: { id: params.id },
-    });
+    const proxy = await findProxyById(params.id);
     if (!proxy) {
-      return NextResponse.json({ error: 'Proxy não encontrado' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Proxy não encontrado' },
+        { status: 404 }
+      );
     }
     return NextResponse.json(proxy);
-  } catch (error) {
-    console.error('Erro ao buscar proxy:', error);
-    return NextResponse.json({ error: 'Erro ao buscar proxy' }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao buscar proxy:',
+      error instanceof Error ? error : { error: String(error) }
+    );
+    return NextResponse.json(
+      { error: 'Erro ao buscar proxy' },
+      { status: 500 }
+    );
   }
 }
 
-// PATCH - Atualiza proxy
 export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const body = await req.json();
-    const { url, name, isActive } = body;
+    const body = (await req.json()) as PatchProxyBody;
+    const updateData: Prisma.ProxyUpdateInput = {};
+    if (body.url !== undefined) updateData.url = body.url;
+    if (body.name !== undefined) updateData.name = body.name || null;
+    if (body.isActive !== undefined) updateData.isActive = body.isActive;
 
-    const updateData: any = {};
-    if (url !== undefined) updateData.url = url;
-    if (name !== undefined) updateData.name = name || null;
-    if (isActive !== undefined) updateData.isActive = isActive;
-
-    const proxy = await prisma.proxy.update({
-      where: { id: params.id },
-      data: updateData,
-    });
-
+    const proxy = await updateProxyById(params.id, updateData);
     return NextResponse.json(proxy);
-  } catch (error: any) {
-    console.error('Erro ao atualizar proxy:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao atualizar proxy:',
+      error instanceof Error ? error : { error: String(error) }
+    );
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Erro interno' },
+      { status: 500 }
+    );
   }
 }
 
-// DELETE - Remove proxy específico
 export async function DELETE(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const proxy = await prisma.proxy.findUnique({ where: { id: params.id } });
+    const proxy = await findProxyById(params.id);
     if (!proxy) {
-      return NextResponse.json({ error: 'Proxy não encontrado' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Proxy não encontrado' },
+        { status: 404 }
+      );
     }
-
     if (proxy.inUse) {
       return NextResponse.json(
-        { error: 'Não é possível remover proxy em uso. Desconecte a instância primeiro.' },
+        {
+          error:
+            'Não é possível remover proxy em uso. Desconecte a instância primeiro.',
+        },
         { status: 400 }
       );
     }
 
-    await prisma.proxy.delete({ where: { id: params.id } });
+    await deleteProxyById(params.id);
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error('Erro ao deletar proxy:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao deletar proxy:',
+      error instanceof Error ? error : { error: String(error) }
+    );
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Erro interno' },
+      { status: 500 }
+    );
   }
 }

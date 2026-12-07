@@ -1,8 +1,18 @@
+import type { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { computePipelineMetrics } from '@/lib/crm-metrics';
-import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
+import { logger } from '@/lib/logger';
+import {
+  deleteCrmStageRecord,
+  getCrmStagesAndUnassigned,
+  moveCrmContactStage,
+  reorderCrmStagesBatch,
+  saveCrmStageRecord,
+  updateCrmContactRecord,
+  upsertCrmQuickLead,
+} from '@/lib/repositories/crm-repository';
 import { z } from 'zod';
 
 const stageSchema = z.object({
@@ -39,25 +49,13 @@ const quickAddLeadSchema = z.object({
 });
 
 const reorderSchema = z.object({
-  stages: z.array(z.object({
-    id: z.string().uuid(),
-    order: z.number().int(),
-  })),
+  stages: z.array(
+    z.object({
+      id: z.string().uuid(),
+      order: z.number().int(),
+    })
+  ),
 });
-
-const contactSelect = {
-  id: true,
-  name: true,
-  phone: true,
-  tags: true,
-  value: true,
-  notes: true,
-  optOut: true,
-  createdAt: true,
-  updatedAt: true,
-  group: { select: { id: true, name: true } },
-  company: { select: { id: true, name: true } },
-};
 
 export async function GET() {
   try {
@@ -66,61 +64,13 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    // Filtro por empresa
-    const contactWhere: any = {};
+    const contactWhere: Prisma.ContactWhereInput = {};
     if (user.role !== 'ADMIN') {
       contactWhere.companyId = user.companyId || '__none__';
     }
 
-    // 1. Busca estágios ordenados com contatos completos
-    let stages = await prisma.crmStage.findMany({
-      orderBy: { order: 'asc' },
-      include: {
-        contacts: {
-          where: contactWhere,
-          select: contactSelect,
-          orderBy: { updatedAt: 'desc' },
-        },
-      },
-    });
-
-    // 2. Se não houver estágios, semeia os estágios padrão do funil Kanban
-    if (stages.length === 0) {
-      const defaultStages = [
-        { name: 'Novos Leads', color: '#3b82f6', order: 0 },
-        { name: 'Primeiro Contato', color: '#f59e0b', order: 1 },
-        { name: 'Apresentação', color: '#a78bfa', order: 2 },
-        { name: 'Negociação', color: '#6366f1', order: 3 },
-        { name: 'Fechado / Ganho', color: '#10b981', order: 4 },
-        { name: 'Perdido', color: '#ef4444', order: 5 },
-      ];
-
-      for (const ds of defaultStages) {
-        await prisma.crmStage.create({ data: ds });
-      }
-
-      stages = await prisma.crmStage.findMany({
-        orderBy: { order: 'asc' },
-        include: {
-          contacts: {
-            where: contactWhere,
-            select: contactSelect,
-            orderBy: { updatedAt: 'desc' },
-          },
-        },
-      });
-    }
-
-    // 3. Busca contatos sem nenhum estágio atribuído (Novos/Sem Funil)
-    const unassignedContacts = await prisma.contact.findMany({
-      where: { stageId: null, ...contactWhere },
-      select: contactSelect,
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-
-    // 4. Calcula métricas do pipeline de vendas (KPIs) — inclui os contatos
-    // sem estágio, que também aparecem no funil
+    const { stages, unassignedContacts } =
+      await getCrmStagesAndUnassigned(contactWhere);
     const metrics = computePipelineMetrics(stages, unassignedContacts);
 
     return NextResponse.json({
@@ -129,13 +79,102 @@ export async function GET() {
       unassignedContacts,
       metrics,
     });
-  } catch (error: any) {
-    console.error('Erro ao listar estágios do CRM:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao listar estágios do CRM:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
     );
   }
+}
+
+async function handleMoveAction(body: unknown): Promise<NextResponse> {
+  const result = moveSchema.safeParse(body);
+  if (!result.success) {
+    return NextResponse.json(
+      { message: result.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+  const contact = await moveCrmContactStage(
+    result.data.contactId,
+    result.data.stageId
+  );
+  return NextResponse.json({ success: true, contact });
+}
+
+function buildRelationUpdate(
+  id: string | null | undefined
+): { connect: { id: string } } | { disconnect: true } | undefined {
+  if (id === undefined) return undefined;
+  return id ? { connect: { id } } : { disconnect: true };
+}
+
+async function handleUpdateContactAction(body: unknown): Promise<NextResponse> {
+  const result = updateContactSchema.safeParse(body);
+  if (!result.success) {
+    return NextResponse.json(
+      { message: result.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+  const { contactId, name, phone, value, tags, notes, stageId, groupId } =
+    result.data;
+  const updateData: Prisma.ContactUpdateInput = {};
+  if (name !== undefined) updateData.name = name || null;
+  if (phone !== undefined) updateData.phone = evolutionApi.formatPhone(phone);
+  if (value !== undefined) updateData.value = value;
+  if (tags !== undefined) updateData.tags = tags;
+  if (notes !== undefined) updateData.notes = notes || null;
+  const stageRel = buildRelationUpdate(stageId);
+  if (stageRel) updateData.stage = stageRel;
+  const groupRel = buildRelationUpdate(groupId);
+  if (groupRel) updateData.group = groupRel;
+
+  const contact = await updateCrmContactRecord(contactId, updateData);
+  return NextResponse.json({ success: true, contact });
+}
+
+async function handleQuickAddLeadAction(
+  body: unknown,
+  user: { role: string; companyId: string | null }
+): Promise<NextResponse> {
+  const result = quickAddLeadSchema.safeParse(body);
+  if (!result.success) {
+    return NextResponse.json(
+      { message: result.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+
+  const { name, phone, value, tags, notes, stageId, groupId } = result.data;
+  const cleanPhone = evolutionApi.formatPhone(phone);
+  const contact = await upsertCrmQuickLead({
+    cleanPhone,
+    name,
+    value,
+    tags,
+    notes,
+    stageId,
+    groupId,
+    companyId: user.role !== 'ADMIN' ? user.companyId || null : null,
+  });
+  return NextResponse.json({ success: true, contact });
+}
+
+async function handleReorderStagesAction(body: unknown): Promise<NextResponse> {
+  const result = reorderSchema.safeParse(body);
+  if (!result.success) {
+    return NextResponse.json(
+      { message: result.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+  await reorderCrmStagesBatch(result.data.stages);
+  return NextResponse.json({ success: true });
 }
 
 export async function POST(request: Request) {
@@ -145,118 +184,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await request.json();
-
-    // ── Ação: Mover contato de estágio ──
-    if (body.action === 'MOVE') {
-      const result = moveSchema.safeParse(body);
-      if (!result.success) {
-        return NextResponse.json(
-          { message: result.error.issues[0].message },
-          { status: 400 }
-        );
-      }
-
-      const { contactId, stageId } = result.data;
-      const contact = await prisma.contact.update({
-        where: { id: contactId },
-        data: { stageId },
-        select: contactSelect,
-      });
-
-      return NextResponse.json({ success: true, contact });
-    }
-
-    // ── Ação: Atualizar contato a partir do Drawer do Lead ──
+    const body = (await request.json()) as { action?: string };
+    if (body.action === 'MOVE') return handleMoveAction(body);
     if (body.action === 'UPDATE_CONTACT') {
-      const result = updateContactSchema.safeParse(body);
-      if (!result.success) {
-        return NextResponse.json(
-          { message: result.error.issues[0].message },
-          { status: 400 }
-        );
-      }
-
-      const { contactId, name, phone, value, tags, notes, stageId, groupId } = result.data;
-
-      const updateData: any = {};
-      if (name !== undefined) updateData.name = name || null;
-      if (phone !== undefined) updateData.phone = evolutionApi.formatPhone(phone);
-      if (value !== undefined) updateData.value = value;
-      if (tags !== undefined) updateData.tags = tags;
-      if (notes !== undefined) updateData.notes = notes || null;
-      if (stageId !== undefined) updateData.stageId = stageId || null;
-      if (groupId !== undefined) updateData.groupId = groupId || null;
-
-      const contact = await prisma.contact.update({
-        where: { id: contactId },
-        data: updateData,
-        select: contactSelect,
-      });
-
-      return NextResponse.json({ success: true, contact });
+      return handleUpdateContactAction(body);
     }
-
-    // ── Ação: Cadastro Rápido de Lead Direto no Estágio ──
     if (body.action === 'QUICK_ADD_LEAD') {
-      const result = quickAddLeadSchema.safeParse(body);
-      if (!result.success) {
-        return NextResponse.json(
-          { message: result.error.issues[0].message },
-          { status: 400 }
-        );
-      }
-
-      const { name, phone, value, tags, notes, stageId, groupId } = result.data;
-      const cleanPhone = evolutionApi.formatPhone(phone);
-
-      const contact = await prisma.contact.upsert({
-        where: { phone: cleanPhone },
-        update: {
-          name: name || null,
-          value,
-          tags,
-          notes: notes || null,
-          stageId: stageId || null,
-          groupId: groupId || null,
-        },
-        create: {
-          phone: cleanPhone,
-          name: name || null,
-          value,
-          tags,
-          notes: notes || null,
-          stageId: stageId || null,
-          groupId: groupId || null,
-          companyId: user.role !== 'ADMIN' ? (user.companyId || null) : null,
-        },
-        select: contactSelect,
-      });
-
-      return NextResponse.json({ success: true, contact });
+      return handleQuickAddLeadAction(body, user);
     }
-
-    // ── Ação: Reordenar Estágios em Lote ──
     if (body.action === 'REORDER_STAGES') {
-      const result = reorderSchema.safeParse(body);
-      if (!result.success) {
-        return NextResponse.json(
-          { message: result.error.issues[0].message },
-          { status: 400 }
-        );
-      }
-
-      for (const item of result.data.stages) {
-        await prisma.crmStage.update({
-          where: { id: item.id },
-          data: { order: item.order },
-        });
-      }
-
-      return NextResponse.json({ success: true });
+      return handleReorderStagesAction(body);
     }
 
-    // ── Ação Padrão: Criação / Edição de Estágio ──
     const result = stageSchema.safeParse(body);
     if (!result.success) {
       return NextResponse.json(
@@ -265,25 +204,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const { id, name, color, order } = result.data;
-
-    let stage;
-    if (id) {
-      stage = await prisma.crmStage.update({
-        where: { id },
-        data: { name, color, order },
-      });
-    } else {
-      stage = await prisma.crmStage.create({
-        data: { name, color, order },
-      });
-    }
-
+    const stage = await saveCrmStageRecord(result.data);
     return NextResponse.json({ success: true, stage });
-  } catch (error: any) {
-    console.error('Erro ao salvar estágio/lead do CRM:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao salvar estágio/lead do CRM:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return NextResponse.json(
-      { message: error.message || 'Erro interno no servidor' },
+      {
+        message:
+          error instanceof Error ? error.message : 'Erro interno no servidor',
+      },
       { status: 500 }
     );
   }
@@ -298,7 +230,6 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (!id) {
       return NextResponse.json(
         { message: 'ID do estágio não informado' },
@@ -306,19 +237,16 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Coloca todos os contatos deste estágio de volta para sem estágio
-    await prisma.contact.updateMany({
-      where: { stageId: id },
-      data: { stageId: null },
+    await deleteCrmStageRecord(id);
+    return NextResponse.json({
+      success: true,
+      message: 'Estágio excluído com sucesso',
     });
-
-    await prisma.crmStage.delete({
-      where: { id },
-    });
-
-    return NextResponse.json({ success: true, message: 'Estágio excluído com sucesso' });
-  } catch (error: any) {
-    console.error('Erro ao excluir estágio do CRM:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao excluir estágio do CRM:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

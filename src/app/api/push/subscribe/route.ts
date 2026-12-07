@@ -1,17 +1,16 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
+import { logger } from '@/lib/logger';
 import {
   getVapidPublicKey,
-  savePushSubscription,
   removePushSubscription,
+  savePushSubscription,
 } from '@/lib/push';
 
-/**
- * Web Push (PWA):
- *  GET    → devolve a chave pública VAPID pro navegador inscrever o aparelho
- *  POST   → salva a subscription do usuário logado (um registro por aparelho)
- *  DELETE → remove a subscription (desativar notificações neste aparelho)
- */
+interface SubscribePayload {
+  endpoint?: string;
+  keys?: { p256dh?: string; auth?: string };
+}
 
 export async function GET() {
   const user = await getSessionUser();
@@ -28,7 +27,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => null);
+    const body = (await request
+      .json()
+      .catch(() => null)) as SubscribePayload | null;
     const endpoint = body?.endpoint;
     const p256dh = body?.keys?.p256dh;
     const auth = body?.keys?.auth;
@@ -45,8 +46,10 @@ export async function POST(request: Request) {
       request.headers.get('user-agent')
     );
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
-    console.error('[Push] Erro ao salvar subscription:', err?.message);
+  } catch (err: unknown) {
+    logger.error('[Push] Erro ao salvar subscription:', {
+      error: err instanceof Error ? err.message : undefined,
+    });
     return NextResponse.json(
       { message: 'Erro ao salvar subscription' },
       { status: 500 }
@@ -61,13 +64,17 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await request.json().catch(() => null);
+    const body = (await request
+      .json()
+      .catch(() => null)) as SubscribePayload | null;
     if (body?.endpoint) {
       await removePushSubscription(body.endpoint);
     }
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
-    console.error('[Push] Erro ao remover subscription:', err?.message);
+  } catch (err: unknown) {
+    logger.error('[Push] Erro ao remover subscription:', {
+      error: err instanceof Error ? err.message : undefined,
+    });
     return NextResponse.json(
       { message: 'Erro ao remover subscription' },
       { status: 500 }
