@@ -1,0 +1,347 @@
+import React from 'react';
+import Link from 'next/link';
+import {
+  Send,
+  Trash2,
+  Play,
+  Pause,
+  StopCircle,
+  Clock,
+  Eye,
+  Calendar,
+  Coffee,
+  Edit,
+} from 'lucide-react';
+import type { CampaignItem } from './campaigns-types';
+
+function renderCampaignBadge(status: string, sch?: string | null) {
+  if (status === 'DRAFT') {
+    return sch ? (
+      <span
+        className="badge"
+        style={{
+          backgroundColor: '#6366f1',
+          color: '#fff',
+          borderColor: '#6366f1',
+        }}
+      >
+        Agendada
+      </span>
+    ) : (
+      <span className="badge badge-info">Rascunho</span>
+    );
+  }
+  if (status === 'QUEUED')
+    return <span className="badge badge-warning">Na Fila</span>;
+  if (status === 'SENDING') {
+    return <span className="badge badge-success pulse-glow">Enviando</span>;
+  }
+  if (status === 'PAUSED')
+    return <span className="badge badge-warning">Pausada</span>;
+  if (status === 'COMPLETED')
+    return <span className="badge badge-success">Concluída</span>;
+  if (status === 'CANCELLED')
+    return <span className="badge badge-error">Cancelada</span>;
+  return <span className="badge badge-info">{status}</span>;
+}
+
+interface CampaignsListProps {
+  loading: boolean;
+  campaigns: CampaignItem[];
+  onOpenCreateModal: () => void;
+  onAction: (id: string, action: 'START' | 'PAUSE' | 'CANCEL') => void;
+  onDelete: (id: string) => void;
+}
+
+export function CampaignsList({
+  loading,
+  campaigns,
+  onOpenCreateModal,
+  onAction,
+  onDelete,
+}: CampaignsListProps) {
+  if (loading) {
+    return (
+      <div
+        className="card-glass"
+        style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
+      >
+        <div
+          style={{
+            width: '32px',
+            height: '32px',
+            border: '3px solid rgba(59, 130, 246,0.1)',
+            borderTopColor: '#3b82f6',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+            margin: '0 auto 1rem',
+          }}
+        />
+        <span>Carregando campanhas...</span>
+      </div>
+    );
+  }
+
+  if (campaigns.length === 0) {
+    return (
+      <div
+        className="card-glass"
+        style={{ padding: '4rem', textAlign: 'center', color: '#6b7280' }}
+      >
+        <Send size={48} style={{ marginBottom: '1rem', strokeWidth: 1.5 }} />
+        <p>Nenhuma campanha criada ainda.</p>
+        <button
+          onClick={onOpenCreateModal}
+          className="btn btn-primary"
+          style={{ marginTop: '1rem' }}
+        >
+          Criar Primeira Campanha
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+      {campaigns.map((camp) => {
+        const pct =
+          camp.stats.total > 0 ? (camp.stats.sent / camp.stats.total) * 100 : 0;
+
+        return (
+          <div
+            key={camp.id}
+            className="card-glass"
+            style={{ padding: '1.5rem 2rem' }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '1rem',
+                borderBottom: '1px solid var(--border)',
+                paddingBottom: '1rem',
+                marginBottom: '1rem',
+              }}
+            >
+              <div>
+                <h3 style={{ fontSize: '1.25rem', marginBottom: '0.25rem' }}>
+                  {camp.name}
+                </h3>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '1.25rem',
+                    flexWrap: 'wrap',
+                    fontSize: '0.75rem',
+                    color: '#9ca3af',
+                    alignItems: 'center',
+                  }}
+                >
+                  {camp.company && (
+                    <span>
+                      Empresa:{' '}
+                      <strong style={{ color: '#38bdf8' }}>
+                        {camp.company.name}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    Template: <strong>{camp.template.name}</strong>
+                  </span>
+                  {camp.group ? (
+                    <span>
+                      Grupo: <strong>{camp.group.name}</strong>
+                    </span>
+                  ) : camp.segment ? (
+                    <span>
+                      Segmento: <strong>{camp.segment.name}</strong>
+                    </span>
+                  ) : null}
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                    }}
+                    translate="no"
+                  >
+                    <Clock size={12} />
+                    {camp.delayMin} seg – {camp.delayMax} seg
+                  </span>
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      color: '#38bdf8',
+                      fontWeight: 600,
+                    }}
+                    title="Janela de Horário Permitido"
+                  >
+                    ⏰ {String(camp.startHour ?? 8).padStart(2, '0')}h–
+                    {String(camp.endHour ?? 20).padStart(2, '0')}h
+                  </span>
+                  <span
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      color:
+                        camp.instanceMode === 'SPECIFIC'
+                          ? '#a78bfa'
+                          : '#22c55e',
+                      fontWeight: 600,
+                    }}
+                    title="Chip / Instância de Disparo"
+                  >
+                    📱{' '}
+                    {camp.instanceMode === 'SPECIFIC' &&
+                    camp.instanceNames?.length
+                      ? `${camp.instanceNames.length} chip(s) fixo(s)`
+                      : '⚡ Rotação 100% Maturados'}
+                  </span>
+                  {(camp.batchSize ?? 0) > 0 && (
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        color: '#a78bfa',
+                      }}
+                    >
+                      <Coffee size={12} />
+                      Pausa a cada {camp.batchSize} msgs
+                    </span>
+                  )}
+                  {camp.scheduledAt && (
+                    <span
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        color: '#818cf8',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <Calendar size={12} />
+                      {new Date(camp.scheduledAt).toLocaleString('pt-BR')}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}
+              >
+                {renderCampaignBadge(camp.status, camp.scheduledAt)}
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '0.5rem',
+                    borderLeft: '1px solid var(--border)',
+                    paddingLeft: '1rem',
+                  }}
+                >
+                  {camp.status !== 'SENDING' && camp.status !== 'COMPLETED' && (
+                    <button
+                      onClick={() => onAction(camp.id, 'START')}
+                      className="btn btn-primary"
+                      style={{
+                        padding: '0.375rem 0.75rem',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      <Play size={12} /> Disparar
+                    </button>
+                  )}
+                  {camp.status === 'SENDING' && (
+                    <button
+                      onClick={() => onAction(camp.id, 'PAUSE')}
+                      className="btn btn-secondary"
+                      style={{
+                        padding: '0.375rem 0.75rem',
+                        fontSize: '0.75rem',
+                        backgroundColor: '#d97706',
+                        color: '#fff',
+                        borderColor: '#d97706',
+                      }}
+                    >
+                      <Pause size={12} /> Pausar
+                    </button>
+                  )}
+                  {(camp.status === 'SENDING' || camp.status === 'PAUSED') && (
+                    <button
+                      onClick={() => onAction(camp.id, 'CANCEL')}
+                      className="btn btn-danger"
+                      style={{
+                        padding: '0.375rem 0.75rem',
+                        fontSize: '0.75rem',
+                      }}
+                    >
+                      <StopCircle size={12} /> Cancelar
+                    </button>
+                  )}
+                  <Link
+                    href={`/campaigns/${camp.id}`}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.375rem 0.75rem', fontSize: '0.75rem' }}
+                  >
+                    <Eye size={12} /> Detalhes
+                  </Link>
+                  {camp.status !== 'COMPLETED' &&
+                    camp.status !== 'CANCELLED' && (
+                      <Link
+                        href={`/campaigns/edit/${camp.id}`}
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '0.375rem 0.75rem',
+                          fontSize: '0.75rem',
+                        }}
+                      >
+                        <Edit size={12} /> Editar
+                      </Link>
+                    )}
+                  <button
+                    onClick={() => onDelete(camp.id)}
+                    className="btn btn-secondary"
+                    style={{ padding: '0.375rem', color: '#ef4444' }}
+                    disabled={camp.status === 'SENDING'}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  fontSize: '0.75rem',
+                  color: '#9ca3af',
+                  marginBottom: '0.25rem',
+                }}
+              >
+                <span>Progresso</span>
+                <span>
+                  {camp.stats.sent}/{camp.stats.total} ({pct.toFixed(1)}%)
+                </span>
+              </div>
+              <div className="progress-container" style={{ height: '10px' }}>
+                <div
+                  className={`progress-bar ${
+                    camp.status === 'SENDING' ? 'progress-bar-animated' : ''
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
