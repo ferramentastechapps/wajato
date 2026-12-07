@@ -16,7 +16,11 @@ import {
 } from '../sigma-agent';
 import { parseAgentMedia } from '../agent-media';
 import { markResponded } from './cooldown-and-debounce';
-import { buildCompanyKnowledgeSection } from './company-and-rules';
+import {
+  ChatbotConfigRecordLike,
+  CompanyRecordLike,
+  buildCompanyKnowledgeSection,
+} from './company-and-rules';
 import { buildChatHistoryPrompt } from './history-prompt';
 
 const HUMAN_EMULATION_RULES = `
@@ -31,58 +35,64 @@ const HUMAN_EMULATION_RULES = `
    - Evite respostas longas ou formais demais. Seja objetivo e prestativo.
 `;
 
+interface OpenAiCompatPayload {
+  error?: { message?: string };
+  choices?: Array<{ message?: { content?: string } }>;
+}
+
+async function callOpenAiCompatProvider(
+  prompt: string,
+  apiKey: string,
+  isGroq: boolean
+): Promise<string> {
+  const url = isGroq
+    ? 'https://api.groq.com/openai/v1/chat/completions'
+    : 'https://openrouter.ai/api/v1/chat/completions';
+  const modelName = isGroq ? 'llama-3.1-8b-instant' : 'google/gemini-2.5-flash';
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+    'Content-Type': 'application/json',
+  };
+  if (!isGroq) {
+    headers['HTTP-Referer'] = 'https://wajato.ftech-apps.com.br';
+    headers['X-Title'] = 'WaJato';
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: modelName,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.7,
+      max_tokens: isGroq ? 180 : 1000,
+    }),
+  });
+
+  const data = (await res.json()) as OpenAiCompatPayload;
+  if (!res.ok) {
+    throw new Error(data.error?.message || `Erro na API (${res.status})`);
+  }
+  return (data.choices?.[0]?.message?.content || '').trim();
+}
+
 async function generateProviderCompletion(
   prompt: string,
   apiKey: string,
   aiModel?: string
 ): Promise<string> {
-  const isGroq = apiKey.startsWith('gsk_');
-  const isOpenRouter = apiKey.startsWith('sk-or-');
-
   if (isLunaProvider()) {
     return callLunaChatCompletions(
       apiKey,
       [{ role: 'user', content: prompt }],
-      {
-        temperature: 0.7,
-        maxTokens: 1000,
-        model: aiModel,
-      }
+      { temperature: 0.7, maxTokens: 1000, model: aiModel }
     );
   }
 
-  if (isGroq || isOpenRouter) {
-    const url = isGroq
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : 'https://openrouter.ai/api/v1/chat/completions';
-    const modelName = isGroq
-      ? 'llama-3.1-8b-instant'
-      : 'google/gemini-2.5-flash';
-
-    const headers: Record<string, string> = {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    };
-    if (isOpenRouter) {
-      headers['HTTP-Referer'] = 'https://wajato.ftech-apps.com.br';
-      headers['X-Title'] = 'WaJato';
-    }
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: modelName,
-        messages: [{ role: 'user', content: prompt }],
-        temperature: 0.7,
-        max_tokens: isOpenRouter ? 1000 : 180,
-      }),
-    });
-
-    const data = await res.json();
-    if (!res.ok)
-      throw new Error(data.error?.message || `Erro na API (${res.status})`);
-    return data.choices[0].message.content.trim();
+  const isGroq = apiKey.startsWith('gsk_');
+  if (isGroq || apiKey.startsWith('sk-or-')) {
+    return callOpenAiCompatProvider(prompt, apiKey, isGroq);
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -94,16 +104,48 @@ async function generateProviderCompletion(
   return result.response.text().trim();
 }
 
+async function sendMsxAssetBundle(
+  media: ReturnType<typeof parseAgentMedia>,
+  instanceName: string,
+  phone: string
+): Promise<void> {
+  if (media?.msxTutorialText) {
+    await evolutionApi.sendTextMessage(
+      instanceName,
+      phone,
+      media.msxTutorialText
+    );
+  }
+  if (media?.msxIconUrl) {
+    await new Promise((r) => setTimeout(r, 800));
+    await evolutionApi.sendMediaMessage(
+      instanceName,
+      phone,
+      media.msxIconUrl,
+      'image'
+    );
+  }
+  if (media?.msxVideoUrl) {
+    await new Promise((r) => setTimeout(r, 1000));
+    await evolutionApi.sendMediaMessage(
+      instanceName,
+      phone,
+      media.msxVideoUrl,
+      'video'
+    );
+  }
+}
+
 async function sendRequestedMediaAssets(params: {
   mediaAssets: string[];
-  agentMediaRaw: unknown;
+  agentMediaRaw: string | null | undefined;
   instanceName: string;
   phone: string;
 }): Promise<void> {
   const { mediaAssets, agentMediaRaw, instanceName, phone } = params;
   if (mediaAssets.length === 0) return;
 
-  const media = parseAgentMedia(agentMediaRaw as string | null | undefined);
+  const media = parseAgentMedia(agentMediaRaw);
   for (const asset of mediaAssets) {
     try {
       if (asset === 'zuxo' && media?.zuxoLogoUrl) {
@@ -114,52 +156,86 @@ async function sendRequestedMediaAssets(params: {
           'image'
         );
       } else if (asset === 'msx') {
-        if (media?.msxTutorialText) {
-          await evolutionApi.sendTextMessage(
-            instanceName,
-            phone,
-            media.msxTutorialText
-          );
-        }
-        if (media?.msxIconUrl) {
-          await new Promise((r) => setTimeout(r, 800));
-          await evolutionApi.sendMediaMessage(
-            instanceName,
-            phone,
-            media.msxIconUrl,
-            'image'
-          );
-        }
-        if (media?.msxVideoUrl) {
-          await new Promise((r) => setTimeout(r, 1000));
-          await evolutionApi.sendMediaMessage(
-            instanceName,
-            phone,
-            media.msxVideoUrl,
-            'video'
-          );
-        }
+        await sendMsxAssetBundle(media, instanceName, phone);
       }
-    } catch (mediaErr: any) {
+    } catch (mediaErr: unknown) {
       logger.error(
         `[ChatbotMedia] Falha ao enviar a mídia '${asset}' do roteiro para ${phone} — a resposta de texto já foi enviada; seguindo sem a mídia`,
-        mediaErr
+        mediaErr instanceof Error ? mediaErr : { error: String(mediaErr) }
       );
     }
   }
 }
 
-export async function runChatbotAiResponse(params: {
+async function runSigmaActionFromMatches(
+  actions: RegExpMatchArray[],
+  phone: string,
+  trialPanelConfig?: string | null
+): Promise<string> {
+  const mainAction = actions.find((a) =>
+    ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC'].includes(a[1].toUpperCase())
+  );
+  if (!mainAction) return '';
+
+  const actionType = mainAction[1].toUpperCase();
+  const actionParam = mainAction[2]?.trim() || '';
+  if (actionType === 'CREATE_TRIAL') {
+    return (await createTrialForLead(phone, actionParam, trialPanelConfig))
+      .message;
+  }
+  if (actionType === 'CHECK_EXPIRY') {
+    return (await checkCustomerExpiry(phone)).message;
+  }
+  if (actionType === 'RESYNC') {
+    return (await resyncCustomer(phone)).message;
+  }
+  return '';
+}
+
+function extractMediaAssets(actions: RegExpMatchArray[]): string[] {
+  return [
+    ...new Set(
+      actions
+        .filter((a) => a[1].toUpperCase() === 'SEND_MEDIA')
+        .map((a) => (a[2] || '').trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ];
+}
+
+async function sendNaturalResponseParts(
+  instanceName: string,
+  phone: string,
+  message: string
+): Promise<void> {
+  const parts = splitMessageIntoNaturalParts(message);
+  if (parts.length === 1) {
+    const typingDelay = Math.min(Math.max(parts[0].length * 35, 1500), 5000);
+    await evolutionApi.sendTextMessage(
+      instanceName,
+      phone,
+      parts[0],
+      typingDelay
+    );
+    return;
+  }
+
+  const delay1 = Math.min(Math.max(parts[0].length * 35, 1200), 3500);
+  await evolutionApi.sendTextMessage(instanceName, phone, parts[0], delay1);
+  await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1000));
+  const delay2 = Math.min(Math.max(parts[1].length * 30, 1000), 3000);
+  await evolutionApi.sendTextMessage(instanceName, phone, parts[1], delay2);
+}
+
+async function buildChatbotPrompt(params: {
   phone: string;
   text: string;
   instanceName: string;
-  contactName: string | null;
-  company: any;
-  config: any;
+  company: CompanyRecordLike | null;
+  config: ChatbotConfigRecordLike;
   apiKey: string;
-}): Promise<void> {
-  const { phone, text, instanceName, contactName, company, config, apiKey } =
-    params;
+}): Promise<string> {
+  const { phone, text, instanceName, company, config, apiKey } = params;
   const companyKnowledgeSection = buildCompanyKnowledgeSection(company);
   const contactMemory = await getContactMemory(phone);
   const memoryPromptSection = formatMemoryForPrompt(contactMemory);
@@ -172,7 +248,7 @@ export async function runChatbotAiResponse(params: {
 
   const flowScript = (config.flowScript || '').trim();
   const flowSection = flowScript ? `\n${flowScript}\n` : '';
-  const prompt = `${config.aiContext}
+  return `${config.aiContext}
 ${HUMAN_EMULATION_RULES}
 ${flowSection}
 ${companyKnowledgeSection}
@@ -183,7 +259,33 @@ ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
 
 Cliente diz: "${text}"
 Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do cliente. Responda como "Você". Não adicione prefixos como "Você:" na resposta final.`;
+}
 
+function parseAiReplyAndActions(aiResponse: string): {
+  cleanResponse: string;
+  actions: RegExpMatchArray[];
+} {
+  const actionRegex = /\[\[SIGMA_ACTION:([A-Z_]+)(?::([^\]]+))?\]\]/gi;
+  const stripped = aiResponse
+    .replace(/^(Você|Atendente|Suporte|Equipe|AI|IA|Bot):\s*/i, '')
+    .trim();
+  const actions = [...stripped.matchAll(actionRegex)];
+  const cleanResponse =
+    actions.length > 0 ? stripped.replace(actionRegex, '').trim() : stripped;
+  return { cleanResponse, actions };
+}
+
+export async function runChatbotAiResponse(params: {
+  phone: string;
+  text: string;
+  instanceName: string;
+  contactName: string | null;
+  company: CompanyRecordLike | null;
+  config: ChatbotConfigRecordLike;
+  apiKey: string;
+}): Promise<void> {
+  const { phone, text, instanceName, contactName, config, apiKey } = params;
+  const prompt = await buildChatbotPrompt(params);
   const aiResponse = await generateProviderCompletion(
     prompt,
     apiKey,
@@ -191,77 +293,31 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
   );
   if (!aiResponse) return;
 
-  let cleanResponse = aiResponse
-    .replace(/^(Você|Atendente|Suporte|Equipe|AI|IA|Bot):\s*/i, '')
-    .trim();
-  const actionRegex = /\[\[SIGMA_ACTION:([A-Z_]+)(?::([^\]]+))?\]\]/gi;
-  const actions = [...cleanResponse.matchAll(actionRegex)];
-  if (actions.length > 0)
-    cleanResponse = cleanResponse.replace(actionRegex, '').trim();
-
-  const mainAction = actions.find((a) =>
-    ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC'].includes(a[1].toUpperCase())
+  const { cleanResponse, actions } = parseAiReplyAndActions(aiResponse);
+  const actionResult = await runSigmaActionFromMatches(
+    actions,
+    phone,
+    config.trialPanelConfig
   );
-  let actionResult = '';
-  if (mainAction) {
-    const actionType = mainAction[1].toUpperCase();
-    const actionParam = mainAction[2]?.trim() || '';
-    if (actionType === 'CREATE_TRIAL') {
-      actionResult = (
-        await createTrialForLead(phone, actionParam, config.trialPanelConfig)
-      ).message;
-    } else if (actionType === 'CHECK_EXPIRY') {
-      actionResult = (await checkCustomerExpiry(phone)).message;
-    } else if (actionType === 'RESYNC') {
-      actionResult = (await resyncCustomer(phone)).message;
-    }
-  }
+  const mediaAssets = extractMediaAssets(actions);
+  const mediaBeforeResult =
+    mediaAssets.includes('msx') && Boolean(actionResult);
+  const combined = cleanResponse
+    ? `${cleanResponse}\n\n${actionResult}`
+    : actionResult;
+  const fullResponse = actionResult ? combined : cleanResponse;
 
-  const mediaAssets = [
-    ...new Set(
-      actions
-        .filter((a) => a[1].toUpperCase() === 'SEND_MEDIA')
-        .map((a) => (a[2] || '').trim().toLowerCase())
-        .filter(Boolean)
-    ),
-  ];
-
-  const mediaBeforeResult = mediaAssets.includes('msx') && !!actionResult;
-  if (actionResult && !mediaBeforeResult) {
-    cleanResponse = cleanResponse
-      ? `${cleanResponse}\n\n${actionResult}`
-      : actionResult;
-  }
-  const fullResponse = mediaBeforeResult
-    ? cleanResponse
-      ? `${cleanResponse}\n\n${actionResult}`
-      : actionResult
-    : cleanResponse;
-
-  const parts = splitMessageIntoNaturalParts(cleanResponse);
-  if (parts.length === 1) {
-    const typingDelay = Math.min(Math.max(parts[0].length * 35, 1500), 5000);
-    await evolutionApi.sendTextMessage(
-      instanceName,
-      phone,
-      parts[0],
-      typingDelay
-    );
-  } else {
-    const delay1 = Math.min(Math.max(parts[0].length * 35, 1200), 3500);
-    await evolutionApi.sendTextMessage(instanceName, phone, parts[0], delay1);
-    await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1000));
-    const delay2 = Math.min(Math.max(parts[1].length * 30, 1000), 3000);
-    await evolutionApi.sendTextMessage(instanceName, phone, parts[1], delay2);
-  }
-
+  await sendNaturalResponseParts(
+    instanceName,
+    phone,
+    actionResult && !mediaBeforeResult ? combined : cleanResponse
+  );
   await sendRequestedMediaAssets({
     mediaAssets,
     agentMediaRaw: config.agentMedia,
     instanceName,
     phone,
   });
-
   if (mediaBeforeResult) {
     await evolutionApi.sendTextMessage(instanceName, phone, actionResult);
   }
@@ -270,12 +326,12 @@ Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do 
     data: { phone, messageIn: text, messageOut: fullResponse, source: 'AI' },
   });
   markResponded(phone);
-  extractAndUpdateMemoryAsync(
+  extractAndUpdateMemoryAsync({
     phone,
-    text,
-    fullResponse,
+    userMessage: text,
+    aiResponse: fullResponse,
     apiKey,
-    contactName,
-    config.aiModel || undefined
-  );
+    existingName: contactName,
+    model: config.aiModel || undefined,
+  });
 }

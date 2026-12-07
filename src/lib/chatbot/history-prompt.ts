@@ -1,8 +1,107 @@
 import { prisma } from '../prisma';
 import { evolutionApi } from '../evolution';
+import type { EvolutionMessageRecord } from '../evolution/types';
 import { lidResolver } from '../lid-resolver';
 import { summarizeOlderHistory } from '../chatbot-memory';
 import { getLocalMessages } from '../chat-store';
+
+interface HistoryMessageLike {
+  key?: { id?: string; fromMe?: boolean };
+  messageTimestamp?: number | string;
+  message?: {
+    conversation?: string;
+    extendedTextMessage?: { text?: string };
+  };
+  text?: string;
+}
+
+function mergeByMessageId(
+  primary: HistoryMessageLike[],
+  secondary: HistoryMessageLike[]
+): HistoryMessageLike[] {
+  const merged = [...primary, ...secondary];
+  const unique = new Map<string, HistoryMessageLike>();
+  for (const msg of merged) {
+    const id = msg.key?.id;
+    if (!id) continue;
+    const prev = unique.get(id);
+    if (!prev || (msg.messageTimestamp && !prev.messageTimestamp)) {
+      unique.set(id, msg);
+    }
+  }
+  return Array.from(unique.values());
+}
+
+async function fetchEvolutionMergedHistory(
+  instanceName: string,
+  jid: string,
+  otherJid: string | null
+): Promise<HistoryMessageLike[]> {
+  const messages = await evolutionApi.findMessages(instanceName, jid, 12);
+  const primary: HistoryMessageLike[] = Array.isArray(messages)
+    ? (messages as EvolutionMessageRecord[])
+    : [];
+  if (!otherJid) return primary;
+
+  try {
+    const otherMessages = await evolutionApi.findMessages(
+      instanceName,
+      otherJid,
+      12
+    );
+    if (Array.isArray(otherMessages) && otherMessages.length > 0) {
+      return mergeByMessageId(
+        primary,
+        otherMessages as EvolutionMessageRecord[]
+      );
+    }
+  } catch {}
+  return primary;
+}
+
+async function loadLocalFallbackHistory(
+  instanceName: string,
+  jid: string,
+  otherJid: string | null
+): Promise<HistoryMessageLike[]> {
+  try {
+    const localMain = await getLocalMessages(instanceName, jid, 12);
+    let localMerged: HistoryMessageLike[] = Array.isArray(localMain)
+      ? localMain
+      : [];
+    if (otherJid) {
+      const localOther = await getLocalMessages(instanceName, otherJid, 12);
+      if (Array.isArray(localOther) && localOther.length > 0) {
+        localMerged = [...localMerged, ...localOther];
+      }
+    }
+    return localMerged;
+  } catch {
+    return [];
+  }
+}
+
+function normalizeHistoryMessages(
+  messages: HistoryMessageLike[]
+): Array<{ role: 'model' | 'user'; text: string }> {
+  const sorted = [...messages].sort(
+    (a, b) => Number(a.messageTimestamp || 0) - Number(b.messageTimestamp || 0)
+  );
+  const out: Array<{ role: 'model' | 'user'; text: string }> = [];
+  for (const m of sorted) {
+    const fromMe = Boolean(m.key?.fromMe);
+    const msgObj = m.message;
+    const rawText =
+      msgObj?.conversation || msgObj?.extendedTextMessage?.text || m.text || '';
+    if (rawText.trim()) {
+      out.push({
+        role: fromMe ? 'model' : 'user',
+        text: rawText.trim(),
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Monta o histórico recente de conversa (Evolution -> histórico local -> ChatbotLog)
@@ -17,75 +116,24 @@ export async function buildChatHistoryPrompt(params: {
   const { phone, instanceName, apiKey, aiModel } = params;
   try {
     const jid = phone.includes('@') ? phone : `${phone}@s.whatsapp.net`;
-    const messages = await evolutionApi.findMessages(instanceName, jid, 12);
-    let finalMessages = Array.isArray(messages) ? messages : [];
+    const otherJid = jid.endsWith('@s.whatsapp.net')
+      ? lidResolver.getLid(jid.split('@')[0])
+      : null;
 
-    let otherJid: string | null = null;
-    if (jid.endsWith('@s.whatsapp.net')) {
-      const lid = lidResolver.getLid(jid.split('@')[0]);
-      if (lid) otherJid = lid;
-    }
-
-    if (otherJid) {
-      try {
-        const otherMessages = await evolutionApi.findMessages(
-          instanceName,
-          otherJid,
-          12
-        );
-        if (Array.isArray(otherMessages) && otherMessages.length > 0) {
-          const merged = [...finalMessages, ...otherMessages];
-          const unique = new Map<string, any>();
-          for (const msg of merged) {
-            const id = msg.key?.id;
-            if (
-              id &&
-              (!unique.has(id) ||
-                (msg.messageTimestamp && !unique.get(id).messageTimestamp))
-            ) {
-              unique.set(id, msg);
-            }
-          }
-          finalMessages = Array.from(unique.values());
-        }
-      } catch {}
-    }
-
-    if (finalMessages.length === 0) {
-      try {
-        const localMain = await getLocalMessages(instanceName, jid, 12);
-        let localMerged: any[] = Array.isArray(localMain) ? localMain : [];
-        if (otherJid) {
-          const localOther = await getLocalMessages(instanceName, otherJid, 12);
-          if (Array.isArray(localOther) && localOther.length > 0) {
-            localMerged = [...localMerged, ...localOther];
-          }
-        }
-        if (localMerged.length > 0) finalMessages = localMerged;
-      } catch {}
-    }
-
-    const sortedMessages = finalMessages.sort(
-      (a: any, b: any) =>
-        Number(a.messageTimestamp || 0) - Number(b.messageTimestamp || 0)
+    let finalMessages = await fetchEvolutionMergedHistory(
+      instanceName,
+      jid,
+      otherJid
     );
+    if (finalMessages.length === 0) {
+      finalMessages = await loadLocalFallbackHistory(
+        instanceName,
+        jid,
+        otherJid
+      );
+    }
 
-    const normalizedList = sortedMessages
-      .map((m: any) => {
-        const fromMe = Boolean(m.key?.fromMe);
-        const msgText =
-          m.message?.conversation ||
-          m.message?.extendedTextMessage?.text ||
-          m.text ||
-          '';
-        if (!msgText.trim()) return null;
-        return {
-          role: (fromMe ? 'model' : 'user') as 'model' | 'user',
-          text: msgText.trim(),
-        };
-      })
-      .filter(Boolean) as Array<{ role: 'model' | 'user'; text: string }>;
-
+    const normalizedList = normalizeHistoryMessages(finalMessages);
     if (normalizedList.length > 5) {
       const olderPart = normalizedList.slice(0, normalizedList.length - 4);
       const recentPart = normalizedList.slice(normalizedList.length - 4);

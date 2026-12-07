@@ -64,10 +64,10 @@ export async function setChatbotCooldown(
       'EX',
       durationSeconds
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.warn?.('[Chatbot] Erro ao registrar cooldown no Redis', {
       phone: normPhone,
-      error: err?.message,
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 }
@@ -148,18 +148,19 @@ export function _setDebounceMs(ms: number): void {
   debounceMs = ms;
 }
 
-export function enqueueDebouncedMessage(
-  phone: string,
-  text: string,
-  instanceName: string,
-  opts: ProcessorOptions,
+export function enqueueDebouncedMessage(params: {
+  phone: string;
+  text: string;
+  instanceName: string;
+  opts: ProcessorOptions;
   onFlush: (
     phone: string,
     text: string,
     instanceName: string,
     opts: ProcessorOptions
-  ) => Promise<void>
-): void {
+  ) => Promise<void>;
+}): void {
+  const { phone, text, instanceName, opts, onFlush } = params;
   const normPhone = phone.replace(/\D/g, '');
   if (!text.trim()) return;
 
