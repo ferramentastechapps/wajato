@@ -87,16 +87,17 @@ async function sendToAllSubscriptions(payload: PushPayload): Promise<void> {
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           body
         );
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const pushErr = err as { statusCode?: number; message?: string };
         // 404/410 = inscrição expirada/revogada no serviço de push: limpa.
-        if (err?.statusCode === 404 || err?.statusCode === 410) {
+        if (pushErr?.statusCode === 404 || pushErr?.statusCode === 410) {
           await prisma.pushSubscription
             .delete({ where: { id: s.id } })
             .catch(() => {});
         } else {
           logger.error('[Push] Erro ao enviar notificação', {
-            error: err?.message,
-            statusCode: err?.statusCode,
+            error: pushErr?.message,
+            statusCode: pushErr?.statusCode,
           });
         }
       }
@@ -113,7 +114,10 @@ const PUSH_THROTTLE_MS = 60_000;
 
 // Telefones das próprias instâncias (chips da casa): conversa entre chips
 // (aquecimento) NÃO é cliente e não gera push. Cache de 5 min.
-let instancePhonesCache: { phones: string[]; at: number } = { phones: [], at: 0 };
+let instancePhonesCache: { phones: string[]; at: number } = {
+  phones: [],
+  at: 0,
+};
 
 async function getInstancePhones(): Promise<string[]> {
   if (Date.now() - instancePhonesCache.at < 5 * 60_000) {
@@ -176,9 +180,9 @@ export async function notifyNewInboundMessage(input: {
       url: `/chat?phone=${input.phone}`,
       tag: `chat-${input.phone}`,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error('[Push] Erro em notifyNewInboundMessage', {
-      error: err?.message,
+      error: err instanceof Error ? err.message : undefined,
     });
   }
 }

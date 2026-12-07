@@ -1,11 +1,11 @@
-import { Queue, Job } from 'bullmq';
+import { ConnectionOptions, Queue } from 'bullmq';
 import { redisConnection } from './redis';
 
 const QUEUE_NAME = 'message-queue';
 
 // Inicializa a fila principal de mensagens
 export const messageQueue = new Queue(QUEUE_NAME, {
-  connection: redisConnection as any,
+  connection: redisConnection as unknown as ConnectionOptions,
   defaultJobOptions: {
     attempts: 3, // Tenta 3 vezes em caso de falha temporária
     backoff: {
@@ -45,18 +45,25 @@ export async function queueMessage(data: MessageJobData, delayMs: number) {
 /**
  * Agenda o envio de um 2º template (follow-up) caso o contato não responda
  */
-export async function queueFollowUpMessage(data: MessageJobData, delayMs: number) {
+export async function queueFollowUpMessage(
+  data: MessageJobData,
+  delayMs: number
+) {
   const jobId = `followup-${data.messageLogId}`;
   const existingJob = await messageQueue.getJob(jobId);
   if (existingJob) {
     await existingJob.remove().catch(() => {});
   }
 
-  return messageQueue.add(jobId, { ...data, isFollowUp: true }, {
-    delay: delayMs,
+  return messageQueue.add(
     jobId,
-    removeOnComplete: true,
-  });
+    { ...data, isFollowUp: true },
+    {
+      delay: delayMs,
+      jobId,
+      removeOnComplete: true,
+    }
+  );
 }
 
 /**
@@ -76,7 +83,7 @@ export async function cancelFollowUpJob(messageLogId: string) {
 export async function cancelCampaignJobs(campaignId: string) {
   // Busca todos os jobs em espera, agendados ou ativos
   const jobs = await messageQueue.getJobs(['delayed', 'waiting', 'active']);
-  
+
   for (const job of jobs) {
     if (job.data?.campaignId === campaignId) {
       await job.remove().catch(() => {});

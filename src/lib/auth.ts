@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { cookies } from 'next/headers';
 import { prisma } from './prisma';
+import { logger } from './logger';
 
 const JWT_SECRET = process.env.JWT_SECRET as string;
 if (!JWT_SECRET) throw new Error('JWT_SECRET não configurado no .env');
@@ -12,7 +13,10 @@ export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, salt);
 }
 
-export async function comparePassword(password: string, hashed: string): Promise<boolean> {
+export async function comparePassword(
+  password: string,
+  hashed: string
+): Promise<boolean> {
   return bcrypt.compare(password, hashed);
 }
 
@@ -47,7 +51,7 @@ export function verifyToken(token: string): {
       name?: string | null;
       avatarUrl?: string | null;
     };
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -81,8 +85,11 @@ export async function getSessionUser() {
     });
 
     return user;
-  } catch (error) {
-    console.error('Erro ao obter sessão de usuário:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao obter sessão de usuário:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return null;
   }
 }
@@ -97,7 +104,9 @@ export async function setSessionCookie(token: string) {
     name: COOKIE_NAME,
     value: token,
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_APP_URL?.startsWith('https'),
+    secure:
+      process.env.NODE_ENV === 'production' &&
+      process.env.NEXT_PUBLIC_APP_URL?.startsWith('https'),
     sameSite: 'lax',
     maxAge: 60 * 60 * 24 * 7, // 7 dias
     path: '/',

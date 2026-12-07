@@ -5,13 +5,14 @@
  * ele concentra delays perto da média com variações naturais nas bordas,
  * exatamente como humanos reais respondem mensagens.
  */
-import { Queue } from 'bullmq';
+import { ConnectionOptions, Queue } from 'bullmq';
+import { logger } from './logger';
 import { redisConnection } from './redis';
 
 const WARMUP_QUEUE_NAME = 'warmup-queue';
 
 export const warmupQueue = new Queue(WARMUP_QUEUE_NAME, {
-  connection: redisConnection as any,
+  connection: redisConnection as unknown as ConnectionOptions,
   defaultJobOptions: {
     attempts: 3,
     backoff: {
@@ -19,7 +20,7 @@ export const warmupQueue = new Queue(WARMUP_QUEUE_NAME, {
       delay: 10000, // 10s, 20s, 40s — mais conservador
     },
     removeOnComplete: { count: 100 }, // Mantém os últimos 100 jobs completos para debug
-    removeOnFail: { count: 200 },     // Mantém os últimos 200 falhos para análise
+    removeOnFail: { count: 200 }, // Mantém os últimos 200 falhos para análise
   },
 });
 
@@ -28,18 +29,19 @@ export interface WarmupJobData {
   sourceInstance: string;
   targetPhone: string;
   isFirstMessageOfDay?: boolean;
-  isRestPeriodEnd?: boolean;   // Sinaliza que é o primeiro job após rest period
-  currentTopic?: string;        // Tópico atual da conversa para continuidade
+  isRestPeriodEnd?: boolean; // Sinaliza que é o primeiro job após rest period
+  currentTopic?: string; // Tópico atual da conversa para continuidade
 }
 
 /**
  * Gera um número aleatório com distribuição Gaussiana (normal).
  * Usa a transformada de Box-Muller para converter dois uniforms → Gaussian.
- * 
+ *
  * @returns Número com média 0 e desvio padrão 1
  */
 function gaussianRandom(): number {
-  let u = 0, v = 0;
+  let u = 0,
+    v = 0;
   // Evita log(0)
   while (u === 0) u = Math.random();
   while (v === 0) v = Math.random();
@@ -50,7 +52,7 @@ function gaussianRandom(): number {
  * Gera um delay aleatório com distribuição gaussiana (bell curve).
  * A maioria dos delays fica próxima à média, com variações naturais nas bordas.
  * Muito mais humano e difícil de detectar do que delay linear uniforme.
- * 
+ *
  * @param meanMs - Média do delay em ms (centro da bell curve)
  * @param stdDevMs - Desvio padrão em ms (largura da bell curve)
  * @param minMs - Delay mínimo absoluto (floor)
@@ -74,15 +76,17 @@ export function gaussianDelay(
  */
 export async function queueWarmupMessage(
   data: WarmupJobData,
-  meanDelay: number = 90000,   // 90 segundos de média
-  stdDevDelay: number = 45000  // 45 segundos de desvio padrão
+  meanDelay: number = 90000, // 90 segundos de média
+  stdDevDelay: number = 45000 // 45 segundos de desvio padrão
 ) {
   // Se o meanDelay for muito grande (esperar amanhã ou próxima janela),
   // não devemos limitar a 10 min. O teto dinâmico garante isso.
   const maxLimit = Math.max(600000, meanDelay + stdDevDelay * 3);
   const delayMs = gaussianDelay(meanDelay, stdDevDelay, 20000, maxLimit);
 
-  console.log(`[WarmupQueue] Job agendado com delay gaussiano de ${Math.round(delayMs / 1000)}s para campanha ${data.campaignId}`);
+  logger.info(
+    `[WarmupQueue] Job agendado com delay gaussiano de ${Math.round(delayMs / 1000)}s para campanha ${data.campaignId}`
+  );
 
   return warmupQueue.add(`warmup-${data.campaignId}-${Date.now()}`, data, {
     delay: delayMs,
@@ -93,7 +97,9 @@ export async function queueWarmupMessage(
  * Remove todos os jobs pendentes de uma campanha específica da fila.
  * Usado ao pausar, encerrar ou deletar uma campanha.
  */
-export async function cancelCampaignWarmupJobs(campaignId: string): Promise<number> {
+export async function cancelCampaignWarmupJobs(
+  campaignId: string
+): Promise<number> {
   const states = ['delayed', 'waiting', 'prioritized'] as const;
   let removed = 0;
 
@@ -107,6 +113,8 @@ export async function cancelCampaignWarmupJobs(campaignId: string): Promise<numb
     }
   }
 
-  console.log(`[WarmupQueue] ${removed} jobs removidos da fila para campanha ${campaignId}`);
+  logger.info(
+    `[WarmupQueue] ${removed} jobs removidos da fila para campanha ${campaignId}`
+  );
   return removed;
 }

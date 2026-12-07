@@ -4,14 +4,15 @@
  * Usa jitter gaussiano (Box-Muller) para garantir humanização de interações em grupo.
  */
 
-import { Queue } from 'bullmq';
+import { ConnectionOptions, Queue } from 'bullmq';
+import { logger } from './logger';
 import { redisConnection } from './redis';
 import { gaussianDelay } from './warmup-queue';
 
 const WARMUP_POOL_QUEUE_NAME = 'warmup-pool-queue';
 
 export const warmupPoolQueue = new Queue(WARMUP_POOL_QUEUE_NAME, {
-  connection: redisConnection as any,
+  connection: redisConnection as unknown as ConnectionOptions,
   defaultJobOptions: {
     attempts: 3,
     backoff: {
@@ -25,8 +26,8 @@ export const warmupPoolQueue = new Queue(WARMUP_POOL_QUEUE_NAME, {
 
 export interface WarmupPoolJobData {
   poolId: string;
-  senderInstance?: string;    // Definido se for uma resposta agendada
-  receiverInstance?: string;  // Definido se for uma resposta agendada
+  senderInstance?: string; // Definido se for uma resposta agendada
+  receiverInstance?: string; // Definido se for uma resposta agendada
   isFirstMessageOfDay?: boolean;
 }
 
@@ -44,7 +45,9 @@ export async function queuePoolMessage(
   const maxLimit = Math.max(900000, meanDelay + stdDevDelay * 3);
   const delayMs = gaussianDelay(meanDelay, stdDevDelay, 30000, maxLimit); // 30s min
 
-  console.log(`[WarmupPoolQueue] Job agendado com delay gaussiano de ${Math.round(delayMs / 1000)}s para o pool ${data.poolId}`);
+  logger.info(
+    `[WarmupPoolQueue] Job agendado com delay gaussiano de ${Math.round(delayMs / 1000)}s para o pool ${data.poolId}`
+  );
 
   return warmupPoolQueue.add(`pool-${data.poolId}-${Date.now()}`, data, {
     delay: delayMs,
@@ -68,6 +71,8 @@ export async function cancelWarmupPoolJobs(poolId: string): Promise<number> {
     }
   }
 
-  console.log(`[WarmupPoolQueue] ${removed} jobs removidos da fila para o pool ${poolId}`);
+  logger.info(
+    `[WarmupPoolQueue] ${removed} jobs removidos da fila para o pool ${poolId}`
+  );
   return removed;
 }
