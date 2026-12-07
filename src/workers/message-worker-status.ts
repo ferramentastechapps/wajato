@@ -75,12 +75,32 @@ export async function scheduleNextInCampaign(
         `[Worker] 🏁 Campanha ${campaignId} concluída com sucesso! Todos os contatos processados.`
       );
     }
-  } catch (err: any) {
-    logger.error(
-      '[Worker] Erro ao agendar próximo contato da campanha:',
-      err?.message
-    );
+  } catch (err: unknown) {
+    logger.error('[Worker] Erro ao agendar próximo contato da campanha:', {
+      error: err instanceof Error ? err.message : undefined,
+    });
   }
+}
+
+function computeNextAllowedWindowDate(
+  nowBRT: Date,
+  startHour: number,
+  endHour: number,
+  allowedDays: number[]
+): Date {
+  const nextAllowedDate = new Date(nowBRT);
+  if (nowBRT.getHours() >= endHour) {
+    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
+    nextAllowedDate.setHours(startHour, 0, 0, 0);
+  } else if (nowBRT.getHours() < startHour) {
+    nextAllowedDate.setHours(startHour, 0, 0, 0);
+  }
+
+  while (!allowedDays.includes(nextAllowedDate.getDay())) {
+    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
+    nextAllowedDate.setHours(startHour, 0, 0, 0);
+  }
+  return nextAllowedDate;
 }
 
 /**
@@ -109,29 +129,21 @@ export async function rescheduleIfOutsideWindow(params: {
     new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })
   );
   const currentHour = nowBRT.getHours();
-  const currentDay = nowBRT.getDay();
 
   if (
-    allowedDays.includes(currentDay) &&
+    allowedDays.includes(nowBRT.getDay()) &&
     currentHour >= startHour &&
     currentHour < endHour
   ) {
     return false;
   }
 
-  const nextAllowedDate = new Date(nowBRT);
-  if (currentHour >= endHour) {
-    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  } else if (currentHour < startHour) {
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  }
-
-  while (!allowedDays.includes(nextAllowedDate.getDay())) {
-    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  }
-
+  const nextAllowedDate = computeNextAllowedWindowDate(
+    nowBRT,
+    startHour,
+    endHour,
+    allowedDays
+  );
   const delayMs = Math.max(
     60_000,
     nextAllowedDate.getTime() - nowBRT.getTime()
@@ -200,10 +212,10 @@ export async function checkCampaignDegradation(
         );
       }
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error('Erro ao verificar degradação da campanha', {
       campaignId,
-      error: err?.message,
+      error: err instanceof Error ? err.message : undefined,
     });
   }
 }

@@ -13,6 +13,10 @@ import {
   scheduleNextInCampaign,
 } from './message-worker-status';
 
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /**
  * Valida se o número possui WhatsApp ativo antes de qualquer disparo; caso contrário,
  * marca opt-out/'sem-whatsapp' e agenda o próximo contato em 2s.
@@ -75,13 +79,156 @@ export async function handlePreflightWhatsAppCheck(params: {
     await checkAndUpdateCampaignStatus(campaignId);
     await scheduleNextInCampaign(campaignId, 2000);
     return true;
-  } catch (checkErr: any) {
+  } catch (checkErr: unknown) {
     logger.warn(
       '[Pre-flight Check] Erro ao verificar WhatsApp (prosseguindo com envio normal):',
-      checkErr?.message
+      { error: errMsg(checkErr) }
     );
     return false;
   }
+}
+
+export interface HookCampaignLogLike {
+  hookStatus?: string | null;
+  campaign: {
+    id: string;
+    delayMin?: number | null;
+    delayMax?: number | null;
+    batchSize?: number | null;
+    batchCooldown?: number | null;
+    template: {
+      enableHook?: boolean;
+      hookMessage?: string | null;
+      hookVariants?: string[] | null;
+      hookMode?: string | null;
+      hookDelay?: number | null;
+    };
+  };
+}
+
+async function dispatchHookMessageWithFallback(params: {
+  phone: string;
+  hookText: string;
+  messageLogId: string;
+  campaignAllowedInstances: string[] | null;
+  isOnlyMature: boolean;
+}): Promise<{ hookSentSuccess: boolean; hookMessageId: string | null }> {
+  const {
+    phone,
+    hookText,
+    messageLogId,
+    campaignAllowedInstances,
+    isOnlyMature,
+  } = params;
+  const hookInstanceName = await getNextWhatsAppInstance(
+    [],
+    campaignAllowedInstances,
+    isOnlyMature
+  );
+
+  try {
+    const hookResp = await evolutionApi.sendTextMessage(
+      hookInstanceName,
+      phone,
+      hookText
+    );
+    const hookMessageId = extractSentMessageId(hookResp);
+    await reportChipSuccess(hookInstanceName);
+    logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', {
+      messageLogId,
+      phone,
+      instance: hookInstanceName,
+      hookMessageId,
+    });
+    return { hookSentSuccess: true, hookMessageId };
+  } catch (hookErr: unknown) {
+    const primaryMsg = errMsg(hookErr);
+    logger.warn(
+      'Falha no envio da mensagem prévia anti-bloqueio com chip primário, tentando fallback...',
+      { error: primaryMsg }
+    );
+    await reportChipFailure(hookInstanceName, primaryMsg);
+
+    const fallback = await getNextWhatsAppInstance(
+      [hookInstanceName],
+      campaignAllowedInstances,
+      isOnlyMature
+    );
+    if (fallback && fallback !== hookInstanceName) {
+      try {
+        const hookFbResp = await evolutionApi.sendTextMessage(
+          fallback,
+          phone,
+          hookText
+        );
+        const hookMessageId = extractSentMessageId(hookFbResp);
+        await reportChipSuccess(fallback);
+        return { hookSentSuccess: true, hookMessageId };
+      } catch (fbErr: unknown) {
+        await reportChipFailure(fallback, errMsg(fbErr));
+      }
+    }
+    return { hookSentSuccess: false, hookMessageId: null };
+  }
+}
+
+function buildHookMessageText(
+  template: HookCampaignLogLike['campaign']['template'],
+  contactName: string,
+  groupLink: string
+): string | null {
+  const hasHookEnabled =
+    template.enableHook &&
+    (template.hookMessage ||
+      (template.hookVariants && template.hookVariants.length > 0));
+  if (!hasHookEnabled) return null;
+
+  const allHooks = [
+    template.hookMessage,
+    ...(template.hookVariants || []),
+  ].filter((h): h is string => Boolean(h && h.trim().length > 0));
+  const chosenHook =
+    allHooks.length > 0
+      ? allHooks[Math.floor(Math.random() * allHooks.length)]
+      : 'Olá {{nome}}, tudo bem?';
+  return formatMessageText(chosenHook, {
+    name: contactName,
+    link: groupLink,
+  });
+}
+
+async function handleHookFollowUpTiming(params: {
+  hookMode?: string | null;
+  hookDelay?: number | null;
+  campaign: HookCampaignLogLike['campaign'];
+  campaignId: string;
+  phone: string;
+  messageLogId: string;
+}): Promise<boolean> {
+  const { hookMode, hookDelay, campaign, campaignId, phone, messageLogId } =
+    params;
+
+  if (hookMode === 'ON_REPLY') {
+    logger.info(
+      'Aguardando resposta do contato para disparar o template principal',
+      { phone, messageLogId }
+    );
+    await checkAndUpdateCampaignStatus(campaignId);
+    const nextDelayMs = await computeBatchAwareNextDelayMs(campaign);
+    await scheduleNextInCampaign(campaignId, nextDelayMs);
+    return true;
+  }
+
+  if (hookMode === 'DELAY') {
+    const delayMs = (hookDelay || 15) * 1000;
+    logger.info(
+      `Aguardando ${hookDelay || 15}s para envio do template principal (2 balões)...`,
+      { phone }
+    );
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  return false;
 }
 
 /**
@@ -89,7 +236,7 @@ export async function handlePreflightWhatsAppCheck(params: {
  * for ON_REPLY e o job atual já encerrou esperando resposta do contato.
  */
 export async function processAntiBanHookStep(params: {
-  log: any;
+  log: HookCampaignLogLike;
   phone: string;
   contactName: string;
   groupLink: string;
@@ -108,84 +255,20 @@ export async function processAntiBanHookStep(params: {
     campaignAllowedInstances,
     isOnlyMature,
   } = params;
+  if (log.hookStatus === 'SENT' || log.hookStatus === 'REPLIED') return false;
+
   const template = log.campaign.template;
-  const hasHookEnabled =
-    template.enableHook &&
-    (template.hookMessage ||
-      (template.hookVariants && template.hookVariants.length > 0));
+  const hookText = buildHookMessageText(template, contactName, groupLink);
+  if (!hookText) return false;
 
-  if (
-    !hasHookEnabled ||
-    log.hookStatus === 'SENT' ||
-    log.hookStatus === 'REPLIED'
-  )
-    return false;
-
-  const allHooks = [
-    template.hookMessage,
-    ...(template.hookVariants || []),
-  ].filter((h): h is string => Boolean(h && h.trim().length > 0));
-  const chosenHook =
-    allHooks.length > 0
-      ? allHooks[Math.floor(Math.random() * allHooks.length)]
-      : 'Olá {{nome}}, tudo bem?';
-  const hookText = formatMessageText(chosenHook, {
-    name: contactName,
-    link: groupLink,
-  });
-
-  const hookInstanceName = await getNextWhatsAppInstance(
-    [],
-    campaignAllowedInstances,
-    isOnlyMature
-  );
-  let hookSentSuccess = false;
-  let hookMessageId: string | null = null;
-
-  try {
-    const hookResp = await evolutionApi.sendTextMessage(
-      hookInstanceName,
+  const { hookSentSuccess, hookMessageId } =
+    await dispatchHookMessageWithFallback({
       phone,
-      hookText
-    );
-    hookMessageId = extractSentMessageId(hookResp);
-    hookSentSuccess = true;
-    await reportChipSuccess(hookInstanceName);
-    logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', {
+      hookText,
       messageLogId,
-      phone,
-      instance: hookInstanceName,
-      hookMessageId,
-    });
-  } catch (hookErr: any) {
-    logger.warn(
-      'Falha no envio da mensagem prévia anti-bloqueio com chip primário, tentando fallback...',
-      {
-        error: hookErr?.message,
-      }
-    );
-    await reportChipFailure(hookInstanceName, hookErr?.message);
-
-    const fallback = await getNextWhatsAppInstance(
-      [hookInstanceName],
       campaignAllowedInstances,
-      isOnlyMature
-    );
-    if (fallback && fallback !== hookInstanceName) {
-      try {
-        const hookFbResp = await evolutionApi.sendTextMessage(
-          fallback,
-          phone,
-          hookText
-        );
-        hookMessageId = extractSentMessageId(hookFbResp);
-        hookSentSuccess = true;
-        await reportChipSuccess(fallback);
-      } catch (fbErr: any) {
-        await reportChipFailure(fallback, fbErr?.message);
-      }
-    }
-  }
+      isOnlyMature,
+    });
 
   if (!hookSentSuccess) return false;
 
@@ -194,25 +277,12 @@ export async function processAntiBanHookStep(params: {
     data: { hookStatus: 'SENT', hookMessageId, hookSentAt: new Date() },
   });
 
-  if (template.hookMode === 'ON_REPLY') {
-    logger.info(
-      'Aguardando resposta do contato para disparar o template principal',
-      { phone, messageLogId }
-    );
-    await checkAndUpdateCampaignStatus(campaignId);
-    const nextDelayMs = await computeBatchAwareNextDelayMs(log.campaign);
-    await scheduleNextInCampaign(campaignId, nextDelayMs);
-    return true;
-  }
-
-  if (template.hookMode === 'DELAY') {
-    const delayMs = (template.hookDelay || 15) * 1000;
-    logger.info(
-      `Aguardando ${template.hookDelay || 15}s para envio do template principal (2 balões)...`,
-      { phone }
-    );
-    await new Promise((resolve) => setTimeout(resolve, delayMs));
-  }
-
-  return false;
+  return handleHookFollowUpTiming({
+    hookMode: template.hookMode,
+    hookDelay: template.hookDelay,
+    campaign: log.campaign,
+    campaignId,
+    phone,
+    messageLogId,
+  });
 }

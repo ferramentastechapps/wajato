@@ -9,12 +9,63 @@ import { evolutionApi } from '../lib/evolution';
  * Roda a cada 2 minutos.
  */
 
+interface HttpErrorLike {
+  response?: { status?: number };
+  message?: string;
+}
+
+async function reconnectSingleChip(chip: {
+  id: string;
+  name: string;
+}): Promise<void> {
+  try {
+    const state = await evolutionApi.getConnectionState(chip.name);
+
+    if (state === 'CONNECTED') {
+      await prisma.whatsAppInstance.update({
+        where: { id: chip.id },
+        data: { status: 'CONNECTED', updatedAt: new Date() },
+      });
+      logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} já está conectado`);
+      return;
+    }
+
+    logger.info(`[ReconnectWorker] Tentando reconectar ${chip.name}...`);
+    await evolutionApi.connect(chip.name);
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+
+    const newState = await evolutionApi.getConnectionState(chip.name);
+    if (newState === 'CONNECTED') {
+      await prisma.whatsAppInstance.update({
+        where: { id: chip.id },
+        data: { status: 'CONNECTED', updatedAt: new Date() },
+      });
+      logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} RECONECTADO`);
+    } else {
+      logger.warn(
+        `[ReconnectWorker] ⚠️ Chip ${chip.name} não reconectou (precisa QR code ou sessão perdida)`
+      );
+    }
+  } catch (error: unknown) {
+    const httpErr = error as HttpErrorLike | null;
+    if (httpErr?.response?.status === 404) {
+      logger.warn(
+        `[ReconnectWorker] Chip ${chip.name} não existe no Evolution`
+      );
+      return;
+    }
+
+    const message = error instanceof Error ? error.message : httpErr?.message;
+    logger.error(`[ReconnectWorker] Erro ao reconectar ${chip.name}:`, {
+      error: message,
+    });
+  }
+}
+
 async function reconnectDisconnectedChips() {
   try {
     const disconnected = await prisma.whatsAppInstance.findMany({
-      where: {
-        status: { in: ['DISCONNECTED', 'INITIALIZING'] },
-      },
+      where: { status: { in: ['DISCONNECTED', 'INITIALIZING'] } },
     });
 
     if (disconnected.length === 0) {
@@ -22,68 +73,35 @@ async function reconnectDisconnectedChips() {
       return;
     }
 
-    logger.info(`[ReconnectWorker] Encontrados ${disconnected.length} chips desconectados, tentando reconectar...`);
+    logger.info(
+      `[ReconnectWorker] Encontrados ${disconnected.length} chips desconectados, tentando reconectar...`
+    );
 
     for (const chip of disconnected) {
-      try {
-        // Verifica se instância existe no Evolution
-        const state = await evolutionApi.getConnectionState(chip.name);
-
-        if (state === 'CONNECTED') {
-          // Já conectado, apenas atualiza banco
-          await prisma.whatsAppInstance.update({
-            where: { id: chip.id },
-            data: { status: 'CONNECTED', updatedAt: new Date() },
-          });
-          logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} já está conectado`);
-          continue;
-        }
-
-        // Tenta forçar conexão via Evolution Node (tem endpoint de connect)
-        logger.info(`[ReconnectWorker] Tentando reconectar ${chip.name}...`);
-
-        await evolutionApi.connect(chip.name);
-
-        // Aguarda 5s e verifica se conectou
-        await new Promise(resolve => setTimeout(resolve, 5000));
-
-        const newState = await evolutionApi.getConnectionState(chip.name);
-
-        if (newState === 'CONNECTED') {
-          await prisma.whatsAppInstance.update({
-            where: { id: chip.id },
-            data: { status: 'CONNECTED', updatedAt: new Date() },
-          });
-          logger.info(`[ReconnectWorker] ✅ Chip ${chip.name} RECONECTADO`);
-        } else {
-          logger.warn(`[ReconnectWorker] ⚠️ Chip ${chip.name} não reconectou (precisa QR code ou sessão perdida)`);
-        }
-      } catch (error: any) {
-        // 404 = instância não existe, pula
-        if (error.response?.status === 404) {
-          logger.warn(`[ReconnectWorker] Chip ${chip.name} não existe no Evolution`);
-          continue;
-        }
-
-        logger.error(`[ReconnectWorker] Erro ao reconectar ${chip.name}:`, error.message);
-      }
+      await reconnectSingleChip(chip);
     }
-  } catch (error: any) {
-    logger.error('[ReconnectWorker] Erro na rotina de reconexão:', error.message);
+  } catch (error: unknown) {
+    logger.error('[ReconnectWorker] Erro na rotina de reconexão:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 }
 
-// Loop infinito a cada 2 minutos
 async function main() {
-  logger.info('[ReconnectWorker] Iniciado — verificando chips desconectados a cada 2min');
+  logger.info(
+    '[ReconnectWorker] Iniciado — verificando chips desconectados a cada 2min'
+  );
 
   while (true) {
     await reconnectDisconnectedChips();
-    await new Promise(resolve => setTimeout(resolve, 120_000)); // 2min
+    await new Promise((resolve) => setTimeout(resolve, 120_000));
   }
 }
 
-main().catch((err) => {
-  logger.error('[ReconnectWorker] Falha crítica:', err);
+main().catch((err: unknown) => {
+  logger.error(
+    '[ReconnectWorker] Falha crítica:',
+    err instanceof Error ? err : { error: String(err) }
+  );
   process.exit(1);
 });

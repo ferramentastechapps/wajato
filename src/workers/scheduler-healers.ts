@@ -1,3 +1,4 @@
+import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import {
@@ -30,8 +31,11 @@ export function scheduleDailyUtcTask(
   async function executeAndReschedule(): Promise<void> {
     await runner();
     setTimeout(() => {
-      executeAndReschedule().catch((err) =>
-        logger.error(`[Scheduler] Erro recorrente (${taskLabel}):`, err)
+      executeAndReschedule().catch((err: unknown) =>
+        logger.error(
+          `[Scheduler] Erro recorrente (${taskLabel}):`,
+          err instanceof Error ? err : { error: String(err) }
+        )
       );
     }, getMsUntilNextRun());
   }
@@ -41,10 +45,90 @@ export function scheduleDailyUtcTask(
     `[Scheduler] ${taskLabel} agendado em ${Math.round(msUntilFirst / 3600000)}h.`
   );
   setTimeout(() => {
-    executeAndReschedule().catch((err) =>
-      logger.error(`[Scheduler] Erro na execução (${taskLabel}):`, err)
+    executeAndReschedule().catch((err: unknown) =>
+      logger.error(
+        `[Scheduler] Erro na execução (${taskLabel}):`,
+        err instanceof Error ? err : { error: String(err) }
+      )
     );
   }, msUntilFirst);
+}
+
+async function rolloverWarmupCampaignDayIfNeeded(
+  campaign: WarmupCampaign,
+  now: Date
+): Promise<WarmupCampaign> {
+  if (
+    !campaign.lastMessageAt ||
+    isSameCalendarDayInBRT(now, campaign.lastMessageAt) ||
+    campaign.msgsSentToday < campaign.targetMsgsToday
+  ) {
+    return campaign;
+  }
+
+  logger.info(
+    `[Scheduler] 🌅 Reset de novo dia detectado para campanha ${campaign.name || campaign.id}. Atualizando contadores...`
+  );
+  const nextDay = campaign.currentDay + 1;
+  const isPastEnd = nextDay > campaign.totalDays;
+
+  let newCurrentDay = nextDay;
+  let newStatus: 'RUNNING' | 'COMPLETED' = 'RUNNING';
+  let nextTarget = getRampUpTarget(
+    nextDay,
+    campaign.initialMsgsPerDay,
+    campaign.maxMsgsPerDay,
+    isWeekend()
+  );
+
+  if (isPastEnd) {
+    if (campaign.continuousMode) {
+      newCurrentDay = campaign.totalDays;
+      newStatus = 'RUNNING';
+      nextTarget = campaign.maxMsgsPerDay;
+    } else {
+      newCurrentDay = nextDay;
+      newStatus = 'COMPLETED';
+    }
+  }
+
+  const newDayQuota = allocateDailyQuota(nextTarget);
+  return prisma.warmupCampaign.update({
+    where: { id: campaign.id },
+    data: {
+      currentDay: newCurrentDay,
+      msgsSentToday: 0,
+      targetMsgsToday: nextTarget,
+      status: newStatus,
+      morningQuota: newDayQuota.morning,
+      afternoonQuota: newDayQuota.afternoon,
+      eveningQuota: newDayQuota.evening,
+      msgsMorningSent: 0,
+      msgsAfternoonSent: 0,
+      msgsEveningSent: 0,
+    },
+  });
+}
+
+function isShiftQuotaReached(campaign: WarmupCampaign): boolean {
+  const totalAllocated =
+    campaign.morningQuota + campaign.afternoonQuota + campaign.eveningQuota;
+  if (totalAllocated <= 0) return false;
+
+  const shift = getCurrentShift(campaign.startHour, campaign.endHour);
+  if (!shift) return false;
+
+  const sent: Record<string, number> = {
+    morning: campaign.msgsMorningSent,
+    afternoon: campaign.msgsAfternoonSent,
+    evening: campaign.msgsEveningSent,
+  };
+  const quota: Record<string, number> = {
+    morning: campaign.morningQuota,
+    afternoon: campaign.afternoonQuota,
+    evening: campaign.eveningQuota,
+  };
+  return sent[shift] >= quota[shift];
 }
 
 /**
@@ -69,107 +153,86 @@ export async function healStuckWarmupCampaigns(): Promise<void> {
     );
     const now = new Date();
 
-    for (let campaign of runningCampaigns) {
+    for (const rawCampaign of runningCampaigns) {
+      const campaign = await rolloverWarmupCampaignDayIfNeeded(
+        rawCampaign,
+        now
+      );
+
       if (
-        campaign.lastMessageAt &&
-        !isSameCalendarDayInBRT(now, campaign.lastMessageAt)
+        activeCampaignIds.has(campaign.id) ||
+        campaign.msgsSentToday >= campaign.targetMsgsToday
       ) {
-        if (campaign.msgsSentToday >= campaign.targetMsgsToday) {
-          logger.info(
-            `[Scheduler] 🌅 Reset de novo dia detectado para campanha ${campaign.name || campaign.id}. Atualizando contadores...`
-          );
-          const nextDay = campaign.currentDay + 1;
-          const isPastEnd = nextDay > campaign.totalDays;
-
-          let newCurrentDay = nextDay;
-          let newStatus: 'RUNNING' | 'COMPLETED' = 'RUNNING';
-          let nextTarget = getRampUpTarget(
-            nextDay,
-            campaign.initialMsgsPerDay,
-            campaign.maxMsgsPerDay,
-            isWeekend()
-          );
-
-          if (isPastEnd) {
-            if (campaign.continuousMode) {
-              newCurrentDay = campaign.totalDays;
-              newStatus = 'RUNNING';
-              nextTarget = campaign.maxMsgsPerDay;
-            } else {
-              newCurrentDay = nextDay;
-              newStatus = 'COMPLETED';
-            }
-          }
-
-          const newDayQuota = allocateDailyQuota(nextTarget);
-          campaign = await prisma.warmupCampaign.update({
-            where: { id: campaign.id },
-            data: {
-              currentDay: newCurrentDay,
-              msgsSentToday: 0,
-              targetMsgsToday: nextTarget,
-              status: newStatus,
-              morningQuota: newDayQuota.morning,
-              afternoonQuota: newDayQuota.afternoon,
-              eveningQuota: newDayQuota.evening,
-              msgsMorningSent: 0,
-              msgsAfternoonSent: 0,
-              msgsEveningSent: 0,
-            },
-          });
-        }
+        continue;
       }
 
-      if (
-        !activeCampaignIds.has(campaign.id) &&
-        campaign.msgsSentToday < campaign.targetMsgsToday
-      ) {
-        const totalAllocated =
-          campaign.morningQuota +
-          campaign.afternoonQuota +
-          campaign.eveningQuota;
-        if (totalAllocated > 0) {
-          const shift = getCurrentShift(campaign.startHour, campaign.endHour);
-          if (shift) {
-            const sent: Record<string, number> = {
-              morning: campaign.msgsMorningSent,
-              afternoon: campaign.msgsAfternoonSent,
-              evening: campaign.msgsEveningSent,
-            };
-            const quota: Record<string, number> = {
-              morning: campaign.morningQuota,
-              afternoon: campaign.afternoonQuota,
-              evening: campaign.eveningQuota,
-            };
-            if (sent[shift] >= quota[shift]) {
-              logger.info(
-                `[Scheduler] ⏳ Campanha ${campaign.name || campaign.id} travada mas subcota do turno '${shift}' já foi atingida. Aguardando próximo turno.`
-              );
-              continue;
-            }
-          }
-        }
-
+      if (isShiftQuotaReached(campaign)) {
+        const shift = getCurrentShift(campaign.startHour, campaign.endHour);
         logger.info(
-          `[Scheduler] 🩹 Detectada campanha de aquecimento travada: ${campaign.name || campaign.id}. Recuperando...`
+          `[Scheduler] ⏳ Campanha ${campaign.name || campaign.id} travada mas subcota do turno '${shift}' já foi atingida. Aguardando próximo turno.`
         );
-        await queueWarmupMessage(
-          {
-            campaignId: campaign.id,
-            sourceInstance: campaign.sourceInstance,
-            targetPhone: campaign.targetPhone,
-            isFirstMessageOfDay: true,
-          },
-          15000,
-          5000
-        );
+        continue;
       }
+
+      logger.info(
+        `[Scheduler] 🩹 Detectada campanha de aquecimento travada: ${campaign.name || campaign.id}. Recuperando...`
+      );
+      await queueWarmupMessage(
+        {
+          campaignId: campaign.id,
+          sourceInstance: campaign.sourceInstance,
+          targetPhone: campaign.targetPhone,
+          isFirstMessageOfDay: true,
+        },
+        15000,
+        5000
+      );
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     logger.error(
       '[Scheduler] Erro no auto-healing de campanhas de aquecimento:',
-      err.message
+      {
+        error: err instanceof Error ? err.message : String(err),
+      }
     );
+  }
+}
+
+async function syncSingleInstanceStatus(apiInst: {
+  name?: string;
+  connectionStatus?: string | null;
+}): Promise<void> {
+  if (!apiInst.name) return;
+  const isOpen = apiInst.connectionStatus === 'open';
+  const dbInst = await prisma.whatsAppInstance.findUnique({
+    where: { name: apiInst.name },
+  });
+  if (!dbInst) return;
+
+  if (isOpen) {
+    if (dbInst.status !== 'CONNECTED' || dbInst.healthScore < 50) {
+      logger.info(
+        `[InstanceHealer] Restaurando instância ${dbInst.name} para CONNECTED (saúde: 90).`
+      );
+      await prisma.whatsAppInstance.update({
+        where: { name: dbInst.name },
+        data: {
+          status: 'CONNECTED',
+          healthScore: Math.max(dbInst.healthScore, 90),
+        },
+      });
+    }
+    return;
+  }
+
+  if (dbInst.status !== 'DISCONNECTED' || dbInst.allowCampaigns) {
+    logger.warn(
+      `[InstanceHealer] Instância ${dbInst.name} fechada na Evolution API. Marcando DISCONNECTED.`
+    );
+    await prisma.whatsAppInstance.update({
+      where: { name: dbInst.name },
+      data: { status: 'DISCONNECTED', allowCampaigns: false },
+    });
   }
 }
 
@@ -183,40 +246,11 @@ export async function syncWhatsAppInstancesWithEvolution(): Promise<void> {
     if (!Array.isArray(apiInstances)) return;
 
     for (const apiInst of apiInstances) {
-      if (!apiInst.name) continue;
-      const isOpen = apiInst.connectionStatus === 'open';
-      const dbInst = await prisma.whatsAppInstance.findUnique({
-        where: { name: apiInst.name },
-      });
-      if (!dbInst) continue;
-
-      if (isOpen) {
-        if (dbInst.status !== 'CONNECTED' || dbInst.healthScore < 50) {
-          logger.info(
-            `[InstanceHealer] Restaurando instância ${dbInst.name} para CONNECTED (saúde: 90).`
-          );
-          await prisma.whatsAppInstance.update({
-            where: { name: dbInst.name },
-            data: {
-              status: 'CONNECTED',
-              healthScore: Math.max(dbInst.healthScore, 90),
-            },
-          });
-        }
-      } else if (dbInst.status !== 'DISCONNECTED' || dbInst.allowCampaigns) {
-        logger.warn(
-          `[InstanceHealer] Instância ${dbInst.name} fechada na Evolution API. Marcando DISCONNECTED.`
-        );
-        await prisma.whatsAppInstance.update({
-          where: { name: dbInst.name },
-          data: { status: 'DISCONNECTED', allowCampaigns: false },
-        });
-      }
+      await syncSingleInstanceStatus(apiInst);
     }
-  } catch (err: any) {
-    logger.error(
-      '[InstanceHealer] Erro ao sincronizar status de instâncias:',
-      err?.message
-    );
+  } catch (err: unknown) {
+    logger.error('[InstanceHealer] Erro ao sincronizar status de instâncias:', {
+      error: err instanceof Error ? err.message : undefined,
+    });
   }
 }
