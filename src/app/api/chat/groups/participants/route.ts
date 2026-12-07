@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
+import { logger } from '@/lib/logger';
 
 export async function GET(req: Request) {
   try {
@@ -14,13 +15,20 @@ export async function GET(req: Request) {
     const groupJid = searchParams.get('groupJid');
 
     if (!instanceName || !groupJid) {
-      return NextResponse.json({ error: 'Parâmetros instanceName e groupJid são obrigatórios' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Parâmetros instanceName e groupJid são obrigatórios' },
+        { status: 400 }
+      );
     }
 
-    const participants = await evolutionApi.fetchGroupParticipants(instanceName, groupJid);
+    const participants = await evolutionApi.fetchGroupParticipants(
+      instanceName,
+      groupJid
+    );
     return NextResponse.json({ success: true, participants });
-  } catch (error: any) {
-    console.error('Erro ao buscar participantes do grupo:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Erro ao buscar participantes do grupo', { message });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

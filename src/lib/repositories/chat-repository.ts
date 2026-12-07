@@ -1,0 +1,91 @@
+import { logger } from '@/lib/logger';
+import { prisma } from '@/lib/prisma';
+
+export async function findConnectedInstanceNames(): Promise<string[]> {
+  const rows = await prisma.whatsAppInstance.findMany({
+    where: { status: 'CONNECTED' },
+    select: { name: true },
+  });
+  return rows.map((r) => r.name);
+}
+
+export async function findFirstConnectedInstanceName(): Promise<string | null> {
+  const row = await prisma.whatsAppInstance.findFirst({
+    where: { status: 'CONNECTED' },
+    orderBy: { healthScore: 'desc' },
+  });
+  return row?.name ?? null;
+}
+
+export async function findInstanceByNameForStatus(instanceName: string) {
+  return prisma.whatsAppInstance.findUnique({
+    where: { name: instanceName },
+  });
+}
+
+export async function findContactsByPhonesForChat(normalizedPhones: string[]) {
+  return prisma.contact.findMany({
+    where: { phone: { in: normalizedPhones } },
+    select: {
+      phone: true,
+      name: true,
+      tags: true,
+      value: true,
+      optOut: true,
+      chatbotPausedUntil: true,
+      stage: { select: { id: true, name: true, color: true } },
+    },
+  });
+}
+
+export async function upsertMissingContactNamesForChat(
+  contactsToUpsert: Array<{ phone: string; name: string }>
+) {
+  await Promise.all(
+    contactsToUpsert.map((item) =>
+      prisma.contact
+        .upsert({
+          where: { phone: item.phone },
+          update: { name: item.name },
+          create: { phone: item.phone, name: item.name },
+        })
+        .catch((err: unknown) =>
+          logger.error(
+            `[Chats Route] Erro ao cadastrar/atualizar contato ${item.phone}`,
+            { message: err instanceof Error ? err.message : String(err) }
+          )
+        )
+    )
+  );
+}
+
+export async function listRecentStatusesByInstance(
+  instanceName: string,
+  since: Date
+) {
+  return prisma.whatsAppStatus.findMany({
+    where: {
+      instanceName,
+      createdAt: { gte: since },
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+}
+
+export async function findContactNamesByPhones(normalizedPhones: string[]) {
+  return prisma.contact.findMany({
+    where: { phone: { in: normalizedPhones } },
+    select: { phone: true, name: true },
+  });
+}
+
+export async function createWhatsAppStatusRecord(data: {
+  instanceName: string;
+  senderJid: string;
+  senderName: string;
+  mediaType: string;
+  content: string;
+  mediaUrl: string | null;
+}) {
+  return prisma.whatsAppStatus.create({ data });
+}
