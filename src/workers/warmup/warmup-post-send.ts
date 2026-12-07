@@ -1,0 +1,215 @@
+import { prisma } from '../../lib/prisma';
+import { queueWarmupMessage } from '../../lib/warmup-queue';
+import { getCurrentShift, type DayShift } from '../../lib/warmup-schedule';
+import {
+  recordInstanceHourlyMessage,
+  recordInstanceMessage,
+} from '../../lib/warmup-rate-limiter';
+import { reportChipFailure, reportChipSuccess } from '../../lib/chip-router';
+
+async function rotateTargetPhone(
+  campaign: { id: string; targetPhones?: string | null },
+  currentPhone: string
+): Promise<string> {
+  if (!campaign.targetPhones) return currentPhone;
+  const phones = campaign.targetPhones
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (phones.length <= 1) return currentPhone;
+
+  const currentIndex = phones.indexOf(currentPhone);
+  const nextPhone = phones[(currentIndex + 1) % phones.length];
+  await prisma.warmupCampaign.update({
+    where: { id: campaign.id },
+    data: { targetPhone: nextPhone },
+  });
+  return nextPhone;
+}
+
+export async function handlePostSendSuccess({
+  campaign,
+  sourceInstance,
+  targetPhone,
+  topic,
+  logs,
+}: {
+  campaign: any;
+  sourceInstance: string;
+  targetPhone: string;
+  topic: string;
+  logs: Array<{ fromInstance: string }>;
+}) {
+  const campaignId = campaign.id;
+  await recordInstanceMessage(sourceInstance);
+  await recordInstanceHourlyMessage(sourceInstance);
+  await reportChipSuccess(sourceInstance);
+
+  const shiftNow = getCurrentShift(campaign.startHour, campaign.endHour);
+  const shiftField: Record<
+    DayShift,
+    'msgsMorningSent' | 'msgsAfternoonSent' | 'msgsEveningSent'
+  > = {
+    morning: 'msgsMorningSent',
+    afternoon: 'msgsAfternoonSent',
+    evening: 'msgsEveningSent',
+  };
+  const shiftIncrementField = shiftNow ? shiftField[shiftNow] : null;
+
+  await prisma.warmupCampaign.update({
+    where: { id: campaignId },
+    data: {
+      msgsSentToday: { increment: 1 },
+      lastMessageAt: new Date(),
+      ...(shiftIncrementField
+        ? { [shiftIncrementField]: { increment: 1 } }
+        : {}),
+    },
+  });
+
+  if (campaign.targetInstance) {
+    const sourceInst = await prisma.whatsAppInstance.findUnique({
+      where: { name: sourceInstance },
+    });
+    if (!sourceInst?.phone) return;
+
+    if (sourceInstance === campaign.sourceInstance) {
+      await prisma.whatsAppInstance.updateMany({
+        where: { name: campaign.targetInstance },
+        data: { unrepliedMsgCount: 0 },
+      });
+      await queueWarmupMessage({
+        campaignId,
+        sourceInstance: campaign.targetInstance,
+        targetPhone: sourceInst.phone,
+        isFirstMessageOfDay: false,
+        currentTopic: topic,
+      });
+    } else {
+      await prisma.whatsAppInstance.updateMany({
+        where: { name: campaign.sourceInstance },
+        data: { unrepliedMsgCount: 0 },
+      });
+      const nextPhone = await rotateTargetPhone(campaign, campaign.targetPhone);
+      await queueWarmupMessage({
+        campaignId,
+        sourceInstance: campaign.sourceInstance,
+        targetPhone: nextPhone,
+        isFirstMessageOfDay: false,
+        currentTopic: topic,
+      });
+    }
+    return;
+  }
+
+  const nextPhone = await rotateTargetPhone(campaign, targetPhone);
+  let meanDelay = 90000;
+  let stdDevDelay = 45000;
+
+  if (campaign.isGroup) {
+    meanDelay = 45 * 60 * 1000;
+    stdDevDelay = 15 * 60 * 1000;
+    console.log(
+      '[Warmup Worker] Campanha em grupo. Agendando próximo envio em ~45min.'
+    );
+  } else {
+    const hasReplied = logs.some((l) => l.fromInstance === nextPhone);
+    const lastLog = logs[0];
+    if (!hasReplied) {
+      meanDelay = 2.5 * 60 * 60 * 1000;
+      stdDevDelay = 30 * 60 * 1000;
+      console.log(
+        `[Warmup Worker] Destinatário ${nextPhone} nunca respondeu. Agendando próximo envio em ~2.5h.`
+      );
+    } else if (lastLog && lastLog.fromInstance === sourceInstance) {
+      meanDelay = 1 * 60 * 60 * 1000;
+      stdDevDelay = 15 * 60 * 1000;
+      console.log(
+        `[Warmup Worker] Destinatário ${nextPhone} já respondeu antes, mas a última mensagem foi nossa. Agendando em ~1h.`
+      );
+    } else {
+      console.log(
+        `[Warmup Worker] A última mensagem foi do destinatário ${nextPhone}. Agendando resposta rápida em ~90s.`
+      );
+    }
+  }
+
+  await queueWarmupMessage(
+    {
+      campaignId,
+      sourceInstance,
+      targetPhone: nextPhone,
+      isFirstMessageOfDay: false,
+      currentTopic: topic,
+    },
+    meanDelay,
+    stdDevDelay
+  );
+}
+
+export async function handlePostSendFailure({
+  campaignId,
+  sourceInstance,
+  targetPhone,
+  lastError,
+}: {
+  campaignId: string;
+  sourceInstance: string;
+  targetPhone: string;
+  lastError: string;
+}) {
+  console.error(
+    `[Warmup Worker] Falha no envio para campanha ${campaignId}. Verificando falhas consecutivas...`
+  );
+  await reportChipFailure(sourceInstance, `Falha na campanha ${campaignId}`);
+
+  const recentLogs = await prisma.warmupLog.findMany({
+    where: { campaignId },
+    orderBy: { createdAt: 'desc' },
+    take: 5,
+  });
+
+  const consecutiveFailures = recentLogs.filter(
+    (l) => l.status === 'FAILED'
+  ).length;
+  const isChipDisconnection = [
+    'connection closed',
+    'connection_closed',
+    'state":"close',
+    'error: connection',
+    'session closed',
+    'disconnected',
+  ].some((s) => lastError.toLowerCase().includes(s));
+
+  if (isChipDisconnection) {
+    console.warn(
+      `[Warmup Worker] Chip ${sourceInstance} com sinal de desconexão. Pausando campanha e marcando instância.`
+    );
+    await prisma.warmupCampaign.update({
+      where: { id: campaignId },
+      data: { status: 'PAUSED', restPeriodUntil: null },
+    });
+    await prisma.whatsAppInstance.updateMany({
+      where: { name: sourceInstance },
+      data: { status: 'DISCONNECTED' },
+    });
+  } else if (consecutiveFailures >= 5) {
+    console.log(
+      `[Warmup Worker] Campanha ${campaignId} atingiu ${consecutiveFailures} falhas consecutivas. Pausando automaticamente para evitar loops de envio.`
+    );
+    await prisma.warmupCampaign.update({
+      where: { id: campaignId },
+      data: { status: 'PAUSED', restPeriodUntil: null },
+    });
+  } else {
+    const retryDelay = 10 * 60 * 1000;
+    console.log(
+      `[Warmup Worker] Falha pontual (${consecutiveFailures}/5). Reagendando em 10 min...`
+    );
+    await queueWarmupMessage(
+      { campaignId, sourceInstance, targetPhone },
+      retryDelay,
+      2 * 60 * 1000
+    );
+  }
+}
