@@ -1,3 +1,4 @@
+import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { recordChipReadEngagement } from '@/lib/chip-router';
 import {
@@ -7,166 +8,270 @@ import {
   shouldAdvanceStatus,
 } from '@/lib/message-status';
 import { resolvePhoneFromJid } from '@/lib/webhook/jid-phone';
+import {
+  firstNonEmpty,
+  toWebhookErrMeta,
+  type WebhookPayload,
+  type WebhookPayloadData,
+} from '@/lib/webhook/types';
 
-/**
- * Monta o payload de atualização de status e timestamps para `MessageLog`.
- */
 function buildMessageLogStatusUpdate(
   targetStatus: 'DELIVERED' | 'READ' | 'FAILED',
   log: { deliveredAt: Date | null; readAt: Date | null }
-): Record<string, any> {
-  const updateData: Record<string, any> = { status: targetStatus };
+): {
+  status: 'DELIVERED' | 'READ' | 'FAILED';
+  deliveredAt?: Date;
+  readAt?: Date;
+  error?: string;
+} {
+  const updateData: {
+    status: 'DELIVERED' | 'READ' | 'FAILED';
+    deliveredAt?: Date;
+    readAt?: Date;
+    error?: string;
+  } = { status: targetStatus };
+
   if (targetStatus === 'DELIVERED') {
     updateData.deliveredAt = log.deliveredAt || new Date();
   } else if (targetStatus === 'READ') {
     updateData.readAt = log.readAt || new Date();
-    if (!log.deliveredAt) updateData.deliveredAt = new Date(); // lido implica entregue
-  } else if (targetStatus === 'FAILED') {
+    if (!log.deliveredAt) updateData.deliveredAt = new Date();
+  } else {
     updateData.error = 'Erro de entrega reportado pelo WhatsApp';
   }
   return updateData;
+}
+
+async function resolveReceiptInstanceName(
+  payload: WebhookPayload,
+  data?: WebhookPayloadData
+): Promise<string | null> {
+  const direct = firstNonEmpty([
+    payload.instance,
+    payload.instanceName,
+    data?.instance,
+  ]);
+  if (direct) return direct;
+  if (!payload.instanceId) return null;
+  try {
+    const inst = await prisma.whatsAppInstance.findFirst({
+      where: {
+        OR: [{ id: payload.instanceId }, { name: payload.instanceId }],
+      },
+      select: { name: true },
+    });
+    return inst?.name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function applyGoReceiptToSingleId(
+  rawId: string,
+  receiptTarget: 'DELIVERED' | 'READ' | 'FAILED',
+  receiptInstanceName: string | null
+): Promise<void> {
+  try {
+    const log = await prisma.messageLog.findFirst({
+      where: { messageId: rawId },
+    });
+    if (log) {
+      if (!shouldAdvanceStatus(log.status, receiptTarget)) return;
+      await prisma.messageLog.update({
+        where: { id: log.id },
+        data: buildMessageLogStatusUpdate(receiptTarget, log),
+      });
+      logger.info(
+        `[Webhook] Receipt ${receiptTarget} -> MessageLog ${log.id} (msgId: ${rawId})`
+      );
+      if (receiptTarget === 'READ' && receiptInstanceName) {
+        recordChipReadEngagement(receiptInstanceName).catch(() => {});
+      }
+      return;
+    }
+
+    const warmupLog = await prisma.warmupLog.findFirst({
+      where: { messageId: rawId },
+    });
+    if (warmupLog && shouldAdvanceStatus(warmupLog.status, receiptTarget)) {
+      await prisma.warmupLog.update({
+        where: { id: warmupLog.id },
+        data: { status: receiptTarget },
+      });
+    }
+  } catch (receiptErr: unknown) {
+    logger.error(
+      '[Webhook] Erro ao processar Receipt',
+      toWebhookErrMeta(receiptErr)
+    );
+  }
 }
 
 /**
  * Processa evento `RECEIPT` (Evolution Go / whatsmeow): confirmação de entrega e leitura.
  */
 export async function handleGoReceiptEvent(
-  payload: any,
-  data: any
+  payload: WebhookPayload,
+  data?: WebhookPayloadData
 ): Promise<void> {
   const receiptTarget = parseGoReceiptState(
-    (payload as any)?.state || data?.Type || data?.type
+    payload.state || data?.Type || data?.type
   );
   const rawIds = extractReceiptMessageIds(data);
   if (!receiptTarget || rawIds.length === 0) return;
 
-  let receiptInstanceName: string | null =
-    payload.instance || payload.instanceName || data?.instance || null;
-  if (!receiptInstanceName && payload.instanceId) {
-    try {
-      const inst = await prisma.whatsAppInstance.findFirst({
-        where: {
-          OR: [{ id: payload.instanceId }, { name: payload.instanceId }],
-        },
-        select: { name: true },
-      });
-      if (inst?.name) receiptInstanceName = inst.name;
-    } catch {}
-  }
-
+  const receiptInstanceName = await resolveReceiptInstanceName(payload, data);
   for (const rawId of rawIds) {
-    try {
-      const log = await prisma.messageLog.findFirst({
-        where: { messageId: rawId },
-      });
-      if (log) {
-        if (shouldAdvanceStatus(log.status, receiptTarget)) {
-          const updateData = buildMessageLogStatusUpdate(receiptTarget, log);
-          await prisma.messageLog.update({
-            where: { id: log.id },
-            data: updateData,
-          });
-          console.log(
-            `[Webhook] Receipt ${receiptTarget} -> MessageLog ${log.id} (msgId: ${rawId})`
-          );
-          if (receiptTarget === 'READ' && receiptInstanceName) {
-            recordChipReadEngagement(receiptInstanceName).catch(() => {});
-          }
-        }
-      } else {
-        const warmupLog = await prisma.warmupLog.findFirst({
-          where: { messageId: rawId },
-        });
-        if (warmupLog && shouldAdvanceStatus(warmupLog.status, receiptTarget)) {
-          await prisma.warmupLog.update({
-            where: { id: warmupLog.id },
-            data: { status: receiptTarget },
-          });
-        }
-      }
-    } catch (receiptErr: any) {
-      console.error(
-        '[Webhook] Erro ao processar Receipt:',
-        receiptErr?.message
-      );
-    }
+    await applyGoReceiptToSingleId(rawId, receiptTarget, receiptInstanceName);
   }
+}
+
+async function logWarmupReadIfApplicable(
+  updatedMessageId: string | undefined,
+  status: string | number
+): Promise<void> {
+  if (!updatedMessageId) return;
+  try {
+    const warmupLog = await prisma.warmupLog.findFirst({
+      where: { messageId: updatedMessageId },
+    });
+    if (warmupLog && (status === 3 || status === 'READ')) {
+      logger.info(`[Webhook] WarmupLog ${warmupLog.id} lido pelo destinatário`);
+    }
+  } catch {}
+}
+
+async function findMessageLogForUpdate(
+  updatedMessageId: string | undefined,
+  phone: string
+) {
+  if (updatedMessageId) {
+    const byId = await prisma.messageLog.findFirst({
+      where: { messageId: updatedMessageId },
+    });
+    if (byId) return { log: byId, matchedById: true };
+  }
+  const contact = await prisma.contact.findUnique({ where: { phone } });
+  if (!contact) return { log: null, matchedById: false };
+  const byContact = await prisma.messageLog.findFirst({
+    where: {
+      contactId: contact.id,
+      status: { in: ['PENDING', 'SENT', 'DELIVERED'] },
+    },
+    orderBy: { updatedAt: 'desc' },
+  });
+  return { log: byContact, matchedById: false };
+}
+
+function extractUpdateEventFields(data?: WebhookPayloadData) {
+  const d = data ?? {};
+  const msgData = d.message ?? d;
+  const status = d.status ?? msgData.status;
+  const remoteJid = d.key?.remoteJid ?? msgData.key?.remoteJid;
+  const updatedMessageId = d.key?.id ?? msgData.key?.id;
+  return { status, remoteJid, updatedMessageId };
 }
 
 /**
  * Processa eventos `MESSAGES_UPDATE` / `SEND_MESSAGE`: atualização de ACK de entrega/leitura.
  */
 export async function handleMessagesUpdateEvent(
-  payload: any,
-  data: any
+  payload: WebhookPayload,
+  data?: WebhookPayloadData
 ): Promise<void> {
-  const messageData = data?.message || data;
-  const status = data?.status || messageData?.status;
-  const remoteJid = data?.key?.remoteJid || messageData?.key?.remoteJid;
-  const updatedMessageId = data?.key?.id || messageData?.key?.id;
-
+  const { status, remoteJid, updatedMessageId } =
+    extractUpdateEventFields(data);
   if (!remoteJid || !status) return;
 
   const phone = resolvePhoneFromJid(remoteJid);
-  console.log(
+  logger.info(
     `[Webhook] Status update para ${phone}: ${status} | msgId: ${updatedMessageId}`
   );
 
-  if (updatedMessageId) {
-    try {
-      const warmupLog = await prisma.warmupLog.findFirst({
-        where: { messageId: updatedMessageId },
-      });
-      if (warmupLog && (status === 3 || status === 'READ')) {
-        console.log(
-          `[Webhook] WarmupLog ${warmupLog.id} lido pelo destinatário`
-        );
-      }
-    } catch {}
-  }
+  await logWarmupReadIfApplicable(updatedMessageId, status);
 
-  let log: any = null;
-  let matchedById = false;
-  if (updatedMessageId) {
-    log = await prisma.messageLog.findFirst({
-      where: { messageId: updatedMessageId },
-    });
-    matchedById = Boolean(log);
-  }
-  if (!log) {
-    const contact = await prisma.contact.findUnique({ where: { phone } });
-    if (contact) {
-      log = await prisma.messageLog.findFirst({
-        where: {
-          contactId: contact.id,
-          status: { in: ['PENDING', 'SENT', 'DELIVERED'] },
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-    }
-  }
-
+  const { log, matchedById } = await findMessageLogForUpdate(
+    updatedMessageId,
+    phone
+  );
   if (!log) return;
 
   const mapped = mapBaileysAckStatus(status);
-  if (
-    mapped &&
-    (mapped !== 'FAILED' || matchedById) &&
-    shouldAdvanceStatus(log.status, mapped)
-  ) {
-    const updateData = buildMessageLogStatusUpdate(mapped, log);
-    if (mapped === 'READ') {
-      const instanceName = payload.instance || data?.instance;
-      if (instanceName) {
-        recordChipReadEngagement(instanceName).catch(() => {});
-      }
-    }
+  if (!mapped) return;
+  if (mapped === 'FAILED' && !matchedById) return;
+  if (!shouldAdvanceStatus(log.status, mapped)) return;
 
-    await prisma.messageLog.update({ where: { id: log.id }, data: updateData });
-    console.log(
-      `[Webhook] MessageLog ${log.id} -> ${mapped} (msgId: ${updatedMessageId})`
-    );
+  const updateData = buildMessageLogStatusUpdate(mapped, log);
+  if (mapped === 'READ') {
+    const instanceName = payload.instance || data?.instance;
+    if (instanceName) recordChipReadEngagement(instanceName).catch(() => {});
   }
+
+  await prisma.messageLog.update({ where: { id: log.id }, data: updateData });
+  logger.info(
+    `[Webhook] MessageLog ${log.id} -> ${mapped} (msgId: ${updatedMessageId})`
+  );
+}
+
+function resolveDbConnectionStatus(state: string): string {
+  if (state === 'open') return 'CONNECTED';
+  if (state === 'connecting') return 'INITIALIZING';
+  return 'DISCONNECTED';
+}
+
+function resolveConnectionState(
+  eventUpper: string,
+  data?: WebhookPayloadData
+): string | undefined {
+  if (eventUpper === 'CONNECTED') return 'open';
+  if (eventUpper === 'DISCONNECTED') return 'close';
+  return data?.state;
+}
+
+function buildConnectionUpdateFields(
+  dbStatus: string,
+  phone: string | null,
+  profileName: string | null,
+  profilePicUrl: string | null
+) {
+  return {
+    status: dbStatus,
+    qrCode: dbStatus === 'CONNECTED' ? null : undefined,
+    phone: phone || undefined,
+    profileName: profileName || undefined,
+    profilePicUrl: profilePicUrl || undefined,
+    updatedAt: new Date(),
+  };
+}
+
+function buildConnectionInstanceFields(
+  dbStatus: string,
+  data?: WebhookPayloadData
+) {
+  const d = data ?? {};
+  const me = d.me ?? {};
+  const jid = firstNonEmpty([d.jid, me.id, me.jid, d.ownerJid]);
+  const phone = jid ? jid.split(':')[0].split('@')[0] : null;
+  const profileName = firstNonEmpty([d.profileName, me.name]);
+  const profilePicUrl = d.profilePicUrl || null;
+  return {
+    phone,
+    profileName,
+    profilePicUrl,
+    updateFields: buildConnectionUpdateFields(
+      dbStatus,
+      phone,
+      profileName,
+      profilePicUrl
+    ),
+    createFields: {
+      status: dbStatus,
+      phone,
+      profileName,
+      profilePicUrl,
+      updatedAt: new Date(),
+    },
+  };
 }
 
 /**
@@ -174,50 +279,23 @@ export async function handleMessagesUpdateEvent(
  */
 export async function handleConnectionUpdateEvent(
   eventUpper: string,
-  payload: any,
-  data: any
+  payload: WebhookPayload,
+  data?: WebhookPayloadData
 ): Promise<void> {
-  const state =
-    eventUpper === 'CONNECTED'
-      ? 'open'
-      : eventUpper === 'DISCONNECTED'
-        ? 'close'
-        : data?.state;
+  const state = resolveConnectionState(eventUpper, data);
   const instanceName = data?.instance || payload.instance;
-
   if (!instanceName || !state) return;
 
-  let dbStatus = 'DISCONNECTED';
-  if (state === 'open') dbStatus = 'CONNECTED';
-  else if (state === 'connecting') dbStatus = 'INITIALIZING';
-
-  const jid = data?.jid || data?.me?.id || data?.me?.jid || data?.ownerJid;
-  let phone = null;
-  if (jid) phone = jid.split(':')[0].split('@')[0];
-
-  const profileName = data?.profileName || data?.me?.name || null;
-  const profilePicUrl = data?.profilePicUrl || null;
+  const dbStatus = resolveDbConnectionStatus(state);
+  const { phone, profileName, updateFields, createFields } =
+    buildConnectionInstanceFields(dbStatus, data);
 
   await prisma.whatsAppInstance.upsert({
     where: { name: instanceName },
-    update: {
-      status: dbStatus,
-      qrCode: dbStatus === 'CONNECTED' ? null : undefined,
-      phone: phone || undefined,
-      profileName: profileName || undefined,
-      profilePicUrl: profilePicUrl || undefined,
-      updatedAt: new Date(),
-    },
-    create: {
-      name: instanceName,
-      status: dbStatus,
-      phone: phone || null,
-      profileName: profileName || null,
-      profilePicUrl: profilePicUrl || null,
-      updatedAt: new Date(),
-    },
+    update: updateFields,
+    create: { name: instanceName, ...createFields },
   });
-  console.log(
+  logger.info(
     `[Webhook] Conexão ${instanceName} -> ${dbStatus}. Fone: ${phone}, Perfil: ${profileName}`
   );
 }
@@ -227,11 +305,14 @@ export async function handleConnectionUpdateEvent(
  */
 export async function handleQrTimeoutOrLogoutEvent(
   eventUpper: string,
-  payload: any,
-  data: any
+  payload: WebhookPayload,
+  data?: WebhookPayloadData
 ): Promise<void> {
-  const instanceName =
-    data?.instance || payload.instance || payload.instanceName;
+  const instanceName = firstNonEmpty([
+    data?.instance,
+    payload.instance,
+    payload.instanceName,
+  ]);
   if (!instanceName) return;
 
   await prisma.whatsAppInstance
@@ -245,7 +326,7 @@ export async function handleQrTimeoutOrLogoutEvent(
     })
     .catch(() => {});
 
-  console.log(
+  logger.info(
     `[Webhook] ${eventUpper} ${instanceName} -> DISCONNECTED (evita loop infinito)`
   );
 }

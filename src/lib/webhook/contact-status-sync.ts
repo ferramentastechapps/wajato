@@ -1,6 +1,40 @@
+import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { sentMessagesCache } from '@/lib/sent-messages-cache';
 import { resolvePhoneFromJid } from '@/lib/webhook/jid-phone';
+import {
+  toWebhookErrMeta,
+  type WebhookMessageContent,
+  type WebhookMessageData,
+} from '@/lib/webhook/types';
+
+function extractStatusBroadcastMedia(
+  messageObj: WebhookMessageContent | Record<string, unknown> | undefined,
+  baseText: string,
+  instanceName: string,
+  incomingMessageId: string | undefined
+): { mediaType: string; content: string; mediaUrl: string | null } {
+  const mediaBase = `/api/chat/media?instanceName=${instanceName}&messageId=${incomingMessageId}&fromMe=false&remoteJid=status@broadcast`;
+  const obj = messageObj as WebhookMessageContent | undefined;
+  if (obj?.imageMessage) {
+    return {
+      mediaType: 'image',
+      content: obj.imageMessage.caption || '',
+      mediaUrl: mediaBase,
+    };
+  }
+  if (obj?.videoMessage) {
+    return {
+      mediaType: 'video',
+      content: obj.videoMessage.caption || '',
+      mediaUrl: mediaBase,
+    };
+  }
+  if (obj?.audioMessage) {
+    return { mediaType: 'audio', content: baseText, mediaUrl: mediaBase };
+  }
+  return { mediaType: 'text', content: baseText, mediaUrl: null };
+}
 
 /**
  * Salva atualização de Status do WhatsApp (status@broadcast).
@@ -11,7 +45,7 @@ export async function saveStatusBroadcastUpdate(params: {
   phone: string;
   pushName: string | null;
   messageText: string;
-  messageData: any;
+  messageData: WebhookMessageData;
   incomingMessageId: string | undefined;
 }): Promise<void> {
   const {
@@ -24,23 +58,14 @@ export async function saveStatusBroadcastUpdate(params: {
     incomingMessageId,
   } = params;
   try {
-    let mediaType = 'text';
-    let content = messageText || '';
-    let mediaUrl: string | null = null;
-
-    const messageObj = messageData?.message;
-    if (messageObj?.imageMessage) {
-      mediaType = 'image';
-      content = messageObj.imageMessage.caption || '';
-      mediaUrl = `/api/chat/media?instanceName=${instanceName}&messageId=${incomingMessageId}&fromMe=false&remoteJid=status@broadcast`;
-    } else if (messageObj?.videoMessage) {
-      mediaType = 'video';
-      content = messageObj.videoMessage.caption || '';
-      mediaUrl = `/api/chat/media?instanceName=${instanceName}&messageId=${incomingMessageId}&fromMe=false&remoteJid=status@broadcast`;
-    } else if (messageObj?.audioMessage) {
-      mediaType = 'audio';
-      mediaUrl = `/api/chat/media?instanceName=${instanceName}&messageId=${incomingMessageId}&fromMe=false&remoteJid=status@broadcast`;
-    }
+    const rawMsg =
+      typeof messageData.message === 'object' ? messageData.message : undefined;
+    const { mediaType, content, mediaUrl } = extractStatusBroadcastMedia(
+      rawMsg,
+      messageText || '',
+      instanceName,
+      incomingMessageId
+    );
 
     await prisma.whatsAppStatus.create({
       data: {
@@ -52,15 +77,32 @@ export async function saveStatusBroadcastUpdate(params: {
         mediaUrl,
       },
     });
-    console.log(
+    logger.info(
       `[Webhook] Novo status de ${pushName || phone} salvo para a instância ${instanceName}`
     );
-  } catch (err: any) {
-    console.error(
-      '[Webhook] Erro ao processar atualização de status:',
-      err.message
+  } catch (err: unknown) {
+    logger.error(
+      '[Webhook] Erro ao processar atualização de status',
+      toWebhookErrMeta(err)
     );
   }
+}
+
+async function resolveAssignedCompanyId(
+  instanceName: string
+): Promise<string | null> {
+  if (instanceName) {
+    const instRecord = await prisma.whatsAppInstance.findUnique({
+      where: { name: instanceName },
+      select: { companyId: true },
+    });
+    if (instRecord?.companyId) return instRecord.companyId;
+  }
+  const defaultComp = await prisma.company.findFirst({
+    where: { isDefault: true },
+    select: { id: true },
+  });
+  return defaultComp?.id || null;
 }
 
 /**
@@ -73,25 +115,7 @@ export async function upsertInboundContact(params: {
 }): Promise<void> {
   const { phone, pushName, instanceName } = params;
   try {
-    let assignedCompanyId: string | null = null;
-    if (instanceName) {
-      const instRecord = await prisma.whatsAppInstance.findUnique({
-        where: { name: instanceName },
-        select: { companyId: true },
-      });
-      if (instRecord?.companyId) {
-        assignedCompanyId = instRecord.companyId;
-      }
-    }
-
-    if (!assignedCompanyId) {
-      const defaultComp = await prisma.company.findFirst({
-        where: { isDefault: true },
-        select: { id: true },
-      });
-      assignedCompanyId = defaultComp?.id || null;
-    }
-
+    const assignedCompanyId = await resolveAssignedCompanyId(instanceName);
     const validName =
       pushName && !pushName.includes('@') ? pushName.trim() : null;
     const contact = await prisma.contact.findUnique({ where: { phone } });
@@ -105,29 +129,28 @@ export async function upsertInboundContact(params: {
           tags: ['inbound', 'whatsapp'],
         },
       });
-      console.log(
+      logger.info(
         `[Webhook] Contato ${phone} cadastrado automaticamente (empresa: ${assignedCompanyId}, nome: ${validName || 'Sem nome'})`
       );
-    } else {
-      const dataToUpdate: any = {};
-      if (!contact.name && validName) {
-        dataToUpdate.name = validName;
-      }
-      if (!contact.companyId && assignedCompanyId) {
-        dataToUpdate.companyId = assignedCompanyId;
-      }
-      if (Object.keys(dataToUpdate).length > 0) {
-        await prisma.contact.update({
-          where: { id: contact.id },
-          data: dataToUpdate,
-        });
-        console.log(`[Webhook] Contato ${phone} atualizado:`, dataToUpdate);
-      }
+      return;
     }
-  } catch (err: any) {
-    console.error(
-      `[Webhook] Erro ao cadastrar/atualizar contato ${phone}:`,
-      err.message
+
+    const dataToUpdate: { name?: string; companyId?: string } = {};
+    if (!contact.name && validName) dataToUpdate.name = validName;
+    if (!contact.companyId && assignedCompanyId) {
+      dataToUpdate.companyId = assignedCompanyId;
+    }
+    if (Object.keys(dataToUpdate).length > 0) {
+      await prisma.contact.update({
+        where: { id: contact.id },
+        data: dataToUpdate,
+      });
+      logger.info(`[Webhook] Contato ${phone} atualizado`, dataToUpdate);
+    }
+  } catch (err: unknown) {
+    logger.error(
+      `[Webhook] Erro ao cadastrar/atualizar contato ${phone}`,
+      toWebhookErrMeta(err)
     );
   }
 }
@@ -137,7 +160,7 @@ export async function upsertInboundContact(params: {
  * pausa o chatbot por 30m quando a interação foi manual.
  */
 export async function handleOutgoingFromMe(params: {
-  messageData: any;
+  messageData: WebhookMessageData;
   remoteJid: string;
   incomingMessageId: string | undefined;
 }): Promise<void> {
@@ -159,13 +182,13 @@ export async function handleOutgoingFromMe(params: {
         update: { chatbotPausedUntil: pausedUntil },
         create: { phone, name: `+${phone}`, chatbotPausedUntil: pausedUntil },
       });
-      console.log(
+      logger.info(
         `[Webhook] Chatbot pausado para ${phone} até ${pausedUntil.toISOString()} devido a resposta manual.`
       );
-    } catch (err: any) {
-      console.error(
-        `[Webhook] Erro ao pausar chatbot para ${phone}:`,
-        err.message
+    } catch (err: unknown) {
+      logger.error(
+        `[Webhook] Erro ao pausar chatbot para ${phone}`,
+        toWebhookErrMeta(err)
       );
     }
   } else if (incomingMessageId) {

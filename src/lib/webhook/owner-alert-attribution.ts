@@ -1,9 +1,40 @@
+import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import {
   decideOwnerAlert,
   resolveOwnerAlertPhone,
   buildOwnerAlertMessage,
 } from '@/lib/owner-alert';
+import { toWebhookErrMeta } from '@/lib/webhook/types';
+
+async function resolveOwnerAlertConfigPhone(
+  companyId: string | null
+): Promise<string | null> {
+  if (companyId) {
+    const cfg = await prisma.chatbotConfig.findUnique({
+      where: { companyId },
+      select: { ownerAlertPhone: true },
+    });
+    if (cfg?.ownerAlertPhone) return cfg.ownerAlertPhone;
+  }
+  const globalCfg = await prisma.chatbotConfig.findUnique({
+    where: { id: 'global' },
+    select: { ownerAlertPhone: true },
+  });
+  return globalCfg?.ownerAlertPhone || null;
+}
+
+async function resolveCompanyIdForContact(
+  campaignCompanyId: string | null,
+  contactId: string
+): Promise<string | null> {
+  if (campaignCompanyId) return campaignCompanyId;
+  const contact = await prisma.contact.findUnique({
+    where: { id: contactId },
+    select: { companyId: true },
+  });
+  return contact?.companyId || null;
+}
 
 /**
  * Alerta ao dono (WhatsApp) quando um contato responde a uma campanha pela
@@ -23,8 +54,6 @@ export async function notifyOwnerOfCampaignReply(args: {
   replyText: string;
   receivingInstanceName: string;
 }): Promise<void> {
-  // Dedupe: já houve resposta atribuída ANTERIOR deste contato nesta campanha?
-  // (exclui o log que acabou de ser marcado como respondido nesta atribuição)
   const priorReplies = await prisma.messageLog.count({
     where: {
       contactId: args.contactId,
@@ -34,39 +63,16 @@ export async function notifyOwnerOfCampaignReply(args: {
     },
   });
 
-  // Empresa dona da campanha; sem empresa na campanha, usa a do contato.
-  let companyId = args.campaignCompanyId;
-  if (!companyId) {
-    const contact = await prisma.contact.findUnique({
-      where: { id: args.contactId },
-      select: { companyId: true },
-    });
-    companyId = contact?.companyId || null;
-  }
-
-  // Telefone do dono: config da empresa; sem valor, a global é o padrão;
-  // sem nenhum dos dois, a env OWNER_ALERT_PHONE (resolvido no helper).
-  let configPhone: string | null = null;
-  if (companyId) {
-    const cfg = await prisma.chatbotConfig.findUnique({
-      where: { companyId },
-      select: { ownerAlertPhone: true },
-    });
-    configPhone = cfg?.ownerAlertPhone || null;
-  }
-  if (!configPhone) {
-    const globalCfg = await prisma.chatbotConfig.findUnique({
-      where: { id: 'global' },
-      select: { ownerAlertPhone: true },
-    });
-    configPhone = globalCfg?.ownerAlertPhone || null;
-  }
+  const companyId = await resolveCompanyIdForContact(
+    args.campaignCompanyId,
+    args.contactId
+  );
+  const configPhone = await resolveOwnerAlertConfigPhone(companyId);
   const ownerPhone = resolveOwnerAlertPhone(
     configPhone,
     process.env.OWNER_ALERT_PHONE
   );
 
-  // Instâncias da empresa, para o helper escolher a oficial como remetente.
   const instances = companyId
     ? await prisma.whatsAppInstance.findMany({
         where: { companyId },
@@ -83,7 +89,7 @@ export async function notifyOwnerOfCampaignReply(args: {
   });
 
   if (!decision.shouldAlert) {
-    console.log(
+    logger.info(
       `[OwnerAlert] Sem alerta: resposta de ${args.contactPhone} na campanha ${args.campaignId} (${decision.reason})`
     );
     return;
@@ -103,7 +109,7 @@ export async function notifyOwnerOfCampaignReply(args: {
     decision.ownerPhone,
     text
   );
-  console.log(
+  logger.info(
     `[OwnerAlert] Alerta enviado ao dono (${decision.ownerPhone}) via ${decision.senderInstanceName}: resposta de ${args.contactPhone} na campanha "${args.campaignName}"`
   );
 }
@@ -140,7 +146,6 @@ export async function attributeCampaignReply(params: {
         data: { repliedAt: new Date() },
       });
 
-      // Alerta ao dono na primeira resposta à campanha (fire-and-forget)
       notifyOwnerOfCampaignReply({
         contactPhone: phone,
         contactName:
@@ -154,8 +159,11 @@ export async function attributeCampaignReply(params: {
         attributedLogId: lastSentLog.id,
         replyText: messageText,
         receivingInstanceName: instanceName,
-      }).catch((err: any) => {
-        console.error('[OwnerAlert] Erro ao alertar o dono:', err.message);
+      }).catch((err: unknown) => {
+        logger.error(
+          '[OwnerAlert] Erro ao alertar o dono',
+          toWebhookErrMeta(err)
+        );
       });
     }
   } catch {}

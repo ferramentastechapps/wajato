@@ -1,7 +1,29 @@
+import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { detectOptOutRequest } from '@/lib/opt-out';
 import { attributeCampaignReply } from '@/lib/webhook/owner-alert-attribution';
 import { deliverHookReplyOrRouteChatbot } from '@/lib/webhook/hook-reply-delivery';
+import { toWebhookErrMeta } from '@/lib/webhook/types';
+
+async function resolveCompanyNameForOptOut(phone: string): Promise<string> {
+  try {
+    const contactForCompany = await prisma.contact.findUnique({
+      where: { phone },
+      include: { company: true },
+    });
+    if (contactForCompany?.company?.name) {
+      return contactForCompany.company.name;
+    }
+    const lastLog = await prisma.messageLog.findFirst({
+      where: { contact: { phone }, campaign: { companyId: { not: null } } },
+      include: { campaign: { include: { company: true } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return lastLog?.campaign?.company?.name ?? '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Processa pedido de opt-out (marca contato, adiciona tag e envia confirmação).
@@ -14,27 +36,9 @@ async function processInboundOptOut(params: {
 }): Promise<void> {
   const { phone, pushName, messageText, instanceName } = params;
   try {
-    let companyName = '';
-    try {
-      const contactForCompany = await prisma.contact.findUnique({
-        where: { phone },
-        include: { company: true },
-      });
-      if (contactForCompany?.company?.name) {
-        companyName = contactForCompany.company.name;
-      } else {
-        const lastLog = await prisma.messageLog.findFirst({
-          where: { contact: { phone }, campaign: { companyId: { not: null } } },
-          include: { campaign: { include: { company: true } } },
-          orderBy: { updatedAt: 'desc' },
-        });
-        if (lastLog?.campaign?.company?.name) {
-          companyName = lastLog.campaign.company.name;
-        }
-      }
-    } catch {}
+    const companyName = await resolveCompanyNameForOptOut(phone);
 
-    const existingContact = await (prisma.contact as any).upsert({
+    const existingContact = await prisma.contact.upsert({
       where: { phone },
       update: { optOut: true, optOutAt: new Date() },
       create: {
@@ -46,17 +50,17 @@ async function processInboundOptOut(params: {
     });
 
     try {
-      const currentTags: string[] = existingContact.tags || [];
+      const currentTags = existingContact.tags || [];
       if (!currentTags.includes('opt-out')) {
-        await (prisma.contact as any).update({
+        await prisma.contact.update({
           where: { phone },
           data: { tags: [...currentTags, 'opt-out'] },
         });
       }
-    } catch (tagErr: any) {
-      console.error(
-        `[Webhook] Erro ao adicionar tag opt-out para ${phone}:`,
-        tagErr.message
+    } catch (tagErr: unknown) {
+      logger.error(
+        `[Webhook] Erro ao adicionar tag opt-out para ${phone}`,
+        toWebhookErrMeta(tagErr)
       );
     }
 
@@ -68,13 +72,13 @@ async function processInboundOptOut(params: {
       await evolutionApi.sendTextMessage(instanceName, phone, confirmMsg);
     });
 
-    console.log(
+    logger.info(
       `[Webhook] Opt-out automático registrado para ${phone} (palavra-chave: "${messageText}")`
     );
-  } catch (optErr: any) {
-    console.error(
-      `[Webhook] Erro ao registrar opt-out para ${phone}:`,
-      optErr.message
+  } catch (optErr: unknown) {
+    logger.error(
+      `[Webhook] Erro ao registrar opt-out para ${phone}`,
+      toWebhookErrMeta(optErr)
     );
   }
 }

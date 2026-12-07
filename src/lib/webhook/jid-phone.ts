@@ -1,5 +1,13 @@
 import { prisma } from '@/lib/prisma';
 import { lidResolver } from '@/lib/lid-resolver';
+import {
+  firstNonEmpty,
+  type WebhookMessageContent,
+  type WebhookMessageData,
+  type WebhookMessageInfo,
+  type WebhookPayload,
+  type WebhookPayloadData,
+} from '@/lib/webhook/types';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -19,7 +27,6 @@ export function matchBrazilianPhone(phone1: string, phone2: string): boolean {
 
   if (p1 === p2) return true;
 
-  // Extrai o DDD + número (remove o prefixo 55 se houver)
   const clean1 = p1.startsWith('55') ? p1.slice(2) : p1;
   const clean2 = p2.startsWith('55') ? p2.slice(2) : p2;
 
@@ -30,7 +37,6 @@ export function matchBrazilianPhone(phone1: string, phone2: string): boolean {
     const num2 = clean2.slice(2);
 
     if (ddd1 === ddd2) {
-      // Normaliza removendo o '9' se o número tiver 9 dígitos e começar com '9'
       const norm1 =
         num1.length === 9 && num1.startsWith('9') ? num1.slice(1) : num1;
       const norm2 =
@@ -55,43 +61,54 @@ export function resolvePhoneFromJid(jid: string): string {
   return phone;
 }
 
+async function lookupDbInstanceName(candidate: string): Promise<string | null> {
+  try {
+    const dbInst = await prisma.whatsAppInstance.findFirst({
+      where: { OR: [{ name: candidate }, { id: candidate }] },
+      select: { name: true },
+    });
+    return dbInst?.name ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function lookupConnectedInstanceName(): Promise<string | undefined> {
+  try {
+    const single = await prisma.whatsAppInstance.findFirst({
+      where: { status: 'CONNECTED' },
+      select: { name: true },
+    });
+    return single?.name;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Resolve o nome oficial da instância no banco a partir do payload/data do webhook.
  */
 export async function resolveWebhookInstanceName(
-  payload: any,
-  data: any
+  payload: WebhookPayload,
+  data?: WebhookPayloadData | null
 ): Promise<string | undefined> {
   let instanceName =
-    payload.instance ||
-    data?.instance ||
-    payload.instanceName ||
-    data?.instanceName ||
-    payload.name ||
-    data?.name;
+    firstNonEmpty([
+      payload.instance,
+      data?.instance,
+      payload.instanceName,
+      data?.instanceName,
+      payload.name,
+      data?.name,
+    ]) ?? undefined;
 
   if (instanceName) {
-    try {
-      const dbInst = await prisma.whatsAppInstance.findFirst({
-        where: {
-          OR: [{ name: instanceName }, { id: instanceName }],
-        },
-        select: { name: true },
-      });
-      if (dbInst?.name) {
-        instanceName = dbInst.name;
-      }
-    } catch {}
+    const resolved = await lookupDbInstanceName(instanceName);
+    if (resolved) instanceName = resolved;
   }
 
   if (!instanceName) {
-    try {
-      const single = await prisma.whatsAppInstance.findFirst({
-        where: { status: 'CONNECTED' },
-        select: { name: true },
-      });
-      if (single?.name) instanceName = single.name;
-    } catch {}
+    instanceName = await lookupConnectedInstanceName();
   }
 
   return instanceName;
@@ -100,10 +117,13 @@ export async function resolveWebhookInstanceName(
 /**
  * Extrai a lista de mensagens nos 3 formatos suportados pela Evolution API.
  */
-export function extractMessagesArray(data: any): any[] {
-  if (Array.isArray(data?.messages)) return data.messages;
-  if (data?.key) return [data];
+export function extractMessagesArray(
+  data: WebhookPayloadData | WebhookMessageData[] | null | undefined
+): WebhookMessageData[] {
+  if (!data) return [];
   if (Array.isArray(data)) return data;
+  if (Array.isArray(data.messages)) return data.messages;
+  if (data.key) return [data];
   return [data];
 }
 
@@ -125,41 +145,61 @@ export function learnLidMapping(remoteJid: string, altJid: unknown): void {
   } catch {}
 }
 
+function resolveMediaPlaceholder(msgObj: WebhookMessageContent): string | null {
+  const placeholders: Array<[unknown, string]> = [
+    [msgObj.audioMessage, '[Áudio]'],
+    [msgObj.imageMessage, '[Imagem]'],
+    [msgObj.videoMessage, '[Vídeo]'],
+    [msgObj.stickerMessage, '[Figurinha]'],
+    [msgObj.documentMessage, '[Documento]'],
+  ];
+  for (const [field, label] of placeholders) {
+    if (field) return label;
+  }
+  return null;
+}
+
 /**
  * Extrai o corpo legível para o histórico local de conversas (inclui rótulos de mídia).
  */
-export function extractRecordBody(msg: any, messageData: any): string {
+export function extractRecordBody(
+  msg: WebhookMessageContent | string | null | undefined,
+  messageData: WebhookMessageData | null | undefined
+): string {
+  if (typeof msg === 'string' && msg.length > 0) return msg;
+  const msgObj = msg && typeof msg === 'object' ? msg : {};
   return (
-    (typeof msg === 'string' ? msg : '') ||
-    msg?.conversation ||
-    msg?.extendedTextMessage?.text ||
-    msg?.imageMessage?.caption ||
-    msg?.videoMessage?.caption ||
-    (msg?.audioMessage ? '[Áudio]' : '') ||
-    (msg?.imageMessage ? '[Imagem]' : '') ||
-    (msg?.videoMessage ? '[Vídeo]' : '') ||
-    (msg?.stickerMessage ? '[Figurinha]' : '') ||
-    (msg?.documentMessage ? '[Documento]' : '') ||
-    messageData?.text ||
-    messageData?.body ||
-    ''
+    firstNonEmpty([
+      msgObj.conversation,
+      msgObj.extendedTextMessage?.text,
+      msgObj.imageMessage?.caption,
+      msgObj.videoMessage?.caption,
+      resolveMediaPlaceholder(msgObj),
+      messageData?.text,
+      messageData?.body,
+    ]) ?? ''
   );
 }
 
 /**
  * Extrai o conteúdo textual/caption da mensagem recebida.
  */
-export function extractMessageText(msg: any, messageData: any): string {
+export function extractMessageText(
+  msg: WebhookMessageContent | string | null | undefined,
+  messageData: WebhookMessageData | null | undefined
+): string {
+  if (typeof msg === 'string' && msg.length > 0) return msg;
+  const msgObj = msg && typeof msg === 'object' ? msg : {};
   return (
-    (typeof msg === 'string' ? msg : '') ||
-    msg?.conversation ||
-    msg?.extendedTextMessage?.text ||
-    msg?.imageMessage?.caption ||
-    msg?.videoMessage?.caption ||
-    msg?.reactionMessage?.text ||
-    messageData?.text ||
-    messageData?.body ||
-    ''
+    firstNonEmpty([
+      msgObj.conversation,
+      msgObj.extendedTextMessage?.text,
+      msgObj.imageMessage?.caption,
+      msgObj.videoMessage?.caption,
+      msgObj.reactionMessage?.text,
+      messageData?.text,
+      messageData?.body,
+    ]) ?? ''
   );
 }
 
@@ -167,18 +207,17 @@ export function extractMessageText(msg: any, messageData: any): string {
  * Extrai o pushName do contato/grupo a partir dos campos possíveis do payload.
  */
 export function extractPushName(
-  info: any,
-  messageData: any,
-  data: any,
-  payload: any
+  info: WebhookMessageInfo | null | undefined,
+  messageData: WebhookMessageData | null | undefined,
+  data: WebhookPayloadData | null | undefined,
+  payload: WebhookPayload | null | undefined
 ): string | null {
-  return (
-    info?.PushName ||
-    info?.pushName ||
-    messageData?.pushName ||
-    messageData?.notifyName ||
-    data?.pushName ||
-    payload?.pushName ||
-    null
-  );
+  return firstNonEmpty([
+    info?.PushName,
+    info?.pushName,
+    messageData?.pushName,
+    messageData?.notifyName,
+    data?.pushName,
+    payload?.pushName,
+  ]);
 }
