@@ -25,7 +25,7 @@ export function formatMessageText(
   const contactName = variables.name || 'Cliente';
   const groupLink = variables.link || '';
 
-  let text = rawText
+  const text = rawText
     .replace(/{{nome}}/g, contactName)
     .replace(/{{link}}/g, groupLink);
 

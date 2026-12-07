@@ -20,8 +20,9 @@ export function AgentMediaFields({
   const [uploading, setUploading] = useState('');
 
   const setField = (key: string, val: string) => {
-    const next: Record<string, string> = { ...media, [key]: val };
-    for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+    const next = Object.fromEntries(
+      Object.entries({ ...media, [key]: val }).filter(([, v]) => Boolean(v))
+    );
     onChange(JSON.stringify(next));
   };
 
@@ -37,8 +38,9 @@ export function AgentMediaFields({
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Falha no upload');
       setField(key, data.relativeUrl || data.url);
-    } catch (err: any) {
-      alert(`Erro no upload: ${err.message}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Erro no upload: ${message}`);
     } finally {
       setUploading('');
     }

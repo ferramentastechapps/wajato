@@ -28,10 +28,14 @@ export default function CrmPage() {
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
-    crm.stages.forEach((st) =>
-      st.contacts.forEach((c) => c.tags.forEach((t) => set.add(t)))
-    );
-    crm.unassigned.forEach((c) => c.tags.forEach((t) => set.add(t)));
+    for (const st of crm.stages) {
+      for (const c of st.contacts) {
+        for (const t of c.tags) set.add(t);
+      }
+    }
+    for (const c of crm.unassigned) {
+      for (const t of c.tags) set.add(t);
+    }
     return Array.from(set).sort();
   }, [crm.stages, crm.unassigned]);
 

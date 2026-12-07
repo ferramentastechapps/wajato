@@ -11,8 +11,12 @@
  * pertencem ao dia anterior em BRT mas ao dia seguinte em UTC.
  */
 export function isSameCalendarDayInBRT(date1: Date, date2: Date): boolean {
-  const d1 = date1.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const d2 = date2.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const d1 = date1.toLocaleDateString('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+  });
+  const d2 = date2.toLocaleDateString('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+  });
   return d1 === d2;
 }
 
@@ -20,7 +24,10 @@ export function isSameCalendarDayInBRT(date1: Date, date2: Date): boolean {
  * Verifica se o horário atual está dentro da janela permitida.
  * Leva em conta o fuso horário de Brasília (UTC-3).
  */
-export function isWithinBusinessHours(startHour: number = 8, endHour: number = 22): boolean {
+export function isWithinBusinessHours(
+  startHour: number = 8,
+  endHour: number = 22
+): boolean {
   // Fuso horário de Brasília
   const now = new Date();
   const brazilOffset = -3 * 60; // UTC-3 em minutos
@@ -35,7 +42,10 @@ export function isWithinBusinessHours(startHour: number = 8, endHour: number = 2
  * Calcula o delay em ms até o próximo horário permitido de início do dia.
  * Se já está dentro do horário, retorna 0.
  */
-export function getMsUntilNextBusinessWindow(startHour: number = 8, endHour: number = 22): number {
+export function getMsUntilNextBusinessWindow(
+  startHour: number = 8,
+  endHour: number = 22
+): number {
   const now = new Date();
   const brazilOffset = -3 * 60;
   const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -103,7 +113,7 @@ export function isWeekend(): boolean {
 /**
  * Calcula o target de mensagens para o dia atual baseado no ramp-up.
  * Segue uma curva progressiva que respeita os limites do WhatsApp.
- * 
+ *
  * Estratégia profissional:
  * - Dias 1-3: Fase de aquecimento lento (5→8→12)
  * - Dias 4-7: Fase de crescimento moderado (18→25→35→50)
@@ -178,7 +188,11 @@ export function shouldTakeRestPeriod(msgsSentToday: number): boolean {
 export function getRestPeriodDurationMs(): number {
   const minMinutes = 5;
   const maxMinutes = 15;
-  return (minMinutes + Math.floor(Math.random() * (maxMinutes - minMinutes + 1))) * 60 * 1000;
+  return (
+    (minMinutes + Math.floor(Math.random() * (maxMinutes - minMinutes + 1))) *
+    60 *
+    1000
+  );
 }
 
 // ─── Sistema de Turnos Diários ───────────────────────────────────────────────
@@ -190,7 +204,7 @@ export type DayShift = 'morning' | 'afternoon' | 'evening';
 
 export interface ShiftWindow {
   from: number; // hora BRT (inclusive)
-  to: number;   // hora BRT (exclusive)
+  to: number; // hora BRT (exclusive)
 }
 
 export interface DailyShiftQuota {
@@ -203,16 +217,20 @@ export interface DailyShiftQuota {
  * Divide a janela do dia (startHour→endHour) em 3 turnos proporcionais.
  * Se a janela for muito curta para 3 blocos reais, reduz para o que couber.
  */
-export function getShiftWindows(startHour: number, endHour: number): Record<DayShift, ShiftWindow> {
+export function getShiftWindows(
+  startHour: number,
+  endHour: number
+): Record<DayShift, ShiftWindow> {
   const totalHours = endHour - startHour;
   // Pontos de corte: ~28% e ~60% da janela, com jitter leve para não ser exato
   const cut1 = startHour + Math.max(1, Math.round(totalHours * 0.28));
-  const cut2 = startHour + Math.max(cut1 - startHour + 1, Math.round(totalHours * 0.60));
+  const cut2 =
+    startHour + Math.max(cut1 - startHour + 1, Math.round(totalHours * 0.6));
 
   return {
-    morning:   { from: startHour, to: Math.min(cut1, endHour) },
+    morning: { from: startHour, to: Math.min(cut1, endHour) },
     afternoon: { from: Math.min(cut1, endHour), to: Math.min(cut2, endHour) },
-    evening:   { from: Math.min(cut2, endHour), to: endHour },
+    evening: { from: Math.min(cut2, endHour), to: endHour },
   };
 }
 
@@ -220,7 +238,10 @@ export function getShiftWindows(startHour: number, endHour: number): Record<DayS
  * Retorna o turno atual com base na hora BRT.
  * Fora da janela comercial retorna null.
  */
-export function getCurrentShift(startHour: number, endHour: number): DayShift | null {
+export function getCurrentShift(
+  startHour: number,
+  endHour: number
+): DayShift | null {
   const now = new Date();
   const brazilOffset = -3 * 60;
   const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -231,8 +252,10 @@ export function getCurrentShift(startHour: number, endHour: number): DayShift | 
 
   const windows = getShiftWindows(startHour, endHour);
 
-  if (brazilHour >= windows.morning.from && brazilHour < windows.morning.to) return 'morning';
-  if (brazilHour >= windows.afternoon.from && brazilHour < windows.afternoon.to) return 'afternoon';
+  if (brazilHour >= windows.morning.from && brazilHour < windows.morning.to)
+    return 'morning';
+  if (brazilHour >= windows.afternoon.from && brazilHour < windows.afternoon.to)
+    return 'afternoon';
   return 'evening';
 }
 
@@ -276,23 +299,27 @@ export function getMsUntilNextShift(
 /**
  * Distribui aleatoriamente `total` mensagens entre os 3 turnos do dia.
  * As proporções variam a cada dia (dentro de faixas) para simular comportamento humano variável.
- * 
+ *
  * Faixas:
  *  - Manhã:   20–40% do total
  *  - Tarde:   30–50% do total
  *  - Noite:   15–35% do total
- * 
+ *
  * Garante que a soma seja exatamente `total` e que cada turno tenha no mínimo 1 msg.
  */
 export function allocateDailyQuota(total: number): DailyShiftQuota {
   if (total <= 2) {
     // Para cotas mínimas, distribui 1 por turno até acabar
-    return { morning: Math.min(1, total), afternoon: Math.min(1, Math.max(0, total - 1)), evening: Math.max(0, total - 2) };
+    return {
+      morning: Math.min(1, total),
+      afternoon: Math.min(1, Math.max(0, total - 1)),
+      evening: Math.max(0, total - 2),
+    };
   }
 
   // Gera proporções aleatórias dentro das faixas
-  const morningPct  = 0.20 + Math.random() * 0.20; // 20%–40%
-  const afternoonPct = 0.30 + Math.random() * 0.20; // 30%–50%
+  const morningPct = 0.2 + Math.random() * 0.2; // 20%–40%
+  const afternoonPct = 0.3 + Math.random() * 0.2; // 30%–50%
   // Noite = o que sobrar, mas garantimos pelo menos 15%
   const eveningPct = Math.max(0.15, 1 - morningPct - afternoonPct);
 
@@ -300,10 +327,9 @@ export function allocateDailyQuota(total: number): DailyShiftQuota {
   const sumPct = morningPct + afternoonPct + eveningPct;
   const m = Math.max(1, Math.round((morningPct / sumPct) * total));
   const a = Math.max(1, Math.round((afternoonPct / sumPct) * total));
-  let e = Math.max(1, total - m - a);
+  const e = Math.max(1, total - m - a);
 
   // Ajuste fino para garantir soma == total
   const diff = total - (m + a + e);
   return { morning: m, afternoon: a, evening: e + diff };
 }
-
