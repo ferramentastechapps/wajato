@@ -5,6 +5,129 @@ import { Sparkles, X } from 'lucide-react';
 import type { Stage } from './crm-types';
 import type { QuickAddLeadPayload } from './useCrmData';
 
+const LABEL_STYLE: React.CSSProperties = {
+  display: 'block',
+  fontSize: '0.78rem',
+  color: '#9ca3af',
+  marginBottom: '0.35rem',
+};
+
+function NewLeadFields({
+  stages,
+  stageId,
+  setStageId,
+  newLeadPhone,
+  setNewLeadPhone,
+  newLeadName,
+  setNewLeadName,
+  newLeadValue,
+  setNewLeadValue,
+  newLeadTags,
+  setNewLeadTags,
+  newLeadNotes,
+  setNewLeadNotes,
+}: {
+  stages: Stage[];
+  stageId: string | null;
+  setStageId: (id: string | null) => void;
+  newLeadPhone: string;
+  setNewLeadPhone: (v: string) => void;
+  newLeadName: string;
+  setNewLeadName: (v: string) => void;
+  newLeadValue: number | '';
+  setNewLeadValue: (v: number | '') => void;
+  newLeadTags: string;
+  setNewLeadTags: (v: string) => void;
+  newLeadNotes: string;
+  setNewLeadNotes: (v: string) => void;
+}) {
+  return (
+    <>
+      <div>
+        <label style={LABEL_STYLE}>Etapa de Entrada no Funil</label>
+        <select
+          className="input-control"
+          style={{ width: '100%' }}
+          value={stageId || ''}
+          onChange={(e) => setStageId(e.target.value || null)}
+        >
+          <option value="">📥 Sem Estágio (Inbox)</option>
+          {stages.map((st) => (
+            <option key={st.id} value={st.id}>
+              ● {st.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Telefone / WhatsApp *</label>
+        <input
+          type="text"
+          placeholder="Ex: 5516982099178"
+          className="input-control"
+          style={{ width: '100%', fontFamily: 'monospace' }}
+          value={newLeadPhone}
+          onChange={(e) => setNewLeadPhone(e.target.value)}
+          required
+        />
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Nome do Lead</label>
+        <input
+          type="text"
+          placeholder="Ex: João da Silva"
+          className="input-control"
+          style={{ width: '100%' }}
+          value={newLeadName}
+          onChange={(e) => setNewLeadName(e.target.value)}
+        />
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Valor da Oportunidade (R$)</label>
+        <input
+          type="number"
+          step="any"
+          placeholder="Ex: 1500"
+          className="input-control"
+          style={{ width: '100%' }}
+          value={newLeadValue}
+          onChange={(e) =>
+            setNewLeadValue(
+              e.target.value === '' ? '' : parseFloat(e.target.value)
+            )
+          }
+        />
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Tags (separadas por vírgula)</label>
+        <input
+          type="text"
+          placeholder="ex: quente, decisor, campanha-agosto"
+          className="input-control"
+          style={{ width: '100%' }}
+          value={newLeadTags}
+          onChange={(e) => setNewLeadTags(e.target.value)}
+        />
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Anotação Inicial</label>
+        <textarea
+          placeholder="Observações sobre a demanda ou interesse do cliente..."
+          className="input-control"
+          style={{ width: '100%', minHeight: '65px' }}
+          value={newLeadNotes}
+          onChange={(e) => setNewLeadNotes(e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
+
 export function NewLeadModal({
   stages,
   initialStageId,
@@ -105,141 +228,21 @@ export function NewLeadModal({
           onSubmit={handleSubmit}
           style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
         >
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Etapa de Entrada no Funil
-            </label>
-            <select
-              className="input-control"
-              style={{ width: '100%' }}
-              value={stageId || ''}
-              onChange={(e) => setStageId(e.target.value || null)}
-            >
-              <option value="">📥 Sem Estágio (Inbox)</option>
-              {stages.map((st) => (
-                <option key={st.id} value={st.id}>
-                  ● {st.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Telefone / WhatsApp *
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: 5516982099178"
-              className="input-control"
-              style={{ width: '100%', fontFamily: 'monospace' }}
-              value={newLeadPhone}
-              onChange={(e) => setNewLeadPhone(e.target.value)}
-              required
-            />
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Nome do Lead
-            </label>
-            <input
-              type="text"
-              placeholder="Ex: João da Silva"
-              className="input-control"
-              style={{ width: '100%' }}
-              value={newLeadName}
-              onChange={(e) => setNewLeadName(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Valor da Oportunidade (R$)
-            </label>
-            <input
-              type="number"
-              step="any"
-              placeholder="Ex: 1500"
-              className="input-control"
-              style={{ width: '100%' }}
-              value={newLeadValue}
-              onChange={(e) =>
-                setNewLeadValue(
-                  e.target.value === '' ? '' : parseFloat(e.target.value)
-                )
-              }
-            />
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Tags (separadas por vírgula)
-            </label>
-            <input
-              type="text"
-              placeholder="ex: quente, decisor, campanha-agosto"
-              className="input-control"
-              style={{ width: '100%' }}
-              value={newLeadTags}
-              onChange={(e) => setNewLeadTags(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: '0.78rem',
-                color: '#9ca3af',
-                marginBottom: '0.35rem',
-              }}
-            >
-              Anotação Inicial
-            </label>
-            <textarea
-              placeholder="Observações sobre a demanda ou interesse do cliente..."
-              className="input-control"
-              style={{ width: '100%', minHeight: '65px' }}
-              value={newLeadNotes}
-              onChange={(e) => setNewLeadNotes(e.target.value)}
-            />
-          </div>
+          <NewLeadFields
+            stages={stages}
+            stageId={stageId}
+            setStageId={setStageId}
+            newLeadPhone={newLeadPhone}
+            setNewLeadPhone={setNewLeadPhone}
+            newLeadName={newLeadName}
+            setNewLeadName={setNewLeadName}
+            newLeadValue={newLeadValue}
+            setNewLeadValue={setNewLeadValue}
+            newLeadTags={newLeadTags}
+            setNewLeadTags={setNewLeadTags}
+            newLeadNotes={newLeadNotes}
+            setNewLeadNotes={setNewLeadNotes}
+          />
 
           <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
             <button

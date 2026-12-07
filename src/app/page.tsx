@@ -1,24 +1,20 @@
 import { redirect } from 'next/navigation';
-import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
 import DashboardView from '@/components/dashboard/DashboardView';
+import { getSessionUser } from '@/lib/auth';
+import { getDashboardOverview } from '@/lib/repositories/dashboard-repository';
 
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
   const user = await getSessionUser();
-
-  // Se não houver usuário na sessão, redireciona para a página de login
   if (!user) {
     redirect('/login');
   }
 
-  // Define o início do dia de hoje para contagem diária
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
 
-  // 1. Coleta dados agregados do banco de dados utilizando Prisma
-  const [
+  const {
     totalContacts,
     totalCampaigns,
     totalSent,
@@ -26,44 +22,15 @@ export default async function HomePage() {
     sentToday,
     pendingMessages,
     rawRecentCampaigns,
-  ] = await Promise.all([
-    prisma.contact.count(),
-    prisma.campaign.count(),
-    prisma.messageLog.count({
-      where: {
-        status: { in: ['SENT', 'DELIVERED', 'READ'] },
-      },
-    }),
-    prisma.messageLog.count({
-      where: { status: 'FAILED' },
-    }),
-    prisma.messageLog.count({
-      where: {
-        status: { in: ['SENT', 'DELIVERED', 'READ'] },
-        updatedAt: { gte: startOfToday },
-      },
-    }),
-    prisma.messageLog.count({
-      where: { status: 'PENDING' },
-    }),
-    prisma.campaign.findMany({
-      take: 5,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        group: { select: { name: true } },
-        logs: { select: { status: true } },
-      },
-    }),
-  ]);
+  } = await getDashboardOverview(startOfToday);
 
-  // Calcula taxa de sucesso
   const totalAttempts = totalSent + totalFailed;
-  const successRate = totalAttempts > 0 ? (totalSent / totalAttempts) * 100 : 100;
+  const successRate =
+    totalAttempts > 0 ? (totalSent / totalAttempts) * 100 : 100;
 
-  // Formata as campanhas recentes para o frontend
   const recentCampaigns = rawRecentCampaigns.map((camp) => {
     const totalLogs = camp.logs.length;
-    const sentLogs = camp.logs.filter((log) => 
+    const sentLogs = camp.logs.filter((log) =>
       ['SENT', 'DELIVERED', 'READ'].includes(log.status)
     ).length;
 
@@ -88,9 +55,6 @@ export default async function HomePage() {
   };
 
   return (
-    <DashboardView 
-      initialStats={stats} 
-      initialCampaigns={recentCampaigns}
-    />
+    <DashboardView initialStats={stats} initialCampaigns={recentCampaigns} />
   );
 }

@@ -14,6 +14,86 @@ const LABEL_STYLE: React.CSSProperties = {
   letterSpacing: '0.5px',
 };
 
+function TagsEditorField({
+  editTags,
+  onTagsChange,
+}: {
+  editTags: string[];
+  onTagsChange: (tags: string[]) => void;
+}) {
+  const [newTagInput, setNewTagInput] = useState('');
+
+  const handleAddTag = () => {
+    const val = newTagInput.trim();
+    if (val && !editTags.includes(val)) {
+      onTagsChange([...editTags, val]);
+      setNewTagInput('');
+    }
+  };
+
+  return (
+    <div>
+      <label style={LABEL_STYLE}>Tags / Etiquetas</label>
+      <div
+        style={{
+          display: 'flex',
+          gap: '0.35rem',
+          flexWrap: 'wrap',
+          marginBottom: '0.5rem',
+        }}
+      >
+        {editTags.map((t) => (
+          <span
+            key={t}
+            style={{
+              fontSize: '0.72rem',
+              padding: '0.2rem 0.5rem',
+              backgroundColor: 'rgba(59,130,246,0.12)',
+              border: '1px solid rgba(59,130,246,0.25)',
+              borderRadius: '6px',
+              color: '#60a5fa',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.3rem',
+            }}
+          >
+            {t}
+            <X
+              size={12}
+              style={{ cursor: 'pointer' }}
+              onClick={() => onTagsChange(editTags.filter((x) => x !== t))}
+            />
+          </span>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: '0.4rem' }}>
+        <input
+          type="text"
+          placeholder="Adicionar tag..."
+          className="input-control"
+          style={{ flex: 1, fontSize: '0.8rem' }}
+          value={newTagInput}
+          onChange={(e) => setNewTagInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleAddTag();
+            }
+          }}
+        />
+        <button
+          type="button"
+          onClick={handleAddTag}
+          className="btn btn-secondary"
+          style={{ padding: '0.4rem 0.8rem', fontSize: '0.78rem' }}
+        >
+          + Tag
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function LeadDetailFormFields({
   stages,
   stageId,
@@ -43,16 +123,6 @@ export function LeadDetailFormFields({
   editNotes: string;
   onNotesChange: (val: string) => void;
 }) {
-  const [newTagInput, setNewTagInput] = useState('');
-
-  const handleAddTag = () => {
-    const val = newTagInput.trim();
-    if (val && !editTags.includes(val)) {
-      onTagsChange([...editTags, val]);
-      setNewTagInput('');
-    }
-  };
-
   return (
     <>
       <div>
@@ -129,65 +199,7 @@ export function LeadDetailFormFields({
         />
       </div>
 
-      <div>
-        <label style={LABEL_STYLE}>Tags / Etiquetas</label>
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.35rem',
-            flexWrap: 'wrap',
-            marginBottom: '0.5rem',
-          }}
-        >
-          {editTags.map((t) => (
-            <span
-              key={t}
-              style={{
-                fontSize: '0.72rem',
-                padding: '0.2rem 0.5rem',
-                backgroundColor: 'rgba(59,130,246,0.12)',
-                border: '1px solid rgba(59,130,246,0.25)',
-                borderRadius: '6px',
-                color: '#60a5fa',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-              }}
-            >
-              {t}
-              <X
-                size={12}
-                style={{ cursor: 'pointer' }}
-                onClick={() => onTagsChange(editTags.filter((x) => x !== t))}
-              />
-            </span>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
-          <input
-            type="text"
-            placeholder="Adicionar tag..."
-            className="input-control"
-            style={{ flex: 1, fontSize: '0.8rem' }}
-            value={newTagInput}
-            onChange={(e) => setNewTagInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleAddTag();
-              }
-            }}
-          />
-          <button
-            type="button"
-            onClick={handleAddTag}
-            className="btn btn-secondary"
-            style={{ padding: '0.4rem 0.8rem', fontSize: '0.78rem' }}
-          >
-            + Tag
-          </button>
-        </div>
-      </div>
+      <TagsEditorField editTags={editTags} onTagsChange={onTagsChange} />
 
       <div>
         <label

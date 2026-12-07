@@ -9,8 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'WaJato — WhatsApp em Massa',
     short_name: 'WaJato',
-    description:
-      'Painel WaJato: conversas, disparos e automação de WhatsApp.',
+    description: 'Painel WaJato: conversas, disparos e automação de WhatsApp.',
     start_url: '/',
     scope: '/',
     display: 'standalone',

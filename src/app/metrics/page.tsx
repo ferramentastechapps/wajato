@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
+import { logger } from '@/lib/logger';
 import {
   MetricsData,
   exportMetricsToCsv,
@@ -27,7 +28,9 @@ export default function MetricsPage() {
         setMetrics(data.metrics);
       }
     } catch (err) {
-      console.error('Erro ao carregar métricas:', err);
+      logger.error('Erro ao carregar métricas', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setLoading(false);
     }

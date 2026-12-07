@@ -34,7 +34,11 @@ export default function MobileBottomNav() {
         const isActive =
           item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
         return (
-          <Link key={item.href} href={item.href} className={isActive ? 'active' : ''}>
+          <Link
+            key={item.href}
+            href={item.href}
+            className={isActive ? 'active' : ''}
+          >
             <Icon size={22} />
             <span>{item.label}</span>
           </Link>

@@ -12,6 +12,117 @@ import {
 import type { SaveLeadPayload } from './useCrmData';
 import { LeadDetailFormFields } from './LeadDetailFormFields';
 
+function LeadDrawerHeader({
+  lead,
+  onClose,
+  onOpenChat,
+}: {
+  lead: Contact;
+  onClose: () => void;
+  onOpenChat: (phone: string) => void;
+}) {
+  return (
+    <>
+      <div
+        style={{
+          padding: '1.25rem 1.5rem',
+          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          background: 'rgba(255,255,255,0.015)',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: '50%',
+              backgroundColor: getAvatarBg(lead.name || lead.phone),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 700,
+              color: 'white',
+              fontSize: '1rem',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+            }}
+          >
+            {getInitials(lead.name)}
+          </div>
+          <div>
+            <h3
+              style={{
+                fontSize: '1.05rem',
+                fontWeight: 600,
+                color: 'white',
+                margin: 0,
+              }}
+            >
+              {lead.name || 'Lead Sem Nome'}
+            </h3>
+            <div
+              style={{
+                fontSize: '0.8rem',
+                color: '#9ca3af',
+                fontFamily: 'monospace',
+              }}
+            >
+              {formatPhone(lead.phone)}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: '#9ca3af',
+            cursor: 'pointer',
+            padding: 4,
+          }}
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      <div
+        style={{
+          padding: '1rem 1.5rem',
+          borderBottom: '1px solid rgba(255,255,255,0.04)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onOpenChat(lead.phone)}
+          style={{
+            width: '100%',
+            padding: '0.7rem',
+            borderRadius: 10,
+            backgroundColor: '#3b82f6',
+            color: '#0f172a',
+            fontWeight: 700,
+            fontSize: '0.9rem',
+            border: 'none',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '0.5rem',
+            boxShadow: '0 4px 12px rgba(59, 130, 246,0.3)',
+            transition: 'opacity 0.15s ease',
+          }}
+        >
+          <MessageSquare size={18} />
+          Conversar no WhatsApp
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function LeadDetailDrawer({
   lead,
   initialStageId,
@@ -84,104 +195,11 @@ export function LeadDetailDrawer({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          style={{
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            background: 'rgba(255,255,255,0.015)',
-          }}
-        >
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
-          >
-            <div
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                backgroundColor: getAvatarBg(lead.name || lead.phone),
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 700,
-                color: 'white',
-                fontSize: '1rem',
-                boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
-              }}
-            >
-              {getInitials(lead.name)}
-            </div>
-            <div>
-              <h3
-                style={{
-                  fontSize: '1.05rem',
-                  fontWeight: 600,
-                  color: 'white',
-                  margin: 0,
-                }}
-              >
-                {lead.name || 'Lead Sem Nome'}
-              </h3>
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  color: '#9ca3af',
-                  fontFamily: 'monospace',
-                }}
-              >
-                {formatPhone(lead.phone)}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#9ca3af',
-              cursor: 'pointer',
-              padding: 4,
-            }}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <div
-          style={{
-            padding: '1rem 1.5rem',
-            borderBottom: '1px solid rgba(255,255,255,0.04)',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => onOpenChat(lead.phone)}
-            style={{
-              width: '100%',
-              padding: '0.7rem',
-              borderRadius: 10,
-              backgroundColor: '#3b82f6',
-              color: '#0f172a',
-              fontWeight: 700,
-              fontSize: '0.9rem',
-              border: 'none',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.5rem',
-              boxShadow: '0 4px 12px rgba(59, 130, 246,0.3)',
-              transition: 'opacity 0.15s ease',
-            }}
-          >
-            <MessageSquare size={18} />
-            Conversar no WhatsApp
-          </button>
-        </div>
+        <LeadDrawerHeader
+          lead={lead}
+          onClose={onClose}
+          onOpenChat={onOpenChat}
+        />
 
         <form
           onSubmit={handleSubmit}

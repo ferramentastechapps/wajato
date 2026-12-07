@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   AlertCircle,
   Building2,
@@ -11,10 +11,147 @@ import {
   X,
 } from 'lucide-react';
 import type { Company } from './company-types';
-import { CompanyCatalogTab } from './CompanyCatalogTab';
 import { CompanyFaqAndAiTabs, CompanyInfoTab } from './CompanyBasicTabs';
+import { CompanyCatalogTab } from './CompanyCatalogTab';
+import {
+  type CompanyTabKey,
+  NEXT_COMPANY_TAB,
+  PREV_COMPANY_TAB,
+  useCompanyForm,
+} from './useCompanyForm';
 
-type TabKey = 'info' | 'catalog' | 'faq' | 'ai';
+const TABS: Array<{
+  key: CompanyTabKey;
+  label: string;
+  icon: React.ReactNode;
+}> = [
+  { key: 'info', label: '1. Identificação', icon: <Info size={14} /> },
+  {
+    key: 'catalog',
+    label: '2. Produtos, Serviços & Preços',
+    icon: <ShoppingBag size={14} />,
+  },
+  {
+    key: 'faq',
+    label: '3. FAQ, Pagamentos & Políticas',
+    icon: <HelpCircle size={14} />,
+  },
+  {
+    key: 'ai',
+    label: '4. Canais & Instruções da IA',
+    icon: <Sparkles size={14} />,
+  },
+];
+
+function CompanyModalTabsBar({
+  activeTab,
+  onSelect,
+}: {
+  activeTab: CompanyTabKey;
+  onSelect: (tab: CompanyTabKey) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        borderBottom: '1px solid rgba(255,255,255,0.06)',
+        background: 'rgba(0,0,0,0.2)',
+        overflowX: 'auto',
+      }}
+    >
+      {TABS.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          onClick={() => onSelect(tab.key)}
+          style={{
+            padding: '0.75rem 1.25rem',
+            fontSize: '0.82rem',
+            fontWeight: 600,
+            border: 'none',
+            background: 'none',
+            cursor: 'pointer',
+            color: activeTab === tab.key ? '#3b82f6' : '#94a3b8',
+            borderBottom:
+              activeTab === tab.key
+                ? '2px solid #3b82f6'
+                : '2px solid transparent',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {tab.icon} {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function CompanyModalFooter({
+  activeTab,
+  isSubmitting,
+  onClose,
+  onNavigate,
+}: {
+  activeTab: CompanyTabKey;
+  isSubmitting: boolean;
+  onClose: () => void;
+  onNavigate: (tab: CompanyTabKey) => void;
+}) {
+  const prevTab = PREV_COMPANY_TAB[activeTab];
+  const nextTab = NEXT_COMPANY_TAB[activeTab];
+
+  return (
+    <div
+      className="modal-footer"
+      style={{
+        borderTop: '1px solid rgba(255,255,255,0.08)',
+        padding: '1rem 1.5rem',
+        display: 'flex',
+        justifyContent: 'space-between',
+      }}
+    >
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={onClose}
+        disabled={isSubmitting}
+      >
+        Cancelar
+      </button>
+      <div style={{ display: 'flex', gap: '0.5rem' }}>
+        {prevTab && (
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onNavigate(prevTab)}
+          >
+            Voltar
+          </button>
+        )}
+        {nextTab ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onNavigate(nextTab)}
+          >
+            Avançar
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Salvando...' : 'Salvar Empresa & Conhecimento'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function CompanyFormModal({
   editingCompany,
@@ -27,107 +164,7 @@ export function CompanyFormModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [activeTab, setActiveTab] = useState<TabKey>('info');
-  const [name, setName] = useState(editingCompany?.name || '');
-  const [segment, setSegment] = useState(editingCompany?.segment || '');
-  const [description, setDescription] = useState(
-    editingCompany?.description || ''
-  );
-  const [productsServices, setProductsServices] = useState(
-    editingCompany?.productsServices || ''
-  );
-  const [faq, setFaq] = useState(editingCompany?.faq || '');
-  const [policies, setPolicies] = useState(editingCompany?.policies || '');
-  const [contactInfo, setContactInfo] = useState(
-    editingCompany?.contactInfo || ''
-  );
-  const [toneOfVoice, setToneOfVoice] = useState(
-    editingCompany?.toneOfVoice || 'Amigável, consultivo e prestativo'
-  );
-  const [aiInstructions, setAiInstructions] = useState(
-    editingCompany?.aiInstructions || ''
-  );
-  const [isDefault, setIsDefault] = useState(
-    editingCompany ? editingCompany.isDefault : defaultWhenEmpty
-  );
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-
-    if (!name.trim()) {
-      setErrorMsg('O nome da empresa é obrigatório');
-      setActiveTab('info');
-      return;
-    }
-    if (!description.trim()) {
-      setErrorMsg('A descrição institucional da empresa é obrigatória');
-      setActiveTab('info');
-      return;
-    }
-    if (!productsServices.trim()) {
-      setErrorMsg(
-        'Os produtos, serviços e preços são obrigatórios para a IA responder aos clientes'
-      );
-      setActiveTab('catalog');
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        name,
-        segment: segment || null,
-        description,
-        productsServices,
-        faq: faq || null,
-        policies: policies || null,
-        contactInfo: contactInfo || null,
-        toneOfVoice: toneOfVoice || null,
-        aiInstructions: aiInstructions || null,
-        isDefault,
-      };
-      const url = editingCompany
-        ? `/api/companies/${editingCompany.id}`
-        : '/api/companies';
-      const res = await fetch(url, {
-        method: editingCompany ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        onSaved();
-      } else {
-        const data = await res.json();
-        setErrorMsg(data.message || 'Erro ao salvar empresa');
-      }
-    } catch {
-      setErrorMsg('Erro de conexão ao salvar.');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
-    { key: 'info', label: '1. Identificação', icon: <Info size={14} /> },
-    {
-      key: 'catalog',
-      label: '2. Produtos, Serviços & Preços',
-      icon: <ShoppingBag size={14} />,
-    },
-    {
-      key: 'faq',
-      label: '3. FAQ, Pagamentos & Políticas',
-      icon: <HelpCircle size={14} />,
-    },
-    {
-      key: 'ai',
-      label: '4. Canais & Instruções da IA',
-      icon: <Sparkles size={14} />,
-    },
-  ];
+  const form = useCompanyForm(editingCompany, defaultWhenEmpty, onSaved);
 
   return (
     <div className="modal-overlay" style={{ zIndex: 1000 }}>
@@ -162,48 +199,17 @@ export function CompanyFormModal({
           <X className="modal-close" onClick={onClose} />
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            borderBottom: '1px solid rgba(255,255,255,0.06)',
-            background: 'rgba(0,0,0,0.2)',
-            overflowX: 'auto',
-          }}
-        >
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              style={{
-                padding: '0.75rem 1.25rem',
-                fontSize: '0.82rem',
-                fontWeight: 600,
-                border: 'none',
-                background: 'none',
-                cursor: 'pointer',
-                color: activeTab === tab.key ? '#3b82f6' : '#94a3b8',
-                borderBottom:
-                  activeTab === tab.key
-                    ? '2px solid #3b82f6'
-                    : '2px solid transparent',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {tab.icon} {tab.label}
-            </button>
-          ))}
-        </div>
+        <CompanyModalTabsBar
+          activeTab={form.activeTab}
+          onSelect={form.setActiveTab}
+        />
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={form.handleSubmit}>
           <div
             className="modal-body"
             style={{ padding: '1.5rem', maxHeight: '65vh', overflowY: 'auto' }}
           >
-            {errorMsg && (
+            {form.errorMsg && (
               <div
                 style={{
                   display: 'flex',
@@ -219,103 +225,53 @@ export function CompanyFormModal({
                 }}
               >
                 <AlertCircle size={16} />
-                <span>{errorMsg}</span>
+                <span>{form.errorMsg}</span>
               </div>
             )}
 
-            {activeTab === 'info' && (
+            {form.activeTab === 'info' && (
               <CompanyInfoTab
-                name={name}
-                onNameChange={setName}
-                segment={segment}
-                onSegmentChange={setSegment}
-                description={description}
-                onDescriptionChange={setDescription}
-                isDefault={isDefault}
-                onIsDefaultChange={setIsDefault}
+                name={form.name}
+                onNameChange={form.setName}
+                segment={form.segment}
+                onSegmentChange={form.setSegment}
+                description={form.description}
+                onDescriptionChange={form.setDescription}
+                isDefault={form.isDefault}
+                onIsDefaultChange={form.setIsDefault}
               />
             )}
 
-            {activeTab === 'catalog' && (
+            {form.activeTab === 'catalog' && (
               <CompanyCatalogTab
-                productsServices={productsServices}
-                onProductsServicesChange={setProductsServices}
+                productsServices={form.productsServices}
+                onProductsServicesChange={form.setProductsServices}
               />
             )}
 
-            {(activeTab === 'faq' || activeTab === 'ai') && (
+            {(form.activeTab === 'faq' || form.activeTab === 'ai') && (
               <CompanyFaqAndAiTabs
-                activeTab={activeTab}
-                faq={faq}
-                onFaqChange={setFaq}
-                policies={policies}
-                onPoliciesChange={setPolicies}
-                contactInfo={contactInfo}
-                onContactInfoChange={setContactInfo}
-                toneOfVoice={toneOfVoice}
-                onToneOfVoiceChange={setToneOfVoice}
-                aiInstructions={aiInstructions}
-                onAiInstructionsChange={setAiInstructions}
+                activeTab={form.activeTab}
+                faq={form.faq}
+                onFaqChange={form.setFaq}
+                policies={form.policies}
+                onPoliciesChange={form.setPolicies}
+                contactInfo={form.contactInfo}
+                onContactInfoChange={form.setContactInfo}
+                toneOfVoice={form.toneOfVoice}
+                onToneOfVoiceChange={form.setToneOfVoice}
+                aiInstructions={form.aiInstructions}
+                onAiInstructionsChange={form.setAiInstructions}
               />
             )}
           </div>
 
-          <div
-            className="modal-footer"
-            style={{
-              borderTop: '1px solid rgba(255,255,255,0.08)',
-              padding: '1rem 1.5rem',
-              display: 'flex',
-              justifyContent: 'space-between',
-            }}
-          >
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              Cancelar
-            </button>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              {activeTab !== 'info' && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    if (activeTab === 'catalog') setActiveTab('info');
-                    if (activeTab === 'faq') setActiveTab('catalog');
-                    if (activeTab === 'ai') setActiveTab('faq');
-                  }}
-                >
-                  Voltar
-                </button>
-              )}
-              {activeTab !== 'ai' ? (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => {
-                    if (activeTab === 'info') setActiveTab('catalog');
-                    if (activeTab === 'catalog') setActiveTab('faq');
-                    if (activeTab === 'faq') setActiveTab('ai');
-                  }}
-                >
-                  Avançar
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={isSubmitting}
-                >
-                  {isSubmitting
-                    ? 'Salvando...'
-                    : 'Salvar Empresa & Conhecimento'}
-                </button>
-              )}
-            </div>
-          </div>
+          <CompanyModalFooter
+            activeTab={form.activeTab}
+            isSubmitting={form.isSubmitting}
+            onClose={onClose}
+            onNavigate={form.setActiveTab}
+          />
         </form>
       </div>
     </div>

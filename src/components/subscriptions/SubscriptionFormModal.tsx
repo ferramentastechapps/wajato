@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarClock, X, Check, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Check, X } from 'lucide-react';
 import {
   Subscription,
   SubscriptionFormState,
@@ -23,6 +23,150 @@ const LABEL_STYLE = {
   display: 'block',
   marginBottom: '0.35rem',
 };
+
+function SubscriptionIdentityFields({
+  form,
+  onPatchForm,
+}: {
+  form: SubscriptionFormState;
+  onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
+}) {
+  return (
+    <>
+      <div
+        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
+      >
+        <div>
+          <label style={LABEL_STYLE}>Telefone (WhatsApp) *</label>
+          <input
+            value={form.phone}
+            onChange={(e) => onPatchForm({ phone: e.target.value })}
+            placeholder="5516999999999"
+            className="input-control"
+            required
+          />
+        </div>
+        <div>
+          <label style={LABEL_STYLE}>Painel *</label>
+          <select
+            value={form.panel}
+            onChange={(e) => onPatchForm({ panel: e.target.value })}
+            className="input-control"
+          >
+            <option value="painel_plus">Painel Plus</option>
+            <option value="smartplay">SmartPlay</option>
+          </select>
+        </div>
+      </div>
+
+      <div
+        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
+      >
+        <div>
+          <label style={LABEL_STYLE}>Usuário (login do painel) *</label>
+          <input
+            value={form.username}
+            onChange={(e) => onPatchForm({ username: e.target.value })}
+            placeholder="ex.: 186936722"
+            className="input-control"
+            required
+          />
+        </div>
+        <div>
+          <label style={LABEL_STYLE}>Plano</label>
+          <input
+            value={form.planName}
+            onChange={(e) => onPatchForm({ planName: e.target.value })}
+            placeholder="ex.: Mensal 1 tela"
+            className="input-control"
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SubscriptionBillingFields({
+  form,
+  onPatchForm,
+}: {
+  form: SubscriptionFormState;
+  onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
+}) {
+  return (
+    <>
+      <div
+        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
+      >
+        <div>
+          <label style={LABEL_STYLE}>Conexões</label>
+          <input
+            type="number"
+            min={1}
+            value={form.connections}
+            onChange={(e) => onPatchForm({ connections: e.target.value })}
+            placeholder="1"
+            className="input-control"
+          />
+        </div>
+        <div>
+          <label style={LABEL_STYLE}>Status *</label>
+          <select
+            value={form.status}
+            onChange={(e) => onPatchForm({ status: e.target.value })}
+            className="input-control"
+          >
+            <option value="trial">Teste</option>
+            <option value="active">Ativo</option>
+            <option value="expired">Vencido</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Vencimento *</label>
+        <input
+          type="datetime-local"
+          value={form.expiresAt}
+          onChange={(e) => onPatchForm({ expiresAt: e.target.value })}
+          className="input-control"
+          required
+        />
+        <p
+          style={{
+            fontSize: '0.78rem',
+            color: '#94a3b8',
+            marginTop: '0.35rem',
+          }}
+        >
+          Só assinaturas <strong>Ativas</strong> recebem o aviso automático, 3
+          dias antes do vencimento. Para converter um teste em assinatura paga,
+          mude o status para Ativo e ajuste o vencimento.
+        </p>
+      </div>
+
+      <div>
+        <label style={LABEL_STYLE}>Link de pagamento (renovação)</label>
+        <input
+          value={form.payUrl}
+          onChange={(e) => onPatchForm({ payUrl: e.target.value })}
+          placeholder="https://painelplus.site/#/checkout/..."
+          className="input-control"
+        />
+        <p
+          style={{
+            fontSize: '0.78rem',
+            color: '#94a3b8',
+            marginTop: '0.35rem',
+          }}
+        >
+          É o link que vai no aviso de vencimento. Pagar por ele renova o mesmo
+          usuário no painel.
+        </p>
+      </div>
+    </>
+  );
+}
 
 export function SubscriptionFormModal({
   isOpen,
@@ -93,134 +237,8 @@ export function SubscriptionFormModal({
                 <AlertTriangle size={16} /> {errorMsg}
               </div>
             )}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '1rem',
-              }}
-            >
-              <div>
-                <label style={LABEL_STYLE}>Telefone (WhatsApp) *</label>
-                <input
-                  value={form.phone}
-                  onChange={(e) => onPatchForm({ phone: e.target.value })}
-                  placeholder="5516999999999"
-                  className="input-control"
-                  required
-                />
-              </div>
-              <div>
-                <label style={LABEL_STYLE}>Painel *</label>
-                <select
-                  value={form.panel}
-                  onChange={(e) => onPatchForm({ panel: e.target.value })}
-                  className="input-control"
-                >
-                  <option value="painel_plus">Painel Plus</option>
-                  <option value="smartplay">SmartPlay</option>
-                </select>
-              </div>
-            </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '1rem',
-              }}
-            >
-              <div>
-                <label style={LABEL_STYLE}>Usuário (login do painel) *</label>
-                <input
-                  value={form.username}
-                  onChange={(e) => onPatchForm({ username: e.target.value })}
-                  placeholder="ex.: 186936722"
-                  className="input-control"
-                  required
-                />
-              </div>
-              <div>
-                <label style={LABEL_STYLE}>Plano</label>
-                <input
-                  value={form.planName}
-                  onChange={(e) => onPatchForm({ planName: e.target.value })}
-                  placeholder="ex.: Mensal 1 tela"
-                  className="input-control"
-                />
-              </div>
-            </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '1rem',
-              }}
-            >
-              <div>
-                <label style={LABEL_STYLE}>Conexões</label>
-                <input
-                  type="number"
-                  min={1}
-                  value={form.connections}
-                  onChange={(e) => onPatchForm({ connections: e.target.value })}
-                  placeholder="1"
-                  className="input-control"
-                />
-              </div>
-              <div>
-                <label style={LABEL_STYLE}>Status *</label>
-                <select
-                  value={form.status}
-                  onChange={(e) => onPatchForm({ status: e.target.value })}
-                  className="input-control"
-                >
-                  <option value="trial">Teste</option>
-                  <option value="active">Ativo</option>
-                  <option value="expired">Vencido</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label style={LABEL_STYLE}>Vencimento *</label>
-              <input
-                type="datetime-local"
-                value={form.expiresAt}
-                onChange={(e) => onPatchForm({ expiresAt: e.target.value })}
-                className="input-control"
-                required
-              />
-              <p
-                style={{
-                  fontSize: '0.78rem',
-                  color: '#94a3b8',
-                  marginTop: '0.35rem',
-                }}
-              >
-                Só assinaturas <strong>Ativas</strong> recebem o aviso
-                automático, 3 dias antes do vencimento. Para converter um teste
-                em assinatura paga, mude o status para Ativo e ajuste o
-                vencimento.
-              </p>
-            </div>
-            <div>
-              <label style={LABEL_STYLE}>Link de pagamento (renovação)</label>
-              <input
-                value={form.payUrl}
-                onChange={(e) => onPatchForm({ payUrl: e.target.value })}
-                placeholder="https://painelplus.site/#/checkout/..."
-                className="input-control"
-              />
-              <p
-                style={{
-                  fontSize: '0.78rem',
-                  color: '#94a3b8',
-                  marginTop: '0.35rem',
-                }}
-              >
-                É o link que vai no aviso de vencimento. Pagar por ele renova o
-                mesmo usuário no painel.
-              </p>
-            </div>
+            <SubscriptionIdentityFields form={form} onPatchForm={onPatchForm} />
+            <SubscriptionBillingFields form={form} onPatchForm={onPatchForm} />
           </div>
           <div
             className="modal-footer"

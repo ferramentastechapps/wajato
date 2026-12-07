@@ -2,11 +2,130 @@
 
 import React, { useEffect, useState } from 'react';
 import { Building2, Plus, Search } from 'lucide-react';
-import AppLayout from '@/components/layout/AppLayout';
-import type { Company } from '@/components/companies/company-types';
 import { CompanyCard } from '@/components/companies/CompanyCard';
 import { CompanyFormModal } from '@/components/companies/CompanyFormModal';
 import { CompanyUsersModal } from '@/components/companies/CompanyUsersModal';
+import type { Company } from '@/components/companies/company-types';
+import AppLayout from '@/components/layout/AppLayout';
+import { logger } from '@/lib/logger';
+
+function CompaniesToolbar({
+  search,
+  onSearchChange,
+  onCreate,
+}: {
+  search: string;
+  onSearchChange: (val: string) => void;
+  onCreate: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: '2rem',
+        flexWrap: 'wrap',
+        gap: '1rem',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.75rem',
+          maxWidth: '400px',
+          width: '100%',
+        }}
+      >
+        <div style={{ position: 'relative', width: '100%' }}>
+          <Search
+            size={16}
+            style={{
+              position: 'absolute',
+              left: '0.85rem',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: '#94a3b8',
+            }}
+          />
+          <input
+            type="text"
+            className="input-control"
+            placeholder="Buscar empresas por nome, ramo..."
+            value={search}
+            onChange={(e) => onSearchChange(e.target.value)}
+            style={{
+              paddingLeft: '2.5rem',
+              width: '100%',
+              fontSize: '0.85rem',
+            }}
+          />
+        </div>
+      </div>
+
+      <button
+        onClick={onCreate}
+        className="btn btn-primary"
+        style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+      >
+        <Plus size={16} /> Nova Empresa
+      </button>
+    </div>
+  );
+}
+
+function CompaniesEmptyOrLoading({
+  loading,
+  search,
+  onCreate,
+}: {
+  loading: boolean;
+  search: string;
+  onCreate: () => void;
+}) {
+  if (loading) {
+    return (
+      <div
+        className="card-glass"
+        style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
+      >
+        <div
+          style={{
+            width: '32px',
+            height: '32px',
+            border: '3px solid rgba(59, 130, 246,0.1)',
+            borderTopColor: '#3b82f6',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+            margin: '0 auto 1rem',
+          }}
+        />
+        <span>Carregando empresas e bases de conhecimento...</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="card-glass"
+      style={{ padding: '4rem', textAlign: 'center', color: '#6b7280' }}
+    >
+      <Building2 size={48} style={{ marginBottom: '1rem', strokeWidth: 1.5 }} />
+      <p>
+        {search
+          ? 'Nenhuma empresa encontrada com este filtro.'
+          : 'Nenhuma empresa cadastrada ainda.'}
+      </p>
+      <button
+        onClick={onCreate}
+        className="btn btn-primary"
+        style={{ marginTop: '1rem' }}
+      >
+        Cadastrar Primeira Empresa
+      </button>
+    </div>
+  );
+}
 
 export default function CompaniesPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
@@ -27,7 +146,9 @@ export default function CompaniesPage() {
         setCompanies(data.companies || []);
       }
     } catch (err) {
-      console.error('Erro ao buscar empresas:', err);
+      logger.error('Erro ao buscar empresas', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -62,7 +183,9 @@ export default function CompaniesPage() {
       });
       if (res.ok) fetchCompanies();
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao definir empresa padrão', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
   };
 
@@ -70,7 +193,7 @@ export default function CompaniesPage() {
     const s = search.toLowerCase();
     return (
       c.name.toLowerCase().includes(s) ||
-      (c.segment && c.segment.toLowerCase().includes(s)) ||
+      Boolean(c.segment && c.segment.toLowerCase().includes(s)) ||
       c.description.toLowerCase().includes(s)
     );
   });
@@ -87,100 +210,18 @@ export default function CompaniesPage() {
 
   return (
     <AppLayout title="Empresas & Base de Conhecimento IA">
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '2rem',
-          flexWrap: 'wrap',
-          gap: '1rem',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.75rem',
-            maxWidth: '400px',
-            width: '100%',
-          }}
-        >
-          <div style={{ position: 'relative', width: '100%' }}>
-            <Search
-              size={16}
-              style={{
-                position: 'absolute',
-                left: '0.85rem',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#94a3b8',
-              }}
-            />
-            <input
-              type="text"
-              className="input-control"
-              placeholder="Buscar empresas por nome, ramo..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                paddingLeft: '2.5rem',
-                width: '100%',
-                fontSize: '0.85rem',
-              }}
-            />
-          </div>
-        </div>
+      <CompaniesToolbar
+        search={search}
+        onSearchChange={setSearch}
+        onCreate={openCreateModal}
+      />
 
-        <button
-          onClick={openCreateModal}
-          className="btn btn-primary"
-          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-        >
-          <Plus size={16} /> Nova Empresa
-        </button>
-      </div>
-
-      {loading ? (
-        <div
-          className="card-glass"
-          style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
-        >
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              border: '3px solid rgba(59, 130, 246,0.1)',
-              borderTopColor: '#3b82f6',
-              borderRadius: '50%',
-              animation: 'spin 1s linear infinite',
-              margin: '0 auto 1rem',
-            }}
-          />
-          <span>Carregando empresas e bases de conhecimento...</span>
-        </div>
-      ) : filteredCompanies.length === 0 ? (
-        <div
-          className="card-glass"
-          style={{ padding: '4rem', textAlign: 'center', color: '#6b7280' }}
-        >
-          <Building2
-            size={48}
-            style={{ marginBottom: '1rem', strokeWidth: 1.5 }}
-          />
-          <p>
-            {search
-              ? 'Nenhuma empresa encontrada com este filtro.'
-              : 'Nenhuma empresa cadastrada ainda.'}
-          </p>
-          <button
-            onClick={openCreateModal}
-            className="btn btn-primary"
-            style={{ marginTop: '1rem' }}
-          >
-            Cadastrar Primeira Empresa
-          </button>
-        </div>
+      {loading || filteredCompanies.length === 0 ? (
+        <CompaniesEmptyOrLoading
+          loading={loading}
+          search={search}
+          onCreate={openCreateModal}
+        />
       ) : (
         <div
           style={{

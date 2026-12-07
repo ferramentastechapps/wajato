@@ -2,38 +2,81 @@ import React, { useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { DailyMetric } from '@/components/metrics/metrics-types';
 
-export function MetricsDailyVolumeChart({
-  dailyHistory,
+function VolumeChartTooltip({
+  day,
+  point,
+  chartWidth,
 }: {
-  dailyHistory: DailyMetric[];
+  day: DailyMetric;
+  point: { x: number; y: number };
+  chartWidth: number;
 }) {
-  const [activePoint, setActivePoint] = useState<number | null>(null);
+  const total = day.sent + day.delivered + day.read;
+  const fmt = (n: number) => n.toLocaleString('pt-BR');
+  const tipW = 152;
+  const tipH = 56;
+  const tipX = Math.min(Math.max(point.x - tipW / 2, 2), chartWidth - tipW - 2);
+  const tipY = point.y - tipH - 10 >= 0 ? point.y - tipH - 10 : point.y + 12;
 
-  const chartHeight = 150;
-  const chartWidth = 500;
-  const chartPadding = { top: 15, right: 15, bottom: 25, left: 35 };
+  return (
+    <g pointerEvents="none">
+      <rect
+        x={tipX}
+        y={tipY}
+        width={tipW}
+        height={tipH}
+        rx="6"
+        fill="#17181d"
+        stroke="rgba(255,255,255,0.14)"
+      />
+      <text x={tipX + 9} y={tipY + 14} fill="#9ca3af" fontSize="8.5">
+        {new Date(day.date).toLocaleDateString('pt-BR', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+        })}
+      </text>
+      <text
+        x={tipX + 9}
+        y={tipY + 27}
+        fill="#ffffff"
+        fontSize="10"
+        fontWeight="700"
+      >
+        {fmt(total)} envios
+      </text>
+      <text x={tipX + 9} y={tipY + 39} fill="#d1d5db" fontSize="8.5">
+        {`Entregues: ${fmt(day.delivered)} • Lidas: ${fmt(day.read)}`}
+      </text>
+      <text x={tipX + 9} y={tipY + 50} fill="#d1d5db" fontSize="8.5">
+        {`Enviadas: ${fmt(day.sent)} • Falhas: ${fmt(day.failed)}`}
+      </text>
+    </g>
+  );
+}
 
+const CHART_HEIGHT = 150;
+const CHART_WIDTH = 500;
+const CHART_PADDING = { top: 15, right: 15, bottom: 25, left: 35 };
+
+function buildChartGeometry(dailyHistory: DailyMetric[]) {
   const maxMsgCount = Math.max(
     ...dailyHistory.map((d) => d.sent + d.delivered + d.read + d.failed),
     10
   );
-
-  const getCoordinates = (index: number, count: number) => {
+  const points = dailyHistory.map((d, index) => {
+    const count = d.sent + d.delivered + d.read;
     const x =
-      chartPadding.left +
+      CHART_PADDING.left +
       (index / (dailyHistory.length - 1 || 1)) *
-        (chartWidth - chartPadding.left - chartPadding.right);
+        (CHART_WIDTH - CHART_PADDING.left - CHART_PADDING.right);
     const y =
-      chartHeight -
-      chartPadding.bottom -
+      CHART_HEIGHT -
+      CHART_PADDING.bottom -
       (count / maxMsgCount) *
-        (chartHeight - chartPadding.top - chartPadding.bottom);
+        (CHART_HEIGHT - CHART_PADDING.top - CHART_PADDING.bottom);
     return { x, y };
-  };
-
-  const points = dailyHistory.map((d, index) =>
-    getCoordinates(index, d.sent + d.delivered + d.read)
-  );
+  });
   const pathD =
     points.length > 0
       ? `M ${points[0].x} ${points[0].y} ` +
@@ -44,8 +87,22 @@ export function MetricsDailyVolumeChart({
       : '';
   const areaD =
     points.length > 0
-      ? `${pathD} L ${points[points.length - 1].x} ${chartHeight - chartPadding.bottom} L ${points[0].x} ${chartHeight - chartPadding.bottom} Z`
+      ? `${pathD} L ${points[points.length - 1].x} ${CHART_HEIGHT - CHART_PADDING.bottom} L ${points[0].x} ${CHART_HEIGHT - CHART_PADDING.bottom} Z`
       : '';
+  return { maxMsgCount, points, pathD, areaD };
+}
+
+export function MetricsDailyVolumeChart({
+  dailyHistory,
+}: {
+  dailyHistory: DailyMetric[];
+}) {
+  const [activePoint, setActivePoint] = useState<number | null>(null);
+  const chartHeight = CHART_HEIGHT;
+  const chartWidth = CHART_WIDTH;
+  const chartPadding = CHART_PADDING;
+  const { maxMsgCount, points, pathD, areaD } =
+    buildChartGeometry(dailyHistory);
 
   return (
     <div
@@ -157,71 +214,13 @@ export function MetricsDailyVolumeChart({
             </g>
           ))}
 
-          {activePoint !== null &&
-            points[activePoint] &&
-            (() => {
-              const d = dailyHistory[activePoint];
-              const p = points[activePoint];
-              const total = d.sent + d.delivered + d.read;
-              const fmt = (n: number) => n.toLocaleString('pt-BR');
-              const tipW = 152;
-              const tipH = 56;
-              const tipX = Math.min(
-                Math.max(p.x - tipW / 2, 2),
-                chartWidth - tipW - 2
-              );
-              const tipY = p.y - tipH - 10 >= 0 ? p.y - tipH - 10 : p.y + 12;
-              return (
-                <g pointerEvents="none">
-                  <rect
-                    x={tipX}
-                    y={tipY}
-                    width={tipW}
-                    height={tipH}
-                    rx="6"
-                    fill="#17181d"
-                    stroke="rgba(255,255,255,0.14)"
-                  />
-                  <text
-                    x={tipX + 9}
-                    y={tipY + 14}
-                    fill="#9ca3af"
-                    fontSize="8.5"
-                  >
-                    {new Date(d.date).toLocaleDateString('pt-BR', {
-                      weekday: 'short',
-                      day: 'numeric',
-                      month: 'short',
-                    })}
-                  </text>
-                  <text
-                    x={tipX + 9}
-                    y={tipY + 27}
-                    fill="#ffffff"
-                    fontSize="10"
-                    fontWeight="700"
-                  >
-                    {fmt(total)} envios
-                  </text>
-                  <text
-                    x={tipX + 9}
-                    y={tipY + 39}
-                    fill="#d1d5db"
-                    fontSize="8.5"
-                  >
-                    {`Entregues: ${fmt(d.delivered)} • Lidas: ${fmt(d.read)}`}
-                  </text>
-                  <text
-                    x={tipX + 9}
-                    y={tipY + 50}
-                    fill="#d1d5db"
-                    fontSize="8.5"
-                  >
-                    {`Enviadas: ${fmt(d.sent)} • Falhas: ${fmt(d.failed)}`}
-                  </text>
-                </g>
-              );
-            })()}
+          {activePoint !== null && points[activePoint] && (
+            <VolumeChartTooltip
+              day={dailyHistory[activePoint]}
+              point={points[activePoint]}
+              chartWidth={chartWidth}
+            />
+          )}
         </svg>
       </div>
     </div>

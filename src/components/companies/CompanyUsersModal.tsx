@@ -2,8 +2,97 @@
 
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Trash2, X } from 'lucide-react';
+import { logger } from '@/lib/logger';
 import type { Company, CompanyUser } from './company-types';
 import { CompanyUserForm } from './CompanyUserForm';
+
+function CompanyUsersList({
+  loading,
+  users,
+  onDelete,
+}: {
+  loading: boolean;
+  users: CompanyUser[];
+  onDelete: (id: string) => void;
+}) {
+  if (loading) {
+    return (
+      <div
+        style={{
+          textAlign: 'center',
+          padding: '1rem',
+          color: '#94a3b8',
+          fontSize: '0.8rem',
+        }}
+      >
+        Carregando usuários...
+      </div>
+    );
+  }
+  if (users.length === 0) {
+    return (
+      <div
+        style={{
+          textAlign: 'center',
+          padding: '1.5rem',
+          background: 'rgba(255,255,255,0.01)',
+          borderRadius: '8px',
+          color: '#64748b',
+          fontSize: '0.8rem',
+        }}
+      >
+        Nenhum usuário exclusivo vinculado a esta empresa ainda.
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      {users.map((u) => (
+        <div
+          key={u.id}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            background: 'rgba(255,255,255,0.03)',
+            border: '1px solid rgba(255,255,255,0.05)',
+            borderRadius: '8px',
+            padding: '0.65rem 0.85rem',
+          }}
+        >
+          <div>
+            <strong
+              style={{
+                fontSize: '0.82rem',
+                color: '#f8fafc',
+                display: 'block',
+              }}
+            >
+              {u.name || u.username}
+            </strong>
+            <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+              Usuário: <code style={{ color: '#38bdf8' }}>{u.username}</code>{' '}
+              {u.email && `• ${u.email}`} • Cargo: {u.role}
+            </span>
+          </div>
+          <button
+            title="Remover acesso"
+            onClick={() => onDelete(u.id)}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#ef4444',
+              cursor: 'pointer',
+              padding: '0.3rem',
+            }}
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function CompanyUsersModal({
   company,
@@ -24,7 +113,9 @@ export function CompanyUsersModal({
         setCompanyUsers(data.users || []);
       }
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao buscar usuários da empresa', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setUserLoading(false);
     }
@@ -38,11 +129,11 @@ export function CompanyUsersModal({
     if (!confirm('Tem certeza que deseja excluir este acesso?')) return;
     try {
       const res = await fetch(`/api/users/${userId}`, { method: 'DELETE' });
-      if (res.ok) {
-        fetchCompanyUsers(company.id);
-      }
+      if (res.ok) fetchCompanyUsers(company.id);
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao excluir usuário da empresa', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     }
   };
 
@@ -97,85 +188,11 @@ export function CompanyUsersModal({
             >
               Usuários com acesso a esta empresa ({companyUsers.length})
             </h4>
-
-            {userLoading ? (
-              <div
-                style={{
-                  textAlign: 'center',
-                  padding: '1rem',
-                  color: '#94a3b8',
-                  fontSize: '0.8rem',
-                }}
-              >
-                Carregando usuários...
-              </div>
-            ) : companyUsers.length === 0 ? (
-              <div
-                style={{
-                  textAlign: 'center',
-                  padding: '1.5rem',
-                  background: 'rgba(255,255,255,0.01)',
-                  borderRadius: '8px',
-                  color: '#64748b',
-                  fontSize: '0.8rem',
-                }}
-              >
-                Nenhum usuário exclusivo vinculado a esta empresa ainda.
-              </div>
-            ) : (
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.5rem',
-                }}
-              >
-                {companyUsers.map((u) => (
-                  <div
-                    key={u.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid rgba(255,255,255,0.05)',
-                      borderRadius: '8px',
-                      padding: '0.65rem 0.85rem',
-                    }}
-                  >
-                    <div>
-                      <strong
-                        style={{
-                          fontSize: '0.82rem',
-                          color: '#f8fafc',
-                          display: 'block',
-                        }}
-                      >
-                        {u.name || u.username}
-                      </strong>
-                      <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                        Usuário:{' '}
-                        <code style={{ color: '#38bdf8' }}>{u.username}</code>{' '}
-                        {u.email && `• ${u.email}`} • Cargo: {u.role}
-                      </span>
-                    </div>
-                    <button
-                      title="Remover acesso"
-                      onClick={() => handleDeleteUser(u.id)}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        color: '#ef4444',
-                        cursor: 'pointer',
-                        padding: '0.3rem',
-                      }}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <CompanyUsersList
+              loading={userLoading}
+              users={companyUsers}
+              onDelete={handleDeleteUser}
+            />
           </div>
         </div>
 

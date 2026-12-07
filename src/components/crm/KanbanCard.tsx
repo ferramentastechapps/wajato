@@ -10,6 +10,152 @@ import {
   type Contact,
 } from './crm-types';
 
+function KanbanCardHeader({
+  contact,
+  onOpenChat,
+}: {
+  contact: Contact;
+  onOpenChat: (phone: string) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: '0.45rem',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
+        <div
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: '50%',
+            backgroundColor: getAvatarBg(contact.name || contact.phone),
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontWeight: 700,
+            color: 'white',
+            fontSize: '0.72rem',
+            flexShrink: 0,
+          }}
+        >
+          {getInitials(contact.name)}
+        </div>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div
+            style={{
+              fontWeight: 600,
+              fontSize: '0.86rem',
+              color: '#f1f5f9',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {contact.name || 'Contato'}
+          </div>
+          <div
+            style={{
+              color: '#9ca3af',
+              fontSize: '0.74rem',
+              fontFamily: 'monospace',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {formatPhone(contact.phone)}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenChat(contact.phone);
+        }}
+        title="Abrir Conversa no WhatsApp"
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: '50%',
+          backgroundColor: 'rgba(59, 130, 246,0.12)',
+          border: '1px solid rgba(59, 130, 246,0.3)',
+          color: '#3b82f6',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          cursor: 'pointer',
+          flexShrink: 0,
+          marginLeft: '0.35rem',
+          transition: 'background-color 0.15s',
+        }}
+      >
+        <MessageSquare size={13} />
+      </button>
+    </div>
+  );
+}
+
+function KanbanCardTags({
+  tags,
+  hasNotes,
+}: {
+  tags: string[];
+  hasNotes: boolean;
+}) {
+  if (tags.length === 0) return null;
+  return (
+    <div
+      style={{
+        display: 'flex',
+        gap: '0.25rem',
+        flexWrap: 'wrap',
+        marginBottom: hasNotes ? '0.35rem' : '0',
+      }}
+    >
+      {tags.slice(0, 3).map((t, idx) => (
+        <span
+          key={idx}
+          style={{
+            fontSize: '0.64rem',
+            padding: '0.08rem 0.35rem',
+            backgroundColor: 'rgba(255,255,255,0.05)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '4px',
+            color: '#cbd5e1',
+          }}
+        >
+          {t}
+        </span>
+      ))}
+      {tags.length > 3 && (
+        <span
+          style={{
+            fontSize: '0.62rem',
+            color: '#9ca3af',
+            alignSelf: 'center',
+          }}
+        >
+          +{tags.length - 3}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function KanbanCard({
   contact,
   stageId,
@@ -47,94 +193,7 @@ export function KanbanCard({
         position: 'relative',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginBottom: '0.45rem',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
-          <div
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: '50%',
-              backgroundColor: getAvatarBg(contact.name || contact.phone),
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontWeight: 700,
-              color: 'white',
-              fontSize: '0.72rem',
-              flexShrink: 0,
-            }}
-          >
-            {getInitials(contact.name)}
-          </div>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div
-              style={{
-                fontWeight: 600,
-                fontSize: '0.86rem',
-                color: '#f1f5f9',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {contact.name || 'Contato'}
-            </div>
-            <div
-              style={{
-                color: '#9ca3af',
-                fontSize: '0.74rem',
-                fontFamily: 'monospace',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {formatPhone(contact.phone)}
-            </div>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onOpenChat(contact.phone);
-          }}
-          title="Abrir Conversa no WhatsApp"
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: '50%',
-            backgroundColor: 'rgba(59, 130, 246,0.12)',
-            border: '1px solid rgba(59, 130, 246,0.3)',
-            color: '#3b82f6',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            flexShrink: 0,
-            marginLeft: '0.35rem',
-            transition: 'background-color 0.15s',
-          }}
-        >
-          <MessageSquare size={13} />
-        </button>
-      </div>
+      <KanbanCardHeader contact={contact} onOpenChat={onOpenChat} />
 
       {hasValue && (
         <div
@@ -156,43 +215,7 @@ export function KanbanCard({
         </div>
       )}
 
-      {contact.tags.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            gap: '0.25rem',
-            flexWrap: 'wrap',
-            marginBottom: hasNotes ? '0.35rem' : '0',
-          }}
-        >
-          {contact.tags.slice(0, 3).map((t, idx) => (
-            <span
-              key={idx}
-              style={{
-                fontSize: '0.64rem',
-                padding: '0.08rem 0.35rem',
-                backgroundColor: 'rgba(255,255,255,0.05)',
-                border: '1px solid rgba(255,255,255,0.08)',
-                borderRadius: '4px',
-                color: '#cbd5e1',
-              }}
-            >
-              {t}
-            </span>
-          ))}
-          {contact.tags.length > 3 && (
-            <span
-              style={{
-                fontSize: '0.62rem',
-                color: '#9ca3af',
-                alignSelf: 'center',
-              }}
-            >
-              +{contact.tags.length - 3}
-            </span>
-          )}
-        </div>
-      )}
+      <KanbanCardTags tags={contact.tags} hasNotes={hasNotes} />
 
       {hasNotes && (
         <div

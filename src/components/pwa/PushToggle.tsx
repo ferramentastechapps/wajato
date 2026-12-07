@@ -1,28 +1,60 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { BellRing, BellOff } from 'lucide-react';
+import { BellOff, BellRing } from 'lucide-react';
+import { logger } from '@/lib/logger';
 
-/**
- * Botão "notificações neste aparelho" (Web Push do PWA).
- *
- * - Ao montar, registra o service worker (/sw.js) — é isso que permite
- *   instalar o painel na tela inicial — e lê se este aparelho já está
- *   inscrito.
- * - Ao clicar: pede a permissão do navegador do jeito padrão e inscreve o
- *   aparelho (POST /api/push/subscribe); se já estiver inscrito, desinscreve.
- * - Sem suporte (navegador antigo ou iOS sem instalar o PWA), não renderiza.
- */
-
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
   const rawData = window.atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
+  const outputArray = new Uint8Array(new ArrayBuffer(rawData.length));
   for (let i = 0; i < rawData.length; ++i) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+async function unsubscribeDevice(existing: PushSubscription): Promise<void> {
+  await fetch('/api/push/subscribe', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: existing.endpoint }),
+  }).catch(() => {});
+  await existing.unsubscribe();
+}
+
+async function subscribeDevice(
+  reg: ServiceWorkerRegistration
+): Promise<boolean> {
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return false;
+
+  const res = await fetch('/api/push/subscribe');
+  if (!res.ok) return false;
+
+  const { publicKey } = await res.json();
+  if (!publicKey) {
+    alert(
+      'As notificações ainda não foram configuradas no servidor (faltam as chaves VAPID no .env).'
+    );
+    return false;
+  }
+
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(publicKey),
+  });
+
+  const postRes = await fetch('/api/push/subscribe', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sub),
+  });
+  if (postRes.ok) return true;
+
+  await sub.unsubscribe().catch(() => {});
+  return false;
 }
 
 export default function PushToggle() {
@@ -55,48 +87,18 @@ export default function PushToggle() {
     try {
       const reg = await navigator.serviceWorker.ready;
       const existing = await reg.pushManager.getSubscription();
-
       if (existing) {
-        await fetch('/api/push/subscribe', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ endpoint: existing.endpoint }),
-        }).catch(() => {});
-        await existing.unsubscribe();
+        await unsubscribeDevice(existing);
         setEnabled(false);
         return;
       }
-
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') return;
-
-      const res = await fetch('/api/push/subscribe');
-      if (!res.ok) return;
-      const { publicKey } = await res.json();
-      if (!publicKey) {
-        alert(
-          'As notificações ainda não foram configuradas no servidor (faltam as chaves VAPID no .env).'
-        );
-        return;
-      }
-
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      });
-
-      const postRes = await fetch('/api/push/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sub),
-      });
-      if (postRes.ok) {
+      if (await subscribeDevice(reg)) {
         setEnabled(true);
-      } else {
-        await sub.unsubscribe().catch(() => {});
       }
     } catch (err) {
-      console.error('Erro ao alternar notificações push:', err);
+      logger.error('Erro ao alternar notificações push', {
+        message: err instanceof Error ? err.message : String(err),
+      });
     } finally {
       setBusy(false);
     }

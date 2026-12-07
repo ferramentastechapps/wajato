@@ -1,9 +1,186 @@
 'use client';
 
 import React from 'react';
-import { Inbox, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { formatCurrency, type Contact, type Stage } from './crm-types';
 import { KanbanCard } from './KanbanCard';
+import { type ColumnActionHandlers, UnassignedColumn } from './KanbanColumns';
+
+function StageColumnHeader({
+  stage,
+  count,
+  colValueSum,
+  onQuickAdd,
+}: {
+  stage: Stage;
+  count: number;
+  colValueSum: number;
+  onQuickAdd: () => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: '0.85rem',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <div
+          style={{
+            width: '10px',
+            height: '10px',
+            borderRadius: '50%',
+            backgroundColor: stage.color,
+            boxShadow: `0 0 8px ${stage.color}80`,
+          }}
+        />
+        <div>
+          <span
+            style={{
+              fontWeight: 600,
+              fontSize: '0.92rem',
+              color: 'white',
+              display: 'block',
+            }}
+          >
+            {stage.name}
+          </span>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              color: stage.color,
+              fontWeight: 600,
+            }}
+          >
+            {formatCurrency(colValueSum)}
+          </span>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        <span
+          style={{
+            fontSize: '0.72rem',
+            padding: '0.15rem 0.5rem',
+            backgroundColor: `${stage.color}20`,
+            borderRadius: '12px',
+            color: stage.color,
+            fontWeight: 700,
+          }}
+        >
+          {count}
+        </span>
+        <button
+          type="button"
+          onClick={onQuickAdd}
+          title={`Adicionar lead em ${stage.name}`}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: '#9ca3af',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            padding: 2,
+            borderRadius: 4,
+          }}
+        >
+          <Plus size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StageColumn({
+  stage,
+  filteredContacts,
+  isOver,
+  onQuickAddInStage,
+  handlers,
+}: {
+  stage: Stage;
+  filteredContacts: Contact[];
+  isOver: boolean;
+  onQuickAddInStage: (stageId: string) => void;
+  handlers: ColumnActionHandlers;
+}) {
+  const colValueSum = filteredContacts.reduce(
+    (acc, c) => acc + (Number(c.value) || 0),
+    0
+  );
+
+  return (
+    <div
+      onDragOver={(e) => handlers.onDragOver(e, stage.id)}
+      onDragLeave={handlers.onDragLeave}
+      onDrop={(e) => handlers.onDrop(e, stage.id)}
+      className="kanban-col custom-scrollbar"
+      style={{
+        flexShrink: 0,
+        width: '310px',
+        backgroundColor: isOver ? `${stage.color}10` : 'rgba(255,255,255,0.02)',
+        border: isOver
+          ? `2px solid ${stage.color}`
+          : '1px solid rgba(255,255,255,0.06)',
+        borderRadius: '14px',
+        padding: '1rem',
+        maxHeight: '75vh',
+        display: 'flex',
+        flexDirection: 'column',
+        boxShadow: isOver ? `0 0 20px ${stage.color}25` : 'none',
+      }}
+    >
+      <StageColumnHeader
+        stage={stage}
+        count={filteredContacts.length}
+        colValueSum={colValueSum}
+        onQuickAdd={() => onQuickAddInStage(stage.id)}
+      />
+
+      <div
+        className="custom-scrollbar"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '0.75rem',
+          overflowY: 'auto',
+          flex: 1,
+          minHeight: '120px',
+        }}
+      >
+        {filteredContacts.map((contact) => (
+          <KanbanCard
+            key={contact.id}
+            contact={contact}
+            stageId={stage.id}
+            stageColor={stage.color}
+            onDragStart={handlers.onDragStart}
+            onDragEnd={handlers.onDragEnd}
+            onSelect={handlers.onSelectLead}
+            onOpenChat={handlers.onOpenChat}
+          />
+        ))}
+        {filteredContacts.length === 0 && (
+          <div
+            style={{
+              textAlign: 'center',
+              color: '#4b5563',
+              fontSize: '0.76rem',
+              padding: '3rem 1rem',
+              border: '1px dashed rgba(255,255,255,0.04)',
+              borderRadius: '10px',
+            }}
+          >
+            Arraste contatos para esta etapa.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function KanbanBoard({
   stages,
@@ -32,8 +209,15 @@ export function KanbanBoard({
   onOpenChat: (phone: string) => void;
   onQuickAddInStage: (stageId: string) => void;
 }) {
-  const filteredUnassigned = unassigned.filter(filterContact);
-  const isOverUnassigned = dragOverStageId === 'unassigned';
+  const handlers: ColumnActionHandlers = {
+    onDragStart,
+    onDragEnd,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+    onSelectLead,
+    onOpenChat,
+  };
 
   return (
     <div
@@ -47,255 +231,23 @@ export function KanbanBoard({
         minHeight: '68vh',
       }}
     >
-      <div
-        onDragOver={(e) => onDragOver(e, 'unassigned')}
-        onDragLeave={onDragLeave}
-        onDrop={(e) => onDrop(e, null)}
-        className="kanban-col custom-scrollbar"
-        style={{
-          flexShrink: 0,
-          width: '300px',
-          backgroundColor: isOverUnassigned
-            ? 'rgba(255,255,255,0.06)'
-            : 'rgba(255,255,255,0.015)',
-          border: isOverUnassigned
-            ? '2px dashed #9ca3af'
-            : '1px dashed rgba(255,255,255,0.12)',
-          borderRadius: '14px',
-          padding: '1rem',
-          maxHeight: '75vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: isOverUnassigned
-            ? '0 0 15px rgba(255,255,255,0.08)'
-            : 'none',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '0.85rem',
-          }}
-        >
-          <div
-            style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}
-          >
-            <Inbox size={16} color="#9ca3af" />
-            <span
-              style={{ fontWeight: 600, fontSize: '0.9rem', color: '#e2e8f0' }}
-            >
-              Sem Estágio
-            </span>
-          </div>
-          <span
-            style={{
-              fontSize: '0.72rem',
-              padding: '0.15rem 0.5rem',
-              backgroundColor: 'rgba(255,255,255,0.06)',
-              borderRadius: '12px',
-              color: '#9ca3af',
-              fontWeight: 600,
-            }}
-          >
-            {filteredUnassigned.length}
-          </span>
-        </div>
+      <UnassignedColumn
+        unassigned={unassigned}
+        filtered={unassigned.filter(filterContact)}
+        isOver={dragOverStageId === 'unassigned'}
+        handlers={handlers}
+      />
 
-        <div
-          className="custom-scrollbar"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.75rem',
-            overflowY: 'auto',
-            flex: 1,
-            minHeight: '120px',
-          }}
-        >
-          {filteredUnassigned.map((contact) => (
-            <KanbanCard
-              key={contact.id}
-              contact={contact}
-              stageId={null}
-              stageColor="#6b7280"
-              onDragStart={onDragStart}
-              onDragEnd={onDragEnd}
-              onSelect={onSelectLead}
-              onOpenChat={onOpenChat}
-            />
-          ))}
-          {filteredUnassigned.length === 0 && (
-            <div
-              style={{
-                textAlign: 'center',
-                color: '#4b5563',
-                fontSize: '0.76rem',
-                padding: '2.5rem 0.5rem',
-                border: '1px dashed rgba(255,255,255,0.04)',
-                borderRadius: '8px',
-              }}
-            >
-              {unassigned.length > 0
-                ? 'Nenhum lead com o filtro atual.'
-                : 'Arraste um contato aqui para retirá-lo do funil.'}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {stages.map((stage) => {
-        const filteredContacts = stage.contacts.filter(filterContact);
-        const colValueSum = filteredContacts.reduce(
-          (acc, c) => acc + (Number(c.value) || 0),
-          0
-        );
-        const isOverThis = dragOverStageId === stage.id;
-
-        return (
-          <div
-            key={stage.id}
-            onDragOver={(e) => onDragOver(e, stage.id)}
-            onDragLeave={onDragLeave}
-            onDrop={(e) => onDrop(e, stage.id)}
-            className="kanban-col custom-scrollbar"
-            style={{
-              flexShrink: 0,
-              width: '310px',
-              backgroundColor: isOverThis
-                ? `${stage.color}10`
-                : 'rgba(255,255,255,0.02)',
-              border: isOverThis
-                ? `2px solid ${stage.color}`
-                : '1px solid rgba(255,255,255,0.06)',
-              borderRadius: '14px',
-              padding: '1rem',
-              maxHeight: '75vh',
-              display: 'flex',
-              flexDirection: 'column',
-              boxShadow: isOverThis ? `0 0 20px ${stage.color}25` : 'none',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'flex-start',
-                marginBottom: '0.85rem',
-              }}
-            >
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
-              >
-                <div
-                  style={{
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '50%',
-                    backgroundColor: stage.color,
-                    boxShadow: `0 0 8px ${stage.color}80`,
-                  }}
-                />
-                <div>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      fontSize: '0.92rem',
-                      color: 'white',
-                      display: 'block',
-                    }}
-                  >
-                    {stage.name}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      color: stage.color,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {formatCurrency(colValueSum)}
-                  </span>
-                </div>
-              </div>
-
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.72rem',
-                    padding: '0.15rem 0.5rem',
-                    backgroundColor: `${stage.color}20`,
-                    borderRadius: '12px',
-                    color: stage.color,
-                    fontWeight: 700,
-                  }}
-                >
-                  {filteredContacts.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onQuickAddInStage(stage.id)}
-                  title={`Adicionar lead em ${stage.name}`}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#9ca3af',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: 2,
-                    borderRadius: 4,
-                  }}
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-            </div>
-
-            <div
-              className="custom-scrollbar"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.75rem',
-                overflowY: 'auto',
-                flex: 1,
-                minHeight: '120px',
-              }}
-            >
-              {filteredContacts.map((contact) => (
-                <KanbanCard
-                  key={contact.id}
-                  contact={contact}
-                  stageId={stage.id}
-                  stageColor={stage.color}
-                  onDragStart={onDragStart}
-                  onDragEnd={onDragEnd}
-                  onSelect={onSelectLead}
-                  onOpenChat={onOpenChat}
-                />
-              ))}
-              {filteredContacts.length === 0 && (
-                <div
-                  style={{
-                    textAlign: 'center',
-                    color: '#4b5563',
-                    fontSize: '0.76rem',
-                    padding: '3rem 1rem',
-                    border: '1px dashed rgba(255,255,255,0.04)',
-                    borderRadius: '10px',
-                  }}
-                >
-                  Arraste contatos para esta etapa.
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
+      {stages.map((stage) => (
+        <StageColumn
+          key={stage.id}
+          stage={stage}
+          filteredContacts={stage.contacts.filter(filterContact)}
+          isOver={dragOverStageId === stage.id}
+          onQuickAddInStage={onQuickAddInStage}
+          handlers={handlers}
+        />
+      ))}
     </div>
   );
 }

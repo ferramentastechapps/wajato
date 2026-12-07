@@ -3,6 +3,98 @@
 import React, { useState } from 'react';
 import { AlertCircle, UserCheck } from 'lucide-react';
 
+interface UserFormState {
+  username: string;
+  email: string;
+  name: string;
+  password: string;
+  role: string;
+}
+
+function CompanyUserFieldsGrid({
+  userForm,
+  onPatch,
+}: {
+  userForm: UserFormState;
+  onPatch: (patch: Partial<UserFormState>) => void;
+}) {
+  const labelStyle: React.CSSProperties = {
+    fontSize: '0.75rem',
+    color: '#94a3b8',
+    display: 'block',
+    marginBottom: '0.25rem',
+  };
+  return (
+    <>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.75rem',
+        }}
+      >
+        <div>
+          <label style={labelStyle}>Nome Completo</label>
+          <input
+            type="text"
+            className="input-control"
+            placeholder="Ex: João Silva"
+            value={userForm.name}
+            onChange={(e) => onPatch({ name: e.target.value })}
+            required
+            style={{ width: '100%', fontSize: '0.8rem' }}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>Nome de Usuário (Login)</label>
+          <input
+            type="text"
+            className="input-control"
+            placeholder="Ex: joao.empresa"
+            value={userForm.username}
+            onChange={(e) => onPatch({ username: e.target.value })}
+            required
+            style={{ width: '100%', fontSize: '0.8rem' }}
+          />
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1.2fr 1fr',
+          gap: '0.75rem',
+        }}
+      >
+        <div>
+          <label style={labelStyle}>E-mail de Acesso</label>
+          <input
+            type="email"
+            className="input-control"
+            placeholder="Ex: joao@empresa.com"
+            value={userForm.email}
+            onChange={(e) => onPatch({ email: e.target.value })}
+            required
+            style={{ width: '100%', fontSize: '0.8rem' }}
+          />
+        </div>
+        <div>
+          <label style={labelStyle}>Senha Inicial</label>
+          <input
+            type="password"
+            className="input-control"
+            placeholder="Mínimo 6 caracteres"
+            value={userForm.password}
+            onChange={(e) => onPatch({ password: e.target.value })}
+            required
+            style={{ width: '100%', fontSize: '0.8rem' }}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function CompanyUserForm({
   companyId,
   onCreated,
@@ -10,7 +102,7 @@ export function CompanyUserForm({
   companyId: string;
   onCreated: () => void;
 }) {
-  const [userForm, setUserForm] = useState({
+  const [userForm, setUserForm] = useState<UserFormState>({
     username: '',
     email: '',
     name: '',
@@ -28,15 +120,10 @@ export function CompanyUserForm({
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...userForm,
-          companyId,
-        }),
+        body: JSON.stringify({ ...userForm, companyId }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || 'Erro ao criar usuário');
-      }
+      if (!res.ok) throw new Error(data.message || 'Erro ao criar usuário');
       setUserForm({
         username: '',
         email: '',
@@ -45,8 +132,10 @@ export function CompanyUserForm({
         role: 'OPERATOR',
       });
       onCreated();
-    } catch (err: any) {
-      setUserError(err.message || 'Erro ao cadastrar usuário');
+    } catch (err: unknown) {
+      setUserError(
+        err instanceof Error ? err.message : 'Erro ao cadastrar usuário'
+      );
     } finally {
       setUserSubmitting(false);
     }
@@ -101,115 +190,10 @@ export function CompanyUserForm({
         onSubmit={handleCreateUser}
         style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
       >
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '0.75rem',
-          }}
-        >
-          <div>
-            <label
-              style={{
-                fontSize: '0.75rem',
-                color: '#94a3b8',
-                display: 'block',
-                marginBottom: '0.25rem',
-              }}
-            >
-              Nome Completo
-            </label>
-            <input
-              type="text"
-              className="input-control"
-              placeholder="Ex: João Silva"
-              value={userForm.name}
-              onChange={(e) =>
-                setUserForm({ ...userForm, name: e.target.value })
-              }
-              required
-              style={{ width: '100%', fontSize: '0.8rem' }}
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                fontSize: '0.75rem',
-                color: '#94a3b8',
-                display: 'block',
-                marginBottom: '0.25rem',
-              }}
-            >
-              Nome de Usuário (Login)
-            </label>
-            <input
-              type="text"
-              className="input-control"
-              placeholder="Ex: joao.empresa"
-              value={userForm.username}
-              onChange={(e) =>
-                setUserForm({ ...userForm, username: e.target.value })
-              }
-              required
-              style={{ width: '100%', fontSize: '0.8rem' }}
-            />
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1.2fr 1fr',
-            gap: '0.75rem',
-          }}
-        >
-          <div>
-            <label
-              style={{
-                fontSize: '0.75rem',
-                color: '#94a3b8',
-                display: 'block',
-                marginBottom: '0.25rem',
-              }}
-            >
-              E-mail de Acesso
-            </label>
-            <input
-              type="email"
-              className="input-control"
-              placeholder="Ex: joao@empresa.com"
-              value={userForm.email}
-              onChange={(e) =>
-                setUserForm({ ...userForm, email: e.target.value })
-              }
-              required
-              style={{ width: '100%', fontSize: '0.8rem' }}
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                fontSize: '0.75rem',
-                color: '#94a3b8',
-                display: 'block',
-                marginBottom: '0.25rem',
-              }}
-            >
-              Senha Inicial
-            </label>
-            <input
-              type="password"
-              className="input-control"
-              placeholder="Mínimo 6 caracteres"
-              value={userForm.password}
-              onChange={(e) =>
-                setUserForm({ ...userForm, password: e.target.value })
-              }
-              required
-              style={{ width: '100%', fontSize: '0.8rem' }}
-            />
-          </div>
-        </div>
+        <CompanyUserFieldsGrid
+          userForm={userForm}
+          onPatch={(patch) => setUserForm((prev) => ({ ...prev, ...patch }))}
+        />
 
         <div
           style={{
