@@ -1,6 +1,15 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { logger } from '@/lib/logger';
+import {
+  createCrmStage,
+  deleteCrmStage,
+  moveContactBetweenStages,
+  persistStageMove,
+  postCrmContactAction,
+  toLogError,
+} from './crm-helpers';
 import type { Contact, PipelineMetrics, Stage } from './crm-types';
 
 export interface SaveLeadPayload {
@@ -22,6 +31,15 @@ export interface QuickAddLeadPayload {
   stageId: string | null;
 }
 
+function setIfChanged<T>(
+  setter: React.Dispatch<React.SetStateAction<T>>,
+  next: T
+) {
+  setter((prev) =>
+    JSON.stringify(prev) !== JSON.stringify(next) ? next : prev
+  );
+}
+
 export function useCrmData() {
   const [stages, setStages] = useState<Stage[]>([]);
   const [unassigned, setUnassigned] = useState<Contact[]>([]);
@@ -41,36 +59,21 @@ export function useCrmData() {
     if (options?.background && isDraggingRef.current) return;
     try {
       const response = await fetch('/api/crm/stages');
-      if (response.ok) {
-        const data = await response.json();
-        const nextStages: Stage[] = data.stages || [];
-        const nextUnassigned: Contact[] = data.unassignedContacts || [];
-        if (options?.background) {
-          setStages((prev) =>
-            JSON.stringify(prev) !== JSON.stringify(nextStages)
-              ? nextStages
-              : prev
-          );
-          setUnassigned((prev) =>
-            JSON.stringify(prev) !== JSON.stringify(nextUnassigned)
-              ? nextUnassigned
-              : prev
-          );
-          if (data.metrics) {
-            setMetrics((prev) =>
-              JSON.stringify(prev) !== JSON.stringify(data.metrics)
-                ? data.metrics
-                : prev
-            );
-          }
-        } else {
-          setStages(nextStages);
-          setUnassigned(nextUnassigned);
-          if (data.metrics) setMetrics(data.metrics);
-        }
+      if (!response.ok) return;
+      const data = await response.json();
+      const nextStages: Stage[] = data.stages || [];
+      const nextUnassigned: Contact[] = data.unassignedContacts || [];
+      if (options?.background) {
+        setIfChanged(setStages, nextStages);
+        setIfChanged(setUnassigned, nextUnassigned);
+        if (data.metrics) setIfChanged(setMetrics, data.metrics);
+      } else {
+        setStages(nextStages);
+        setUnassigned(nextUnassigned);
+        if (data.metrics) setMetrics(data.metrics);
       }
     } catch (err) {
-      console.error('Erro ao buscar dados do CRM:', err);
+      logger.error('Erro ao buscar dados do CRM:', toLogError(err));
     } finally {
       setLoading(false);
     }
@@ -128,135 +131,44 @@ export function useCrmData() {
     const contactId = e.dataTransfer.getData('text/plain') || draggedContactId;
     if (!contactId) return;
 
-    let movedContact: Contact | undefined;
-    const updatedStages = stages.map((stage) => {
-      const found = stage.contacts.find((c) => c.id === contactId);
-      if (found) {
-        movedContact = found;
-        return {
-          ...stage,
-          contacts: stage.contacts.filter((c) => c.id !== contactId),
-        };
-      }
-      return stage;
+    const moved = moveContactBetweenStages({
+      stages,
+      unassigned,
+      contactId,
+      targetStageId,
+    });
+    if (!moved) return;
+
+    setStages(moved.updatedStages);
+    setUnassigned(moved.updatedUnassigned);
+    setDraggedContactId(null);
+    await persistStageMove({
+      contactId,
+      targetStageId,
+      onSettled: fetchCrmData,
+    });
+  };
+
+  const saveLeadDetails = (payload: SaveLeadPayload) =>
+    postCrmContactAction({
+      body: { action: 'UPDATE_CONTACT', ...payload },
+      fallbackError: 'Erro ao atualizar lead.',
+      connectionError: 'Erro de conexão ao salvar lead.',
+      onSuccess: fetchCrmData,
     });
 
-    let updatedUnassigned = unassigned;
-    if (!movedContact) {
-      movedContact = unassigned.find((c) => c.id === contactId);
-      if (movedContact) {
-        updatedUnassigned = unassigned.filter((c) => c.id !== contactId);
-      }
-    }
-    if (!movedContact) return;
+  const quickAddLead = (payload: QuickAddLeadPayload) =>
+    postCrmContactAction({
+      body: { action: 'QUICK_ADD_LEAD', ...payload },
+      fallbackError: 'Erro ao criar lead.',
+      connectionError: 'Erro de conexão ao criar lead.',
+      onSuccess: fetchCrmData,
+    });
 
-    if (targetStageId === null) {
-      updatedUnassigned = [movedContact, ...updatedUnassigned];
-    } else {
-      updatedStages.forEach((stage) => {
-        if (stage.id === targetStageId) {
-          stage.contacts = [movedContact!, ...stage.contacts];
-        }
-      });
-    }
+  const addStage = (name: string, color: string, order: number) =>
+    createCrmStage({ name, color, order, onSuccess: fetchCrmData });
 
-    setStages(updatedStages);
-    setUnassigned(updatedUnassigned);
-    setDraggedContactId(null);
-
-    try {
-      await fetch('/api/crm/stages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'MOVE',
-          contactId,
-          stageId: targetStageId,
-        }),
-      });
-      fetchCrmData();
-    } catch (err) {
-      console.error('Erro ao salvar movimentação:', err);
-      fetchCrmData();
-    }
-  };
-
-  const saveLeadDetails = async (payload: SaveLeadPayload) => {
-    try {
-      const response = await fetch('/api/crm/stages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'UPDATE_CONTACT', ...payload }),
-      });
-      if (response.ok) {
-        fetchCrmData();
-        return true;
-      }
-      const data = await response.json();
-      alert(data.message || 'Erro ao atualizar lead.');
-      return false;
-    } catch (err) {
-      console.error(err);
-      alert('Erro de conexão ao salvar lead.');
-      return false;
-    }
-  };
-
-  const quickAddLead = async (payload: QuickAddLeadPayload) => {
-    try {
-      const response = await fetch('/api/crm/stages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'QUICK_ADD_LEAD', ...payload }),
-      });
-      if (response.ok) {
-        fetchCrmData();
-        return true;
-      }
-      const data = await response.json();
-      alert(data.message || 'Erro ao criar lead.');
-      return false;
-    } catch (err) {
-      console.error(err);
-      alert('Erro de conexão ao criar lead.');
-      return false;
-    }
-  };
-
-  const addStage = async (name: string, color: string, order: number) => {
-    try {
-      const response = await fetch('/api/crm/stages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, color, order }),
-      });
-      if (response.ok) {
-        fetchCrmData();
-        return true;
-      }
-    } catch (err) {
-      console.error(err);
-    }
-    return false;
-  };
-
-  const deleteStage = async (id: string) => {
-    if (
-      !confirm(
-        'Excluir este estágio? Os contatos contidos nele voltarão para "Inbox / Sem Estágio".'
-      )
-    ) {
-      return;
-    }
-    try {
-      const response = await fetch(`/api/crm/stages?id=${id}`, {
-        method: 'DELETE',
-      });
-      if (response.ok) fetchCrmData();
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  const deleteStage = (id: string) => deleteCrmStage(id, fetchCrmData);
 
   return {
     stages,

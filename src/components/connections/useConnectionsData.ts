@@ -1,9 +1,78 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { logger } from '@/lib/logger';
 import type { CompanyOption, Instance, ProxyOption } from './connections-types';
 import { useInstanceToggles } from './useInstanceToggles';
 import { usePairingCode } from './usePairingCode';
+
+function toLogError(err: unknown): Error | Record<string, string> {
+  return err instanceof Error ? err : { error: String(err) };
+}
+
+function mergeOrderedInstances(prev: Instance[], data: Instance[]): Instance[] {
+  if (prev.length === 0) {
+    return [...data].sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
+  }
+  const orderMap = new Map(prev.map((inst, idx) => [inst.name, idx]));
+  return [...data].sort((a, b) => {
+    const indexA = orderMap.get(a.name) ?? 9999;
+    const indexB = orderMap.get(b.name) ?? 9999;
+    if (indexA !== indexB) return indexA - indexB;
+    return a.name.localeCompare(b.name, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+  });
+}
+
+function formatProxyUrl(rawProxy: string): string {
+  const formattedProxy = rawProxy.trim();
+  if (
+    !formattedProxy ||
+    formattedProxy.startsWith('http://') ||
+    formattedProxy.startsWith('https://') ||
+    formattedProxy.startsWith('socks5://')
+  ) {
+    return formattedProxy;
+  }
+  const parts = formattedProxy.split(':');
+  return parts.length === 4
+    ? `http://${parts[2]}:${parts[3]}@${parts[0]}:${parts[1]}`
+    : `http://${formattedProxy}`;
+}
+
+async function loadCompaniesList(): Promise<CompanyOption[] | null> {
+  try {
+    const res = await fetch('/api/companies');
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data.companies || []).map((c: CompanyOption) => ({
+      id: c.id,
+      name: c.name,
+    }));
+  } catch (err) {
+    logger.error('Erro ao buscar empresas:', toLogError(err));
+    return null;
+  }
+}
+
+async function loadActiveProxiesList(): Promise<ProxyOption[] | null> {
+  try {
+    const res = await fetch('/api/proxies');
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.filter((p: ProxyOption & { isActive?: boolean }) => p.isActive);
+  } catch (err) {
+    logger.error('Erro ao buscar proxies:', toLogError(err));
+    return null;
+  }
+}
 
 export function useConnectionsData() {
   const [instances, setInstances] = useState<Instance[]>([]);
@@ -17,63 +86,23 @@ export function useConnectionsData() {
       const res = await fetch('/api/whatsapp/instances');
       if (res.ok) {
         const data: Instance[] = await res.json();
-        setInstances((prev) => {
-          if (prev.length === 0) {
-            return [...data].sort((a, b) =>
-              a.name.localeCompare(b.name, undefined, {
-                numeric: true,
-                sensitivity: 'base',
-              })
-            );
-          }
-          const orderMap = new Map(prev.map((inst, idx) => [inst.name, idx]));
-          return [...data].sort((a, b) => {
-            const indexA = orderMap.get(a.name) ?? 9999;
-            const indexB = orderMap.get(b.name) ?? 9999;
-            if (indexA !== indexB) return indexA - indexB;
-            return a.name.localeCompare(b.name, undefined, {
-              numeric: true,
-              sensitivity: 'base',
-            });
-          });
-        });
+        setInstances((prev) => mergeOrderedInstances(prev, data));
       }
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao buscar instâncias:', toLogError(err));
     } finally {
       setLoading(false);
     }
   };
 
   const fetchCompanies = async () => {
-    try {
-      const res = await fetch('/api/companies');
-      if (res.ok) {
-        const data = await res.json();
-        setCompanies(
-          (data.companies || []).map((c: CompanyOption) => ({
-            id: c.id,
-            name: c.name,
-          }))
-        );
-      }
-    } catch (err) {
-      console.error('Erro ao buscar empresas:', err);
-    }
+    const list = await loadCompaniesList();
+    if (list) setCompanies(list);
   };
 
   const fetchAvailableProxies = async () => {
-    try {
-      const res = await fetch('/api/proxies');
-      if (res.ok) {
-        const data = await res.json();
-        setAvailableProxies(
-          data.filter((p: ProxyOption & { isActive?: boolean }) => p.isActive)
-        );
-      }
-    } catch (err) {
-      console.error('Erro ao buscar proxies:', err);
-    }
+    const list = await loadActiveProxiesList();
+    if (list) setAvailableProxies(list);
   };
 
   useEffect(() => {
@@ -88,19 +117,7 @@ export function useConnectionsData() {
   const pairing = usePairingCode();
 
   const handleUpdateProxy = async (name: string, rawProxy: string) => {
-    let formattedProxy = rawProxy.trim();
-    if (
-      formattedProxy &&
-      !formattedProxy.startsWith('http://') &&
-      !formattedProxy.startsWith('https://') &&
-      !formattedProxy.startsWith('socks5://')
-    ) {
-      const parts = formattedProxy.split(':');
-      formattedProxy =
-        parts.length === 4
-          ? `http://${parts[2]}:${parts[3]}@${parts[0]}:${parts[1]}`
-          : `http://${formattedProxy}`;
-    }
+    const formattedProxy = formatProxyUrl(rawProxy);
     setActionLoading(name);
     try {
       const res = await fetch(`/api/whatsapp/instances/${name}`, {
@@ -114,7 +131,7 @@ export function useConnectionsData() {
       }
       alert('Erro ao atualizar proxy da conexão.');
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao atualizar proxy:', toLogError(err));
       alert('Erro de conexão ao atualizar proxy.');
     } finally {
       setActionLoading(null);
@@ -128,7 +145,7 @@ export function useConnectionsData() {
       await fetch(`/api/whatsapp/instances/${name}`);
       await fetchInstances();
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao atualizar instância:', toLogError(err));
     } finally {
       setActionLoading(null);
     }
@@ -140,13 +157,12 @@ export function useConnectionsData() {
     try {
       await fetch(`/api/whatsapp/instances/${name}/logout`, { method: 'POST' });
       pairing.setPairingCodes((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
+        const { [name]: _removed, ...rest } = prev;
+        return rest;
       });
       await fetchInstances();
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao desconectar instância:', toLogError(err));
     } finally {
       setActionLoading(null);
     }
@@ -165,7 +181,7 @@ export function useConnectionsData() {
       await fetch(`/api/whatsapp/instances/${name}`, { method: 'DELETE' });
       await fetchInstances();
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao excluir instância:', toLogError(err));
     } finally {
       setActionLoading(null);
     }
@@ -180,7 +196,7 @@ export function useConnectionsData() {
       if (res.ok) await fetchInstances();
       else alert('Falha ao sincronizar status da instância');
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao sincronizar instância:', toLogError(err));
       alert('Erro ao sincronizar');
     } finally {
       setActionLoading(null);

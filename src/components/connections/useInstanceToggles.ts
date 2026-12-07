@@ -1,7 +1,67 @@
 'use client';
 
 import { useState } from 'react';
+import { logger } from '@/lib/logger';
 import type { Instance } from './connections-types';
+
+function toLogError(err: unknown): Error | Record<string, string> {
+  return err instanceof Error ? err : { error: String(err) };
+}
+
+function omitRecordKey(
+  record: Record<string, boolean>,
+  key: string
+): Record<string, boolean> {
+  const { [key]: _removed, ...rest } = record;
+  return rest;
+}
+
+function patchInstanceSettings(
+  name: string,
+  payload: Record<string, unknown>
+): Promise<Response> {
+  return fetch(`/api/whatsapp/instances/${name}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+function buildOfficialState({
+  prev,
+  name,
+  value,
+  companyId,
+  instances,
+}: {
+  prev: Record<string, boolean>;
+  name: string;
+  value: boolean;
+  companyId: string | null;
+  instances: Instance[];
+}): Record<string, boolean> {
+  const next = { ...prev, [name]: value };
+  if (value && companyId) {
+    for (const other of instances) {
+      if (other.name !== name && other.companyId === companyId) {
+        next[other.name] = false;
+      }
+    }
+  }
+  return next;
+}
+
+async function createAutoWarmupCampaign(name: string): Promise<void> {
+  try {
+    await fetch('/api/warmup/auto-create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instanceName: name }),
+    });
+  } catch (err) {
+    logger.error('Erro ao criar campanha automática:', toLogError(err));
+  }
+}
 
 export function useInstanceToggles(
   instances: Instance[],
@@ -33,17 +93,9 @@ export function useInstanceToggles(
     setAllowCampaignsState((prev) => ({ ...prev, [name]: value }));
     setSavingAllowCampaigns((prev) => ({ ...prev, [name]: true }));
     const clearKey = () =>
-      setAllowCampaignsState((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
-      });
+      setAllowCampaignsState((prev) => omitRecordKey(prev, name));
     try {
-      const res = await fetch(`/api/whatsapp/instances/${name}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowCampaigns: value }),
-      });
+      const res = await patchInstanceSettings(name, { allowCampaigns: value });
       if (!res.ok) {
         clearKey();
         const data = await res.json();
@@ -65,24 +117,12 @@ export function useInstanceToggles(
     value: boolean,
     companyId: string | null
   ) => {
-    setIsOfficialState((prev) => {
-      const next = { ...prev, [name]: value };
-      if (value && companyId) {
-        for (const other of instances) {
-          if (other.name !== name && other.companyId === companyId) {
-            next[other.name] = false;
-          }
-        }
-      }
-      return next;
-    });
+    setIsOfficialState((prev) =>
+      buildOfficialState({ prev, name, value, companyId, instances })
+    );
     setSavingIsOfficial((prev) => ({ ...prev, [name]: true }));
     try {
-      const res = await fetch(`/api/whatsapp/instances/${name}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isOfficial: value }),
-      });
+      const res = await patchInstanceSettings(name, { isOfficial: value });
       if (!res.ok) {
         const data = await res.json();
         alert(data.error || 'Erro ao atualizar instância oficial.');
@@ -101,33 +141,15 @@ export function useInstanceToggles(
     setAutoWarmupState((prev) => ({ ...prev, [name]: value }));
     setSavingAutoWarmup((prev) => ({ ...prev, [name]: true }));
     const clearKey = () =>
-      setAutoWarmupState((prev) => {
-        const next = { ...prev };
-        delete next[name];
-        return next;
-      });
+      setAutoWarmupState((prev) => omitRecordKey(prev, name));
     try {
-      const res = await fetch(`/api/whatsapp/instances/${name}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ autoWarmup: value }),
-      });
+      const res = await patchInstanceSettings(name, { autoWarmup: value });
       if (!res.ok) {
         clearKey();
         const data = await res.json();
         alert(data.error || 'Erro ao atualizar auto-aquecimento.');
       } else {
-        if (value) {
-          try {
-            await fetch('/api/warmup/auto-create', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ instanceName: name }),
-            });
-          } catch (err) {
-            console.error('Erro ao criar campanha automática:', err);
-          }
-        }
+        if (value) await createAutoWarmupCampaign(name);
         await fetchInstances();
         clearKey();
       }
@@ -145,10 +167,8 @@ export function useInstanceToggles(
   ) => {
     setSavingCompany((prev) => ({ ...prev, [name]: true }));
     try {
-      const res = await fetch(`/api/whatsapp/instances/${name}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ companyId: companyId || null }),
+      const res = await patchInstanceSettings(name, {
+        companyId: companyId || null,
       });
       if (res.ok) await fetchInstances();
       else {
@@ -156,7 +176,7 @@ export function useInstanceToggles(
         alert(data.error || 'Erro ao vincular empresa à conexão.');
       }
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao vincular empresa à conexão:', toLogError(err));
       alert('Erro de conexão ao vincular empresa.');
     } finally {
       setSavingCompany((prev) => ({ ...prev, [name]: false }));
