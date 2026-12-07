@@ -2,10 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
-import { 
+import {
   Send, Plus, Trash2, Play, Pause, X, StopCircle,
   AlertCircle, Clock, Eye, Calendar, Smartphone,
-  Shuffle, RefreshCw, Coffee, Shield
+  Shuffle, RefreshCw, Coffee, Shield, Edit
 } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 
@@ -360,6 +360,7 @@ export default function CampaignsPage() {
                       {camp.status==='SENDING'&&<button onClick={()=>handleAction(camp.id,'PAUSE')} className="btn btn-secondary" style={{padding:'0.375rem 0.75rem',fontSize:'0.75rem',backgroundColor:'#d97706',color:'#fff',borderColor:'#d97706'}}><Pause size={12}/> Pausar</button>}
                       {(camp.status==='SENDING'||camp.status==='PAUSED')&&<button onClick={()=>handleAction(camp.id,'CANCEL')} className="btn btn-danger" style={{padding:'0.375rem 0.75rem',fontSize:'0.75rem'}}><StopCircle size={12}/> Cancelar</button>}
                       <Link href={`/campaigns/${camp.id}`} className="btn btn-secondary" style={{padding:'0.375rem 0.75rem',fontSize:'0.75rem'}}><Eye size={12}/> Detalhes</Link>
+                      {camp.status!=='COMPLETED'&&camp.status!=='CANCELLED'&&<Link href={`/campaigns/edit/${camp.id}`} className="btn btn-secondary" style={{padding:'0.375rem 0.75rem',fontSize:'0.75rem'}}><Edit size={12}/> Editar</Link>}
                       <button onClick={()=>handleDelete(camp.id)} className="btn btn-secondary" style={{padding:'0.375rem',color:'#ef4444'}} disabled={camp.status==='SENDING'}><Trash2 size={12}/></button>
                     </div>
                   </div>

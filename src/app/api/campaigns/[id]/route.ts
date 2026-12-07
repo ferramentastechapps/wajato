@@ -32,7 +32,10 @@ export async function GET(
     });
 
     if (!campaign) {
-      return NextResponse.json({ message: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { message: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json({ success: true, campaign });
@@ -65,11 +68,75 @@ export async function DELETE(
       where: { id },
     });
 
-    return NextResponse.json({ success: true, message: 'Campanha excluída com sucesso' });
+    return NextResponse.json({
+      success: true,
+      message: 'Campanha excluída com sucesso',
+    });
   } catch (error: any) {
     console.error('Erro ao excluir campanha:', error);
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    }
+
+    const { id } = await params;
+    const body = await request.json();
+
+    const {
+      name,
+      templateId,
+      groupId,
+      segmentId,
+      companyId,
+      delayMin,
+      delayMax,
+      batchSize,
+      batchCooldown,
+      startHour,
+      endHour,
+      allowedDays,
+      instanceMode,
+      instanceNames,
+    } = body;
+
+    const updated = await prisma.campaign.update({
+      where: { id },
+      data: {
+        name,
+        templateId,
+        groupId: groupId || null,
+        segmentId: segmentId || null,
+        companyId: companyId || null,
+        delayMin,
+        delayMax,
+        batchSize,
+        batchCooldown,
+        startHour,
+        endHour,
+        allowedDays,
+        instanceMode,
+        instanceNames: instanceNames || [],
+        updatedAt: new Date(),
+      },
+    });
+
+    return NextResponse.json({ success: true, campaign: updated });
+  } catch (error: any) {
+    console.error('Erro ao atualizar campanha:', error);
+    return NextResponse.json(
+      { error: 'Erro ao atualizar campanha' },
       { status: 500 }
     );
   }
