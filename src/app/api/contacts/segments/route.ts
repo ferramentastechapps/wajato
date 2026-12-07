@@ -1,7 +1,15 @@
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
-import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
+import { getSessionUser } from '@/lib/auth';
+import { logger } from '@/lib/logger';
+import {
+  countLinkedCampaignsForSegment,
+  deleteContactSegmentRecord,
+  findContactSegmentByName,
+  listContactSegments,
+  saveContactSegment,
+} from '@/lib/repositories/contact-repository';
 
 const segmentSchema = z.object({
   id: z.string().uuid().optional().nullable(),
@@ -11,9 +19,17 @@ const segmentSchema = z.object({
     groupId: z.string().uuid().optional().nullable(),
     tags: z.array(z.string()).default([]),
     excludedTags: z.array(z.string()).default([]),
-    engagement: z.enum(['ALL', 'READ', 'DELIVERED', 'UNENGAGED']).default('ALL'),
+    engagement: z
+      .enum(['ALL', 'READ', 'DELIVERED', 'UNENGAGED'])
+      .default('ALL'),
   }),
 });
+
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
+}
 
 export async function GET() {
   try {
@@ -22,13 +38,10 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const segments = await prisma.contactSegment.findMany({
-      orderBy: { createdAt: 'desc' },
-    });
-
+    const segments = await listContactSegments();
     return NextResponse.json({ success: true, segments });
-  } catch (error: any) {
-    console.error('Erro ao listar segmentos:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao listar segmentos', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -45,7 +58,6 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const result = segmentSchema.safeParse(body);
-
     if (!result.success) {
       return NextResponse.json(
         { message: result.error.issues[0].message },
@@ -54,41 +66,25 @@ export async function POST(request: Request) {
     }
 
     const { id, name, description, filters } = result.data;
-
-    let segment;
-    if (id) {
-      segment = await prisma.contactSegment.update({
-        where: { id },
-        data: {
-          name,
-          description,
-          filters: filters as any,
-        },
-      });
-    } else {
-      // Evita nomes duplicados
-      const existing = await prisma.contactSegment.findUnique({
-        where: { name },
-      });
+    if (!id) {
+      const existing = await findContactSegmentByName(name);
       if (existing) {
         return NextResponse.json(
           { message: 'Já existe um segmento com esse nome' },
           { status: 400 }
         );
       }
-
-      segment = await prisma.contactSegment.create({
-        data: {
-          name,
-          description,
-          filters: filters as any,
-        },
-      });
     }
 
+    const segment = await saveContactSegment({
+      id,
+      name,
+      description,
+      filters: filters as Prisma.InputJsonValue,
+    });
     return NextResponse.json({ success: true, segment });
-  } catch (error: any) {
-    console.error('Erro ao salvar segmento:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao salvar segmento', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -105,7 +101,6 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (!id) {
       return NextResponse.json(
         { message: 'ID do segmento não informado' },
@@ -113,25 +108,23 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Verifica se há campanhas vinculadas a esse segmento antes de excluir
-    const linkedCampaigns = await prisma.campaign.count({
-      where: { segmentId: id },
-    });
-
+    const linkedCampaigns = await countLinkedCampaignsForSegment(id);
     if (linkedCampaigns > 0) {
       return NextResponse.json(
-        { message: 'Não é possível excluir um segmento vinculado a campanhas' },
+        {
+          message: 'Não é possível excluir um segmento vinculado a campanhas',
+        },
         { status: 400 }
       );
     }
 
-    await prisma.contactSegment.delete({
-      where: { id },
+    await deleteContactSegmentRecord(id);
+    return NextResponse.json({
+      success: true,
+      message: 'Segmento excluído com sucesso',
     });
-
-    return NextResponse.json({ success: true, message: 'Segmento excluído com sucesso' });
-  } catch (error: any) {
-    console.error('Erro ao excluir segmento:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao excluir segmento', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

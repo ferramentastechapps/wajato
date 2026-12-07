@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import { listNamedContactsForDuplicates } from '@/lib/repositories/contact-repository';
 
 /**
  * GET /api/contacts/duplicates
@@ -14,27 +15,9 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    // Agrupa contatos por nome normalizado e busca grupos com mais de 1 contato
-    const allContacts = await prisma.contact.findMany({
-      where: {
-        name: { not: null },
-      },
-      select: {
-        id: true,
-        name: true,
-        phone: true,
-        tags: true,
-        groupId: true,
-        group: { select: { id: true, name: true } },
-        optOut: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: { name: 'asc' },
-    });
-
-    // Agrupa pelo nome normalizado (lowercase + trim)
+    const allContacts = await listNamedContactsForDuplicates();
     const byName: Record<string, typeof allContacts> = {};
+
     for (const contact of allContacts) {
       if (!contact.name) continue;
       const normalizedName = contact.name.trim().toLowerCase();
@@ -42,7 +25,6 @@ export async function GET() {
       byName[normalizedName].push(contact);
     }
 
-    // Filtra grupos com mais de um contato (duplicatas potenciais)
     const duplicateGroups = Object.entries(byName)
       .filter(([, contacts]) => contacts.length > 1)
       .map(([name, contacts]) => ({ name, contacts }));
@@ -53,8 +35,16 @@ export async function GET() {
       groups: duplicateGroups.length,
       duplicates: duplicateGroups,
     });
-  } catch (error: any) {
-    console.error('Erro ao buscar duplicatas:', error);
-    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao buscar duplicatas',
+      error instanceof Error
+        ? { message: error.message }
+        : { error: String(error) }
+    );
+    return NextResponse.json(
+      { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
   }
 }

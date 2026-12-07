@@ -1,9 +1,26 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  findContactNotesWithLogs,
+  updateContactNotes,
+} from '@/lib/repositories/contact-repository';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
+}
+
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
+}
+
+function getPrismaErrorCode(err: unknown): string | undefined {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    return String((err as { code?: unknown }).code);
+  }
+  return undefined;
 }
 
 /**
@@ -19,22 +36,21 @@ export async function PATCH(request: Request, { params }: RouteParams) {
     }
 
     const { id } = await params;
-    const body = await request.json();
-    const { notes } = body;
-
-    const contact = await prisma.contact.update({
-      where: { id },
-      data: { notes: notes ?? null },
-      select: { id: true, notes: true },
-    });
-
+    const { notes } = await request.json();
+    const contact = await updateContactNotes(id, notes ?? null);
     return NextResponse.json({ success: true, contact });
-  } catch (error: any) {
-    if (error.code === 'P2025') {
-      return NextResponse.json({ message: 'Contato não encontrado' }, { status: 404 });
+  } catch (error: unknown) {
+    if (getPrismaErrorCode(error) === 'P2025') {
+      return NextResponse.json(
+        { message: 'Contato não encontrado' },
+        { status: 404 }
+      );
     }
-    console.error('Erro ao salvar notas do contato:', error);
-    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+    logger.error('Erro ao salvar notas do contato', toErrorMeta(error));
+    return NextResponse.json(
+      { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
   }
 }
 
@@ -42,7 +58,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
  * GET /api/contacts/[id]/notes
  * Retorna as notas e o histórico de mensagens enviadas ao contato
  */
-export async function GET(request: Request, { params }: RouteParams) {
+export async function GET(_request: Request, { params }: RouteParams) {
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -50,37 +66,20 @@ export async function GET(request: Request, { params }: RouteParams) {
     }
 
     const { id } = await params;
-
-    const contact = await prisma.contact.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        name: true,
-        notes: true,
-        logs: {
-          select: {
-            id: true,
-            status: true,
-            sentAt: true,
-            deliveredAt: true,
-            readAt: true,
-            campaign: {
-              select: { id: true, name: true },
-            },
-          },
-          orderBy: { sentAt: 'desc' },
-          take: 20,
-        },
-      },
-    });
-
+    const contact = await findContactNotesWithLogs(id);
     if (!contact) {
-      return NextResponse.json({ message: 'Contato não encontrado' }, { status: 404 });
+      return NextResponse.json(
+        { message: 'Contato não encontrado' },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json({ success: true, contact });
-  } catch (error: any) {
-    console.error('Erro ao buscar notas do contato:', error);
-    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error('Erro ao buscar notas do contato', toErrorMeta(error));
+    return NextResponse.json(
+      { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
   }
 }

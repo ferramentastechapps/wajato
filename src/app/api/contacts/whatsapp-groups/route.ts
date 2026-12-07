@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
+import { logger } from '@/lib/logger';
+
+interface GroupSizeCandidate {
+  id: string;
+  subject?: string;
+  desc?: string | null;
+  size?: number | null;
+  participants?: unknown[];
+}
 
 /**
  * GET /api/contacts/whatsapp-groups?instanceName=xxx
@@ -25,30 +34,37 @@ export async function GET(request: Request) {
       );
     }
 
-    // Verifica se a instância está conectada antes de tentar buscar grupos
     const state = await evolutionApi.getConnectionState(instanceName);
     if (state !== 'CONNECTED') {
       return NextResponse.json(
-        { message: `A instância "${instanceName}" não está conectada (estado atual: ${state})` },
+        {
+          message: `A instância "${instanceName}" não está conectada (estado atual: ${state})`,
+        },
         { status: 422 }
       );
     }
 
-    const groups = await evolutionApi.fetchGroups(instanceName);
+    const groups = (await evolutionApi.fetchGroups(
+      instanceName
+    )) as GroupSizeCandidate[];
 
-    // Normaliza e ordena por nome
     const normalized = groups
-      .map((g: any) => ({
+      .map((g) => ({
         id: g.id,
         subject: g.subject || g.id,
         desc: g.desc || null,
         size: g.size ?? g.participants?.length ?? null,
       }))
-      .sort((a: any, b: any) => a.subject.localeCompare(b.subject, 'pt'));
+      .sort((a, b) => a.subject.localeCompare(b.subject, 'pt'));
 
     return NextResponse.json({ success: true, groups: normalized });
-  } catch (error: any) {
-    console.error('Erro ao listar grupos WhatsApp:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao listar grupos WhatsApp',
+      error instanceof Error
+        ? { message: error.message }
+        : { error: String(error) }
+    );
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

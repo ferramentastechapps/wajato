@@ -1,7 +1,36 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  deleteChatbotRuleRecord,
+  findChatbotRuleByTrigger,
+  listChatbotRulesAndLogs,
+  saveChatbotRule,
+  SaveChatbotRuleInput,
+} from '@/lib/repositories/chatbot-repository';
 import { chatbotRuleSchema } from '@/lib/validation';
+
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
+}
+
+function validateRuleBusinessConstraints(
+  data: SaveChatbotRuleInput
+): string | null {
+  if (data.matchType === 'REGEX') {
+    try {
+      new RegExp(data.trigger);
+    } catch {
+      return 'Expressão regular inválida';
+    }
+  }
+  if (data.action !== 'TAG_ONLY' && !data.response?.trim()) {
+    return 'A mensagem de resposta é obrigatória para esta ação';
+  }
+  return null;
+}
 
 export async function GET() {
   try {
@@ -10,18 +39,10 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const rules = await prisma.chatbotRule.findMany({
-      orderBy: [{ priority: 'asc' }, { createdAt: 'desc' }],
-    });
-
-    const logs = await prisma.chatbotLog.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-
+    const { rules, logs } = await listChatbotRulesAndLogs();
     return NextResponse.json({ success: true, rules, logs });
-  } catch (error: any) {
-    console.error('Erro ao listar regras do chatbot:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao listar regras do chatbot', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -38,7 +59,6 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const result = chatbotRuleSchema.safeParse(body);
-
     if (!result.success) {
       return NextResponse.json(
         { message: result.error.issues[0].message },
@@ -46,74 +66,25 @@ export async function POST(request: Request) {
       );
     }
 
-    const { id, trigger, matchType, response, imageUrl, isActive, priority, category, action, autoTags } = result.data;
-
-    // Valida REGEX se matchType for REGEX
-    if (matchType === 'REGEX') {
-      try {
-        new RegExp(trigger);
-      } catch {
-        return NextResponse.json(
-          { message: 'Expressão regular inválida' },
-          { status: 400 }
-        );
-      }
+    const validationError = validateRuleBusinessConstraints(result.data);
+    if (validationError) {
+      return NextResponse.json({ message: validationError }, { status: 400 });
     }
 
-    // Ação TAG_ONLY não precisa de response
-    if (action !== 'TAG_ONLY' && !response?.trim()) {
-      return NextResponse.json(
-        { message: 'A mensagem de resposta é obrigatória para esta ação' },
-        { status: 400 }
-      );
-    }
-
-    let rule;
-    if (id) {
-      rule = await prisma.chatbotRule.update({
-        where: { id },
-        data: {
-          trigger,
-          matchType,
-          response: response || '',
-          imageUrl: imageUrl || null,
-          isActive,
-          priority: priority ?? 0,
-          category: category || null,
-          action: action || 'REPLY',
-          autoTags: autoTags || [],
-        },
-      });
-    } else {
-      // Evita triggers duplicados
-      const existing = await prisma.chatbotRule.findUnique({
-        where: { trigger },
-      });
+    if (!result.data.id) {
+      const existing = await findChatbotRuleByTrigger(result.data.trigger);
       if (existing) {
         return NextResponse.json(
           { message: 'Já existe uma regra cadastrada com essa palavra-chave' },
           { status: 400 }
         );
       }
-
-      rule = await (prisma.chatbotRule as any).create({
-        data: {
-          trigger,
-          matchType,
-          response: response || '',
-          imageUrl: imageUrl || null,
-          isActive,
-          priority: priority ?? 0,
-          category: category || null,
-          action: action || 'REPLY',
-          autoTags: autoTags || [],
-        },
-      });
     }
 
+    const rule = await saveChatbotRule(result.data);
     return NextResponse.json({ success: true, rule });
-  } catch (error: any) {
-    console.error('Erro ao salvar regra do chatbot:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao salvar regra do chatbot', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -130,7 +101,6 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (!id) {
       return NextResponse.json(
         { message: 'ID da regra não informado' },
@@ -138,13 +108,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    await prisma.chatbotRule.delete({
-      where: { id },
+    await deleteChatbotRuleRecord(id);
+    return NextResponse.json({
+      success: true,
+      message: 'Regra excluída com sucesso',
     });
-
-    return NextResponse.json({ success: true, message: 'Regra excluída com sucesso' });
-  } catch (error: any) {
-    console.error('Erro ao excluir regra do chatbot:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao excluir regra do chatbot', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

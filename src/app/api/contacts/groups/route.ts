@@ -1,6 +1,25 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  deleteContactGroup,
+  listContactGroups,
+  updateContactGroup,
+  upsertContactGroup,
+} from '@/lib/repositories/contact-repository';
+
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
+}
+
+function getPrismaErrorCode(err: unknown): string | undefined {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    return String((err as { code?: unknown }).code);
+  }
+  return undefined;
+}
 
 export async function GET() {
   try {
@@ -9,18 +28,10 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const groups = await prisma.contactGroup.findMany({
-      orderBy: { name: 'asc' },
-      include: {
-        _count: {
-          select: { contacts: true },
-        },
-      },
-    });
-
+    const groups = await listContactGroups();
     return NextResponse.json({ success: true, groups });
-  } catch (error: any) {
-    console.error('Erro ao listar grupos:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao listar grupos', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -36,7 +47,6 @@ export async function POST(request: Request) {
     }
 
     const { name, description } = await request.json();
-
     if (!name) {
       return NextResponse.json(
         { message: 'O nome do grupo é obrigatório' },
@@ -44,20 +54,10 @@ export async function POST(request: Request) {
       );
     }
 
-    const group = await prisma.contactGroup.upsert({
-      where: { name },
-      update: {
-        description: description || null,
-      },
-      create: {
-        name,
-        description: description || null,
-      },
-    });
-
+    const group = await upsertContactGroup(name, description);
     return NextResponse.json({ success: true, group });
-  } catch (error: any) {
-    console.error('Erro ao criar grupo:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao criar grupo', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -74,41 +74,46 @@ export async function PATCH(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (!id) {
-      return NextResponse.json({ message: 'ID do grupo não informado' }, { status: 400 });
+      return NextResponse.json(
+        { message: 'ID do grupo não informado' },
+        { status: 400 }
+      );
     }
 
     const { name, description } = await request.json();
-
     if (!name) {
-      return NextResponse.json({ message: 'Nome do grupo é obrigatório' }, { status: 400 });
+      return NextResponse.json(
+        { message: 'Nome do grupo é obrigatório' },
+        { status: 400 }
+      );
     }
 
-    const group = await prisma.contactGroup.update({
-      where: { id },
-      data: {
-        name,
-        description: description ?? null,
-      },
-      include: { _count: { select: { contacts: true } } },
-    });
-
+    const group = await updateContactGroup(id, name, description);
     return NextResponse.json({ success: true, group });
-  } catch (error: any) {
-    if (error.code === 'P2002') {
-      return NextResponse.json({ message: 'Já existe um grupo com este nome' }, { status: 409 });
+  } catch (error: unknown) {
+    const code = getPrismaErrorCode(error);
+    if (code === 'P2002') {
+      return NextResponse.json(
+        { message: 'Já existe um grupo com este nome' },
+        { status: 409 }
+      );
     }
-    if (error.code === 'P2025') {
-      return NextResponse.json({ message: 'Grupo não encontrado' }, { status: 404 });
+    if (code === 'P2025') {
+      return NextResponse.json(
+        { message: 'Grupo não encontrado' },
+        { status: 404 }
+      );
     }
-    console.error('Erro ao atualizar grupo:', error);
-    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+    logger.error('Erro ao atualizar grupo', toErrorMeta(error));
+    return NextResponse.json(
+      { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
   }
 }
 
 export async function DELETE(request: Request) {
-
   try {
     const user = await getSessionUser();
     if (!user) {
@@ -117,7 +122,6 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (!id) {
       return NextResponse.json(
         { message: 'ID do grupo não informado' },
@@ -125,14 +129,13 @@ export async function DELETE(request: Request) {
       );
     }
 
-    // Se deletar o grupo, os contatos vinculados a ele terão groupId setado como null (onDelete: SetNull no Prisma)
-    await prisma.contactGroup.delete({
-      where: { id },
+    await deleteContactGroup(id);
+    return NextResponse.json({
+      success: true,
+      message: 'Grupo excluído com sucesso',
     });
-
-    return NextResponse.json({ success: true, message: 'Grupo excluído com sucesso' });
-  } catch (error: any) {
-    console.error('Erro ao excluir grupo:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao excluir grupo', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

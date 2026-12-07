@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
 import { evolutionApi } from '@/lib/evolution';
 import { contactSchema, contactImportSchema } from '@/lib/validation';
 import {
@@ -8,8 +8,85 @@ import {
   formatContactsCsvResponse,
   importContactsBatch,
 } from '@/lib/contacts-api-helpers';
+import {
+  deleteAllContacts,
+  deleteContactById,
+  deleteContactsByGroup,
+  deleteContactsByIds,
+  deleteNoWhatsappContacts,
+  deleteUngroupedContacts,
+  listContactsWithStats,
+  upsertSingleContactRecord,
+} from '@/lib/repositories/contact-repository';
 
-// GET — Listagem de contatos paginada e com filtros otimizada para o banco
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
+}
+
+async function handleBulkImportContacts(body: unknown) {
+  const result = contactImportSchema.safeParse(body);
+  if (!result.success) {
+    return NextResponse.json(
+      { message: result.error.issues[0].message },
+      { status: 400 }
+    );
+  }
+
+  const { contacts, groupId: defaultGroupId } = result.data;
+  const bulkResult = await importContactsBatch(contacts, defaultGroupId);
+  return NextResponse.json({
+    success: true,
+    message: `${bulkResult.count} contatos importados com sucesso.`,
+    count: bulkResult.count,
+  });
+}
+
+async function handleBulkDeleteAction(
+  body: Record<string, unknown>
+): Promise<NextResponse | null> {
+  if (body.action === 'clear_all') {
+    const result = await deleteAllContacts();
+    return NextResponse.json({
+      success: true,
+      message: 'Todos os contatos foram excluídos.',
+      count: result.count,
+    });
+  }
+  if (body.action === 'delete_by_group') {
+    if (!body.groupId || typeof body.groupId !== 'string') {
+      return NextResponse.json(
+        { message: 'Grupo não informado' },
+        { status: 400 }
+      );
+    }
+    const result = await deleteContactsByGroup(body.groupId);
+    return NextResponse.json({
+      success: true,
+      message: 'Contatos do grupo excluídos.',
+      count: result.count,
+    });
+  }
+  if (body.action === 'delete_ungrouped') {
+    const result = await deleteUngroupedContacts();
+    return NextResponse.json({
+      success: true,
+      message: 'Contatos avulsos excluídos.',
+      count: result.count,
+    });
+  }
+  if (body.action === 'delete_no_whatsapp') {
+    const result = await deleteNoWhatsappContacts();
+    return NextResponse.json({
+      success: true,
+      message: `${result.count} contatos sem WhatsApp foram excluídos com sucesso.`,
+      count: result.count,
+    });
+  }
+  return null;
+}
+
 export async function GET(request: Request) {
   try {
     const user = await getSessionUser();
@@ -21,43 +98,14 @@ export async function GET(request: Request) {
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '50', 10);
     const where = buildContactsWhere(user, searchParams);
-
-    const skip = (page - 1) * limit;
-    const take = limit;
-
-    // Modo exportação CSV — retorna todos os contatos filtrados em CSV
     const exportCsv = searchParams.get('export') === 'csv';
 
-    // Busca os contatos da página atual, o total e os grupos de filtros
-    const [contacts, total, groups] = await Promise.all([
-      prisma.contact.findMany({
-        where,
-        orderBy: { updatedAt: 'desc' },
-        ...(exportCsv ? {} : { skip, take }),
-        include: {
-          group: { select: { id: true, name: true } },
-          stage: { select: { id: true, name: true, color: true } },
-        },
-      }),
-      prisma.contact.count({ where }),
-      prisma.contactGroup.findMany({
-        orderBy: { name: 'asc' },
-        include: { _count: { select: { contacts: true } } },
-      }),
-    ]);
+    const { contacts, total, groups, activeCount, optOutCount } =
+      await listContactsWithStats(where, (page - 1) * limit, limit, exportCsv);
 
-    // Retorna CSV se solicitado
     if (exportCsv) {
       return formatContactsCsvResponse(contacts);
     }
-
-    // Conta contatos ativos (sem opt-out) para exibir no painel
-    const activeCount = await prisma.contact.count({
-      where: { ...where, optOut: false },
-    });
-    const optOutCount = await prisma.contact.count({
-      where: { ...where, optOut: true },
-    });
 
     return NextResponse.json({
       success: true,
@@ -69,14 +117,10 @@ export async function GET(request: Request) {
         total,
         totalPages: Math.ceil(total / limit),
       },
-      stats: {
-        total,
-        active: activeCount,
-        optOut: optOutCount,
-      },
+      stats: { total, active: activeCount, optOut: optOutCount },
     });
-  } catch (error: any) {
-    console.error('Erro ao listar contatos:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao listar contatos', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -91,29 +135,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await request.json();
-
-    // Caso de Importação em Massa (Lote) com Grupos Dinâmicos
+    const body = (await request.json()) as Record<string, unknown>;
     if (body.contacts && Array.isArray(body.contacts)) {
-      const result = contactImportSchema.safeParse(body);
-      if (!result.success) {
-        return NextResponse.json(
-          { message: result.error.issues[0].message },
-          { status: 400 }
-        );
-      }
-
-      const { contacts, groupId: defaultGroupId } = result.data;
-      const bulkResult = await importContactsBatch(contacts, defaultGroupId);
-
-      return NextResponse.json({
-        success: true,
-        message: `${bulkResult.count} contatos importados com sucesso.`,
-        count: bulkResult.count,
-      });
+      return handleBulkImportContacts(body);
     }
 
-    // Caso de Criação Individual
     const result = contactSchema.safeParse(body);
     if (!result.success) {
       return NextResponse.json(
@@ -122,75 +148,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const {
-      name,
-      phone,
-      tags,
-      groupId,
-      stageId,
-      value,
-      notes,
-      companyId,
-      optOut,
-      chatbotPausedUntil,
-    } = result.data;
-
-    // Usuário não-admin vincula automaticamente à sua própria empresa
+    const data = result.data;
     const targetCompanyId =
-      user.role !== 'ADMIN' ? user.companyId || null : companyId || null;
+      user.role !== 'ADMIN' ? user.companyId || null : data.companyId || null;
 
-    const cleanPhone = evolutionApi.formatPhone(phone);
-
-    const contact = await prisma.contact.upsert({
-      where: { phone: cleanPhone },
-      update: {
-        name: name || null,
-        tags: tags || [],
-        groupId: groupId || null,
-        ...(stageId !== undefined ? { stageId: stageId || null } : {}),
-        ...(value !== undefined ? { value: value || 0 } : {}),
-        ...(notes !== undefined ? { notes: notes || null } : {}),
-        ...(targetCompanyId !== undefined
-          ? { companyId: targetCompanyId }
-          : {}),
-        ...(typeof optOut === 'boolean'
-          ? { optOut, optOutAt: optOut ? new Date() : null }
-          : {}),
-        ...(chatbotPausedUntil !== undefined
-          ? {
-              chatbotPausedUntil: chatbotPausedUntil
-                ? new Date(chatbotPausedUntil)
-                : null,
-            }
-          : {}),
-      },
-      create: {
-        name: name || null,
-        phone: cleanPhone,
-        tags: tags || [],
-        groupId: groupId || null,
-        stageId: stageId || null,
-        value: value || 0,
-        notes: notes || null,
-        companyId: targetCompanyId,
-        optOut: optOut ?? false,
-        optOutAt: optOut ? new Date() : null,
-        chatbotPausedUntil: chatbotPausedUntil
-          ? new Date(chatbotPausedUntil)
-          : null,
-      },
-      include: {
-        stage: { select: { id: true, name: true, color: true } },
-        group: { select: { id: true, name: true } },
-      },
+    const contact = await upsertSingleContactRecord({
+      cleanPhone: evolutionApi.formatPhone(data.phone),
+      name: data.name,
+      tags: data.tags,
+      groupId: data.groupId,
+      stageId: data.stageId,
+      value: data.value,
+      notes: data.notes,
+      targetCompanyId,
+      optOut: data.optOut,
+      chatbotPausedUntil: data.chatbotPausedUntil,
     });
 
-    return NextResponse.json({
-      success: true,
-      contact,
-    });
-  } catch (error: any) {
-    console.error('Erro ao salvar contato:', error);
+    return NextResponse.json({ success: true, contact });
+  } catch (error: unknown) {
+    logger.error('Erro ao salvar contato', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -207,78 +184,20 @@ export async function DELETE(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
-
     if (id) {
-      // Excluir um único contato
-      await prisma.contact.delete({
-        where: { id },
-      });
+      await deleteContactById(id);
       return NextResponse.json({ success: true, message: 'Contato excluído' });
     }
 
-    // Excluir múltiplos contatos ou ações em massa
-    const body = await request.json().catch(() => ({}));
+    const body = (await request.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    const bulkResponse = await handleBulkDeleteAction(body);
+    if (bulkResponse) return bulkResponse;
 
-    // Ação: Excluir todos os contatos
-    if (body.action === 'clear_all') {
-      const result = await prisma.contact.deleteMany();
-      return NextResponse.json({
-        success: true,
-        message: 'Todos os contatos foram excluídos.',
-        count: result.count,
-      });
-    }
-
-    // Ação: Excluir por grupo
-    if (body.action === 'delete_by_group') {
-      const { groupId } = body;
-      if (!groupId) {
-        return NextResponse.json(
-          { message: 'Grupo não informado' },
-          { status: 400 }
-        );
-      }
-      const result = await prisma.contact.deleteMany({
-        where: { groupId },
-      });
-      return NextResponse.json({
-        success: true,
-        message: 'Contatos do grupo excluídos.',
-        count: result.count,
-      });
-    }
-
-    // Ação: Excluir avulsos (sem grupo)
-    if (body.action === 'delete_ungrouped') {
-      const result = await prisma.contact.deleteMany({
-        where: { groupId: null },
-      });
-      return NextResponse.json({
-        success: true,
-        message: 'Contatos avulsos excluídos.',
-        count: result.count,
-      });
-    }
-
-    // Ação: Excluir contatos sem WhatsApp (marcados automaticamente pelo pre-flight check)
-    if (body.action === 'delete_no_whatsapp') {
-      const result = await prisma.contact.deleteMany({
-        where: { tags: { has: 'sem-whatsapp' } },
-      });
-      return NextResponse.json({
-        success: true,
-        message: `${result.count} contatos sem WhatsApp foram excluídos com sucesso.`,
-        count: result.count,
-      });
-    }
-
-    // Excluir lote de IDs selecionados
     if (body.ids && Array.isArray(body.ids)) {
-      await prisma.contact.deleteMany({
-        where: {
-          id: { in: body.ids },
-        },
-      });
+      await deleteContactsByIds(body.ids as string[]);
       return NextResponse.json({
         success: true,
         message: 'Contatos excluídos em lote',
@@ -289,8 +208,8 @@ export async function DELETE(request: Request) {
       { message: 'Parâmetro ID, lista de IDs ou ação em massa ausente' },
       { status: 400 }
     );
-  } catch (error: any) {
-    console.error('Erro ao excluir contato:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao excluir contato', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

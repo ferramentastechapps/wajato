@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import { toggleContactOptOutRecord } from '@/lib/repositories/contact-repository';
 
 // PATCH /api/contacts/[id]/optout
 // Alterna o status de opt-out de um contato específico
 export async function PATCH(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -15,27 +16,15 @@ export async function PATCH(
     }
 
     const { id } = await params;
-
-    const contact = await (prisma.contact as any).findUnique({
-      where: { id },
-      select: { id: true, optOut: true },
-    });
-
-    if (!contact) {
-      return NextResponse.json({ message: 'Contato não encontrado' }, { status: 404 });
+    const result = await toggleContactOptOutRecord(id);
+    if (!result) {
+      return NextResponse.json(
+        { message: 'Contato não encontrado' },
+        { status: 404 }
+      );
     }
 
-    const newOptOut = !contact.optOut;
-
-    const updated = await (prisma.contact as any).update({
-      where: { id },
-      data: {
-        optOut: newOptOut,
-        optOutAt: newOptOut ? new Date() : null,
-      },
-      select: { id: true, optOut: true, optOutAt: true },
-    });
-
+    const { newOptOut, updated } = result;
     return NextResponse.json({
       success: true,
       optOut: updated.optOut,
@@ -44,8 +33,16 @@ export async function PATCH(
         ? 'Contato marcado como opt-out (não receberá mais mensagens).'
         : 'Opt-out removido. Contato voltará a receber mensagens.',
     });
-  } catch (error: any) {
-    console.error('Erro ao alterar opt-out:', error);
-    return NextResponse.json({ message: 'Erro interno no servidor' }, { status: 500 });
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao alterar opt-out',
+      error instanceof Error
+        ? { message: error.message }
+        : { error: String(error) }
+    );
+    return NextResponse.json(
+      { message: 'Erro interno no servidor' },
+      { status: 500 }
+    );
   }
 }

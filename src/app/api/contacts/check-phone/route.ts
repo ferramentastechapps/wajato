@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
+import { logger } from '@/lib/logger';
+import { findContactByPhoneForCheck } from '@/lib/repositories/contact-repository';
 
 // GET /api/contacts/check-phone?phone=5511999999999
 // Retorna se o número já existe no banco, para feedback em tempo real no formulário
@@ -24,19 +25,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ exists: false });
     }
 
-    const contact = await (prisma.contact as any).findUnique({
-      where: { phone: cleanPhone },
-      select: {
-        id: true,
-        name: true,
-        optOut: true,
-        optOutAt: true,
-        group: { select: { id: true, name: true } },
-        tags: true,
-        createdAt: true,
-      },
-    });
-
+    const contact = await findContactByPhoneForCheck(cleanPhone);
     if (!contact) {
       return NextResponse.json({ exists: false });
     }
@@ -53,8 +42,13 @@ export async function GET(request: Request) {
         createdAt: contact.createdAt,
       },
     });
-  } catch (error: any) {
-    console.error('Erro ao verificar telefone:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao verificar telefone',
+      error instanceof Error
+        ? { message: error.message }
+        : { error: String(error) }
+    );
     return NextResponse.json({ exists: false });
   }
 }

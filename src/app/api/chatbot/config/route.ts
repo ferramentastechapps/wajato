@@ -1,53 +1,65 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  getOrCreateCompanyChatbotConfig,
+  getOrCreateGlobalChatbotConfig,
+  maskChatbotConfig,
+  SaveChatbotConfigInput,
+  upsertCompanyChatbotConfig,
+  upsertGlobalChatbotConfig,
+} from '@/lib/repositories/chatbot-repository';
 import { chatbotConfigSchema } from '@/lib/validation';
 
-// Config GLOBAL (fallback): linha histórica id 'global', com companyId nulo.
-async function getOrCreateGlobalConfig() {
-  let config = await prisma.chatbotConfig.findUnique({
-    where: { id: 'global' },
-  });
-
-  if (!config) {
-    config = await prisma.chatbotConfig.create({
-      data: {
-        id: 'global',
-        aiEnabled: false,
-        aiContext: 'Você é um atendente humano da nossa equipe de suporte. Seu objetivo é ajudar o cliente de forma prestativa, educada e natural.',
-        geminiApiKey: null,
-        businessHoursOnly: false,
-        startHour: 8,
-        endHour: 18,
-      },
-    });
-  }
-
-  return config;
+function toErrorMeta(err: unknown): Record<string, unknown> {
+  return err instanceof Error
+    ? { message: err.message }
+    : { error: String(err) };
 }
 
-// Resolve a chave de IA a ser salva, respeitando a máscara retornada ao frontend:
-// '********' = não alterou | ''/null = limpou o campo | outro valor = nova chave.
-function resolveApiKeyToSave(incomingKey: string | null | undefined, existingKey: string | null | undefined) {
-  let finalApiKey = existingKey || null;
-
-  if (incomingKey !== undefined) {
-    if (incomingKey === '********') {
-      finalApiKey = existingKey || null;
-    } else if (incomingKey === '' || incomingKey === null) {
-      finalApiKey = null;
-    } else {
-      finalApiKey = incomingKey;
-    }
+function parseOptionalJsonField(
+  raw: string | null | undefined,
+  errorMessage: string
+): { value: string | null } | { error: string } {
+  if (!raw?.trim()) return { value: null };
+  try {
+    JSON.parse(raw);
+    return { value: raw.trim() };
+  } catch {
+    return { error: errorMessage };
   }
-
-  return finalApiKey;
 }
 
-function maskConfig(config: any) {
+function buildConfigInputFromParsed(
+  data: ReturnType<typeof chatbotConfigSchema.parse>
+): { input: SaveChatbotConfigInput } | { error: string } {
+  const trialResult = parseOptionalJsonField(
+    data.trialPanelConfig,
+    'O JSON dos links dos painéis está inválido — confira e salve de novo'
+  );
+  if ('error' in trialResult) return trialResult;
+
+  const mediaResult = parseOptionalJsonField(
+    data.agentMedia,
+    'O JSON das mídias do agente está inválido — confira e salve de novo'
+  );
+  if ('error' in mediaResult) return mediaResult;
+
   return {
-    ...config,
-    geminiApiKey: config.geminiApiKey ? '********' : null,
+    input: {
+      companyId: data.companyId,
+      aiEnabled: data.aiEnabled,
+      aiContext: data.aiContext,
+      flowScript: data.flowScript?.trim() ? data.flowScript : null,
+      trialPanelConfig: trialResult.value,
+      agentMedia: mediaResult.value,
+      ownerAlertPhone: data.ownerAlertPhone?.trim() || null,
+      aiModel: data.aiModel?.trim() || null,
+      geminiApiKey: data.geminiApiKey,
+      businessHoursOnly: data.businessHoursOnly,
+      startHour: data.startHour,
+      endHour: data.endHour,
+    },
   };
 }
 
@@ -59,52 +71,64 @@ export async function GET(request: NextRequest) {
     }
 
     const companyId = request.nextUrl.searchParams.get('companyId');
-
-    // Config de uma empresa específica: cria sob demanda a partir da global
     if (companyId) {
-      const company = await prisma.company.findUnique({ where: { id: companyId } });
-      if (!company) {
-        return NextResponse.json({ message: 'Empresa não encontrada' }, { status: 404 });
-      }
-
-      let config = await prisma.chatbotConfig.findUnique({
-        where: { companyId },
-      });
-
+      const config = await getOrCreateCompanyChatbotConfig(companyId);
       if (!config) {
-        const globalConfig = await getOrCreateGlobalConfig();
-        config = await prisma.chatbotConfig.create({
-          data: {
-            id: `company-${companyId}`,
-            companyId,
-            aiEnabled: globalConfig.aiEnabled,
-            aiContext: globalConfig.aiContext,
-            flowScript: globalConfig.flowScript,
-            trialPanelConfig: globalConfig.trialPanelConfig,
-            agentMedia: globalConfig.agentMedia,
-            ownerAlertPhone: globalConfig.ownerAlertPhone,
-            aiModel: globalConfig.aiModel,
-            geminiApiKey: globalConfig.geminiApiKey,
-            businessHoursOnly: globalConfig.businessHoursOnly,
-            startHour: globalConfig.startHour,
-            endHour: globalConfig.endHour,
-          },
-        });
+        return NextResponse.json(
+          { message: 'Empresa não encontrada' },
+          { status: 404 }
+        );
       }
-
-      return NextResponse.json({ success: true, config: maskConfig(config) });
+      return NextResponse.json({
+        success: true,
+        config: maskChatbotConfig(config),
+      });
     }
 
-    const config = await getOrCreateGlobalConfig();
-
-    return NextResponse.json({ success: true, config: maskConfig(config) });
-  } catch (error: any) {
-    console.error('Erro ao buscar configuração do chatbot:', error);
+    const config = await getOrCreateGlobalChatbotConfig();
+    return NextResponse.json({
+      success: true,
+      config: maskChatbotConfig(config),
+    });
+  } catch (error: unknown) {
+    logger.error('Erro ao buscar configuração do chatbot', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
     );
   }
+}
+
+async function saveAndBuildConfigResponse(
+  data: ReturnType<typeof chatbotConfigSchema.parse>
+) {
+  const parsed = buildConfigInputFromParsed(data);
+  if ('error' in parsed) {
+    return NextResponse.json({ message: parsed.error }, { status: 400 });
+  }
+
+  if (data.companyId) {
+    const config = await upsertCompanyChatbotConfig(
+      data.companyId,
+      parsed.input
+    );
+    if (!config) {
+      return NextResponse.json(
+        { message: 'Empresa não encontrada' },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({
+      success: true,
+      config: maskChatbotConfig(config),
+    });
+  }
+
+  const config = await upsertGlobalChatbotConfig(parsed.input);
+  return NextResponse.json({
+    success: true,
+    config: maskChatbotConfig(config),
+  });
 }
 
 export async function POST(request: Request) {
@@ -116,7 +140,6 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const result = chatbotConfigSchema.safeParse(body);
-
     if (!result.success) {
       return NextResponse.json(
         { message: result.error.issues[0].message },
@@ -124,132 +147,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const { companyId, aiEnabled, aiContext, flowScript, trialPanelConfig, agentMedia, ownerAlertPhone, aiModel, geminiApiKey, businessHoursOnly, startHour, endHour } = result.data;
-
-    // WhatsApp do dono para alertas de respostas de campanha (vazio = sem alertas)
-    const ownerAlertPhoneToSave = ownerAlertPhone?.trim() ? ownerAlertPhone.trim() : null;
-
-    // Modelo de IA do atendente desta empresa (vazio = padrão do sistema: env LUNA_MODEL)
-    const aiModelToSave = aiModel?.trim() ? aiModel.trim() : null;
-
-    // Roteiro e links dos painéis DESTA empresa (vazio = sem roteiro / sem links)
-    const flowScriptToSave = flowScript?.trim() ? flowScript : null;
-    let trialPanelConfigToSave: string | null = null;
-    if (trialPanelConfig?.trim()) {
-      try {
-        JSON.parse(trialPanelConfig);
-        trialPanelConfigToSave = trialPanelConfig.trim();
-      } catch {
-        return NextResponse.json(
-          { message: 'O JSON dos links dos painéis está inválido — confira e salve de novo' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Mídias do agente DESTA empresa (vazio = agente não envia mídias)
-    let agentMediaToSave: string | null = null;
-    if (agentMedia?.trim()) {
-      try {
-        JSON.parse(agentMedia);
-        agentMediaToSave = agentMedia.trim();
-      } catch {
-        return NextResponse.json(
-          { message: 'O JSON das mídias do agente está inválido — confira e salve de novo' },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Salva a config própria da empresa (cria sob demanda via upsert)
-    if (companyId) {
-      const company = await prisma.company.findUnique({ where: { id: companyId } });
-      if (!company) {
-        return NextResponse.json({ message: 'Empresa não encontrada' }, { status: 404 });
-      }
-
-      const existingConfig = await prisma.chatbotConfig.findUnique({
-        where: { companyId },
-      });
-
-      const finalApiKey = resolveApiKeyToSave(geminiApiKey, existingConfig?.geminiApiKey);
-
-      const config = await prisma.chatbotConfig.upsert({
-        where: { companyId },
-        update: {
-          aiEnabled,
-          aiContext,
-          flowScript: flowScriptToSave,
-          trialPanelConfig: trialPanelConfigToSave,
-          agentMedia: agentMediaToSave,
-          ownerAlertPhone: ownerAlertPhoneToSave,
-          aiModel: aiModelToSave,
-          geminiApiKey: finalApiKey,
-          businessHoursOnly,
-          startHour,
-          endHour,
-        },
-        create: {
-          id: `company-${companyId}`,
-          companyId,
-          aiEnabled,
-          aiContext,
-          flowScript: flowScriptToSave,
-          trialPanelConfig: trialPanelConfigToSave,
-          agentMedia: agentMediaToSave,
-          ownerAlertPhone: ownerAlertPhoneToSave,
-          aiModel: aiModelToSave,
-          geminiApiKey: finalApiKey,
-          businessHoursOnly,
-          startHour,
-          endHour,
-        },
-      });
-
-      return NextResponse.json({ success: true, config: maskConfig(config) });
-    }
-
-    // Busca a config existente para saber a chave anterior
-    const existingConfig = await prisma.chatbotConfig.findUnique({
-      where: { id: 'global' },
-    });
-
-    const finalApiKey = resolveApiKeyToSave(geminiApiKey, existingConfig?.geminiApiKey);
-
-    const config = await prisma.chatbotConfig.upsert({
-      where: { id: 'global' },
-      update: {
-        aiEnabled,
-        aiContext,
-        flowScript: flowScriptToSave,
-        trialPanelConfig: trialPanelConfigToSave,
-        agentMedia: agentMediaToSave,
-        ownerAlertPhone: ownerAlertPhoneToSave,
-        aiModel: aiModelToSave,
-        geminiApiKey: finalApiKey,
-        businessHoursOnly,
-        startHour,
-        endHour,
-      },
-      create: {
-        id: 'global',
-        aiEnabled,
-        aiContext,
-        flowScript: flowScriptToSave,
-        trialPanelConfig: trialPanelConfigToSave,
-        agentMedia: agentMediaToSave,
-        ownerAlertPhone: ownerAlertPhoneToSave,
-        aiModel: aiModelToSave,
-        geminiApiKey: finalApiKey,
-        businessHoursOnly,
-        startHour,
-        endHour,
-      },
-    });
-
-    return NextResponse.json({ success: true, config: maskConfig(config) });
-  } catch (error: any) {
-    console.error('Erro ao salvar configuração do chatbot:', error);
+    return await saveAndBuildConfigResponse(result.data);
+  } catch (error: unknown) {
+    logger.error('Erro ao salvar configuração do chatbot', toErrorMeta(error));
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
