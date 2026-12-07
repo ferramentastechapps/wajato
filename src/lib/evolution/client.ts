@@ -1,6 +1,12 @@
 import axios from 'axios';
+import { logger } from '../logger';
 import { sentMessagesCache } from '../sent-messages-cache';
 import { recordChatMessage } from '../chat-store';
+import {
+  asEvolutionError,
+  toEvolutionErrorMeta,
+  type EvolutionErrorResponseData,
+} from './types';
 
 const EVOLUTION_API_URL =
   process.env.EVOLUTION_API_URL || 'http://localhost:8080';
@@ -44,15 +50,15 @@ export interface CreateInstanceResponse {
 }
 
 export interface GroupParticipant {
-  id: string; // JID ex: "5511999998888@s.whatsapp.net"
+  id: string;
   admin: 'admin' | 'superadmin' | null;
   phoneNumber?: string;
   name?: string;
 }
 
 export interface WhatsAppGroup {
-  id: string; // JID ex: "120363...@g.us"
-  subject: string; // Nome do grupo
+  id: string;
+  subject: string;
   subjectOwner?: string;
   creation?: number;
   desc?: string;
@@ -67,29 +73,38 @@ export interface ConnectionStateResponse {
   };
 }
 
+function asRecord(val: unknown): Record<string, unknown> | null {
+  if (!val || typeof val !== 'object') return null;
+  return val as Record<string, unknown>;
+}
+
+function readIdCandidate(obj: Record<string, unknown> | null): string | null {
+  if (!obj) return null;
+  const keyObj = asRecord(obj.key);
+  const infoObj = asRecord(obj.Info);
+  const candidates = [obj.id, keyObj?.id, infoObj?.ID, infoObj?.id];
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) return c;
+  }
+  return null;
+}
+
 /**
  * Extrai o ID da mensagem no WhatsApp da resposta de envio da Evolution.
  * - Evolution Node (Baileys): { key: { id } } ou { id }
  * - Evolution Go (whatsmeow): { data: { Info: { ID } } } (corpo completo da
  *   resposta) ou { Info: { ID } } (quando o chamador já desceu um nível)
  */
-export function extractSentMessageId(data: any): string | null {
+export function extractSentMessageId(data: unknown): string | null {
   const first = Array.isArray(data) ? data[0] : data;
-  if (!first || typeof first !== 'object') return null;
-  const id =
-    first?.key?.id ||
-    first?.id ||
-    first?.data?.Info?.ID ||
-    first?.data?.Info?.id ||
-    first?.Info?.ID ||
-    first?.Info?.id ||
-    first?.data?.key?.id ||
-    first?.data?.id ||
-    null;
-  return typeof id === 'string' && id.trim() ? id : null;
+  const obj = asRecord(first);
+  if (!obj) return null;
+  const top = readIdCandidate(obj);
+  if (top) return top;
+  return readIdCandidate(asRecord(obj.data));
 }
 
-export async function registerSentMessage(data: any) {
+export async function registerSentMessage(data: unknown) {
   try {
     if (!data) return;
     const messages = Array.isArray(data) ? data : [data];
@@ -99,8 +114,11 @@ export async function registerSentMessage(data: any) {
         await sentMessagesCache.add(id);
       }
     }
-  } catch (err) {
-    console.error('[Evolution API] Erro ao registrar mensagem enviada:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Evolution API] Erro ao registrar mensagem enviada',
+      toEvolutionErrorMeta(err)
+    );
   }
 }
 
@@ -113,7 +131,7 @@ export async function recordSentChatMessage(
   instanceName: string,
   formattedPhone: string,
   text: string,
-  data: any
+  data: unknown
 ) {
   const first = Array.isArray(data) ? data[0] : data;
   await recordChatMessage({
@@ -126,30 +144,38 @@ export async function recordSentChatMessage(
   });
 }
 
+function formatMessageValue(val: unknown): string | null {
+  if (Array.isArray(val) && val.length > 0) {
+    const joined = val.filter(Boolean).join(', ');
+    return joined || null;
+  }
+  if (typeof val === 'string' && val.trim()) {
+    return val.trim();
+  }
+  return null;
+}
+
+function extractMessageFromData(
+  data: EvolutionErrorResponseData
+): string | null {
+  return (
+    formatMessageValue(data.response?.message) ??
+    formatMessageValue(data.message) ??
+    formatMessageValue(data.error)
+  );
+}
+
 /**
  * Extrai a mensagem de erro real retornada pela Evolution API (mesmo aninhada em response.message)
  */
-export function extractEvolutionError(error: any, defaultMsg: string): string {
-  const data = error?.response?.data;
-  if (!data) return error?.message || defaultMsg;
-
-  const respMsg = data?.response?.message;
-  if (Array.isArray(respMsg) && respMsg.length > 0) {
-    return respMsg.filter(Boolean).join(', ');
-  }
-  if (typeof respMsg === 'string' && respMsg.trim()) {
-    return respMsg.trim();
-  }
-  if (Array.isArray(data?.message) && data.message.length > 0) {
-    return data.message.filter(Boolean).join(', ');
-  }
-  if (typeof data?.message === 'string' && data.message.trim()) {
-    return data.message.trim();
-  }
-  if (typeof data?.error === 'string' && data.error.trim()) {
-    return data.error.trim();
-  }
-  return error?.message || defaultMsg;
+export function extractEvolutionError(
+  error: unknown,
+  defaultMsg: string
+): string {
+  const axiosLike = asEvolutionError(error);
+  const data = axiosLike?.response?.data;
+  if (!data) return axiosLike?.message || defaultMsg;
+  return extractMessageFromData(data) ?? axiosLike?.message ?? defaultMsg;
 }
 
 /**
@@ -219,8 +245,11 @@ export function parseProxyUrl(proxyUrl: string) {
       username,
       password,
     };
-  } catch (error) {
-    console.error('Erro ao fazer parse da URL do proxy:', proxyUrl, error);
+  } catch (error: unknown) {
+    logger.error('Erro ao fazer parse da URL do proxy', {
+      proxyUrl,
+      ...toEvolutionErrorMeta(error),
+    });
     return null;
   }
 }

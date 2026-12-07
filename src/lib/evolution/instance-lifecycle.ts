@@ -1,3 +1,4 @@
+import { logger } from '../logger';
 import {
   evolutionClient,
   formatPhone,
@@ -5,6 +6,45 @@ import {
   type ConnectionStateResponse,
   type CreateInstanceResponse,
 } from './client';
+import {
+  buildCreateInstancePayload,
+  extractValidPairingCode,
+  mapCreateInstanceResponse,
+  mapEvolutionGoInstance,
+  readEvolutionGoStatus,
+  tryEnsureInstanceCreated,
+  type EvolutionGoRawInstance,
+  type RawCreateInstanceData,
+} from './instance-lifecycle-helpers';
+import {
+  asEvolutionError,
+  readAxiosStatus,
+  toEvolutionErrorMeta,
+  type EvolutionInstanceSummary,
+} from './types';
+
+function handleCreateInstanceError(
+  error: unknown,
+  instanceName: string,
+  token: string
+): CreateInstanceResponse {
+  const axiosLike = asEvolutionError(error);
+  const res = axiosLike?.response;
+  const resData = res?.data;
+  if (resData?.error === 'instance already exists' || res?.status === 409) {
+    return {
+      instance: { instanceName, status: 'created' },
+      hash: { apikey: token },
+    };
+  }
+  logger.error(
+    `Erro ao criar instância ${instanceName}`,
+    toEvolutionErrorMeta(error)
+  );
+  const msg =
+    typeof resData?.message === 'string' ? resData.message : resData?.error;
+  throw new Error(msg ?? 'Falha ao criar instância no Evolution API');
+}
 
 /**
  * Cria uma nova instância de conexão no Evolution API (compatível com Go e Node).
@@ -16,89 +56,42 @@ export async function createInstance(
 ): Promise<CreateInstanceResponse> {
   const token = getInstanceToken(instanceName);
   try {
-    const payload: any = {
-      name: instanceName,
-      instanceName,
-      token,
-      qrcode: true,
-      integration: 'WHATSAPP-BAILEYS',
-    };
-    if (number) {
-      payload.number = formatPhone(number);
-      payload.phone = formatPhone(number);
-    }
-    const response = await evolutionClient.post<any>(
+    const payload = buildCreateInstancePayload(instanceName, token, number);
+    const response = await evolutionClient.post<RawCreateInstanceData>(
       '/instance/create',
       payload
     );
-    const data = response.data;
-    return {
-      instance: {
-        instanceName:
-          data?.data?.name || data?.instance?.instanceName || instanceName,
-        status: data?.data?.connected ? 'connected' : 'created',
-      },
-      hash: { apikey: token },
-      qrcode: data?.data?.qrcode ? { base64: data.data.qrcode } : data?.qrcode,
-    };
-  } catch (error: any) {
-    if (
-      error?.response?.data?.error === 'instance already exists' ||
-      error?.response?.status === 409
-    ) {
-      return {
-        instance: { instanceName, status: 'created' },
-        hash: { apikey: token },
-      };
-    }
-    console.error(
-      `Erro ao criar instância ${instanceName}:`,
-      error?.response?.data || error.message
-    );
-    throw new Error(
-      error?.response?.data?.message ||
-        error?.response?.data?.error ||
-        'Falha ao criar instância no Evolution API'
-    );
+    return mapCreateInstanceResponse(instanceName, token, response.data);
+  } catch (error: unknown) {
+    return handleCreateInstanceError(error, instanceName, token);
   }
 }
 
 /**
  * Busca a lista de todas as instâncias no Evolution API (suporta Go /instance/all e Node /instance/fetchInstances)
  */
-export async function fetchInstances(): Promise<any[]> {
+export async function fetchInstances(): Promise<EvolutionInstanceSummary[]> {
   try {
     try {
-      const goRes = await evolutionClient.get('/instance/all');
+      const goRes = await evolutionClient.get<{
+        data?: EvolutionGoRawInstance[];
+      }>('/instance/all');
       const list = goRes.data?.data;
       if (Array.isArray(list)) {
-        return list.map((inst: any) => ({
-          id: inst.id || inst.name,
-          name: inst.name,
-          connectionStatus: inst.connected
-            ? 'open'
-            : inst.qrcode
-              ? 'connecting'
-              : 'close',
-          ownerJid: inst.jid || null,
-          profileName: inst.name,
-          profilePicUrl: inst.profilePicUrl || null,
-          qrcode: inst.qrcode ? { base64: inst.qrcode } : undefined,
-          token: inst.token || getInstanceToken(inst.name),
-          _count: { Message: 0, Contact: 0, Chat: 0 },
-          raw: inst,
-        }));
+        return list.map(mapEvolutionGoInstance);
       }
     } catch {
       // Fallback para Evolution Node
     }
 
-    const response = await evolutionClient.get('/instance/fetchInstances');
+    const response = await evolutionClient.get<EvolutionInstanceSummary[]>(
+      '/instance/fetchInstances'
+    );
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error: any) {
-    console.error(
-      'Erro ao buscar instâncias no Evolution API:',
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao buscar instâncias no Evolution API',
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
@@ -113,35 +106,62 @@ export async function getQRCode(
   const token = getInstanceToken(instanceName);
   try {
     try {
-      try {
-        await createInstance(instanceName, true);
-      } catch {
-        // Ignora erro caso já exista
-      }
+      await tryEnsureInstanceCreated(createInstance, instanceName);
 
-      const goRes = await evolutionClient.get('/instance/qr', {
+      const goRes = await evolutionClient.get<{
+        data?: { qrcode?: string; code?: string };
+      }>('/instance/qr', {
         headers: { apikey: token },
       });
       const data = goRes.data?.data;
       if (data?.qrcode) {
         return { base64: data.qrcode, code: data.code };
       }
-    } catch (goErr: any) {
-      if (goErr?.response?.status === 400) {
+    } catch (goErr: unknown) {
+      if (readAxiosStatus(goErr) === 400) {
         return { count: 1 };
       }
     }
 
-    const response = await evolutionClient.get(
-      `/instance/connect/${instanceName}`
-    );
+    const response = await evolutionClient.get<{
+      base64?: string;
+      code?: string;
+      count?: number;
+    }>(`/instance/connect/${instanceName}`);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar QR Code para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar QR Code para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return { count: 0 };
+  }
+}
+
+async function fetchGoPairingCode(
+  formattedPhone: string,
+  token: string
+): Promise<string | null> {
+  try {
+    const goRes = await evolutionClient.post<{
+      PairingCode?: string;
+      pairingCode?: string;
+      data?: { PairingCode?: string; pairingCode?: string };
+    }>(
+      '/instance/pair',
+      { phone: formattedPhone },
+      { headers: { apikey: token } }
+    );
+    const d = goRes.data;
+    const raw = [
+      d?.data?.PairingCode,
+      d?.PairingCode,
+      d?.data?.pairingCode,
+      d?.pairingCode,
+    ].find((c): c is string => typeof c === 'string' && c.trim().length > 0);
+    return raw ? raw.trim() : null;
+  } catch {
+    return null;
   }
 }
 
@@ -155,60 +175,24 @@ export async function getPairingCode(
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
 
-  try {
-    try {
-      await createInstance(instanceName, true);
-      await new Promise((r) => setTimeout(r, 1200));
-    } catch {
-      // Já existe ou foi criada
-    }
-
-    const goRes = await evolutionClient.post(
-      '/instance/pair',
-      { phone: formattedPhone },
-      { headers: { apikey: token } }
-    );
-    const pairCode =
-      goRes.data?.data?.PairingCode ||
-      goRes.data?.PairingCode ||
-      goRes.data?.data?.pairingCode ||
-      goRes.data?.pairingCode;
-    if (pairCode && typeof pairCode === 'string') {
-      return { code: pairCode.trim() };
-    }
-  } catch {
-    // Fallback
-  }
+  await tryEnsureInstanceCreated(createInstance, instanceName, 1200);
+  const goCode = await fetchGoPairingCode(formattedPhone, token);
+  if (goCode) return { code: goCode };
 
   try {
-    const response = await evolutionClient.get(
-      `/instance/connect/${instanceName}`,
-      { params: { number: formattedPhone } }
-    );
-
-    const rawCandidates = [
-      response.data?.pairingCode,
-      response.data?.qrcode?.pairingCode,
-      response.data?.pairing_code,
-    ];
-
-    const validCode = rawCandidates.find(
-      (c) =>
-        typeof c === 'string' &&
-        c.trim().length >= 6 &&
-        c.trim().length <= 12 &&
-        !c.includes('+') &&
-        !c.includes('/') &&
-        !c.includes('@')
-    );
-
-    if (validCode) {
-      return { code: validCode.trim() };
-    }
-  } catch (nodeErr: any) {
-    console.error(
-      `Erro ao buscar Pairing Code para ${instanceName}:`,
-      nodeErr?.response?.data || nodeErr.message
+    const response = await evolutionClient.get<{
+      pairingCode?: unknown;
+      qrcode?: { pairingCode?: unknown };
+      pairing_code?: unknown;
+    }>(`/instance/connect/${instanceName}`, {
+      params: { number: formattedPhone },
+    });
+    const valid = extractValidPairingCode(response.data);
+    if (valid) return { code: valid };
+  } catch (nodeErr: unknown) {
+    logger.error(
+      `Erro ao buscar Pairing Code para ${instanceName}`,
+      toEvolutionErrorMeta(nodeErr)
     );
   }
 
@@ -231,14 +215,17 @@ export async function logoutInstance(instanceName: string): Promise<void> {
     }
 
     await evolutionClient.delete(`/instance/logout/${instanceName}`);
-  } catch (error: any) {
-    console.error(
-      `Erro ao deslogar ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao deslogar ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
-    throw new Error(
-      error?.response?.data?.message || 'Falha ao deslogar a instância'
-    );
+    const axiosLike = asEvolutionError(error);
+    const msg =
+      typeof axiosLike?.response?.data?.message === 'string'
+        ? axiosLike.response.data.message
+        : 'Falha ao deslogar a instância';
+    throw new Error(msg);
   }
 }
 
@@ -259,7 +246,7 @@ export async function deleteInstance(instanceName: string): Promise<void> {
     try {
       const instances = await fetchInstances();
       const found = instances.find(
-        (i: any) =>
+        (i) =>
           (i.name && i.name.toLowerCase() === instanceName.toLowerCase()) ||
           i.id === instanceName
       );
@@ -272,10 +259,10 @@ export async function deleteInstance(instanceName: string): Promise<void> {
     }
 
     await evolutionClient.delete(`/instance/delete/${instanceName}`);
-  } catch (error: any) {
-    console.error(
-      `Erro ao excluir ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao excluir ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
   }
 }
@@ -288,19 +275,8 @@ export async function getConnectionState(
 ): Promise<'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED'> {
   const token = getInstanceToken(instanceName);
   try {
-    try {
-      const goRes = await evolutionClient.get('/instance/status', {
-        headers: { apikey: token },
-      });
-      const data = goRes.data?.data;
-      if (data) {
-        if (data.LoggedIn) return 'CONNECTED';
-        if (data.Connected) return 'INITIALIZING';
-        return 'DISCONNECTED';
-      }
-    } catch {
-      // Fallback
-    }
+    const goState = await readEvolutionGoStatus(token);
+    if (goState) return goState;
 
     const response = await evolutionClient.get<ConnectionStateResponse>(
       `/instance/connectionState/${instanceName}`
@@ -310,13 +286,13 @@ export async function getConnectionState(
     if (state === 'open') return 'CONNECTED';
     if (state === 'connecting') return 'INITIALIZING';
     return 'DISCONNECTED';
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
+  } catch (error: unknown) {
+    if (readAxiosStatus(error) === 404) {
       return 'DISCONNECTED';
     }
-    console.error(
-      `Erro ao buscar estado da conexão para ${instanceName}:`,
-      error?.response?.data || error.message
+    logger.error(
+      `Erro ao buscar estado da conexão para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return 'DISCONNECTED';
   }

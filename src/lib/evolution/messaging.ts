@@ -1,3 +1,4 @@
+import { logger } from '../logger';
 import {
   computeTypingDelay,
   evolutionClient,
@@ -8,6 +9,32 @@ import {
   registerSentMessage,
   resolvePublicMediaUrl,
 } from './client';
+import {
+  readAxiosStatus,
+  toEvolutionErrorMeta,
+  type EvolutionApiResponse,
+} from './types';
+
+function resolveMediaFileName(
+  finalMediaUrl: string,
+  mediaType: 'image' | 'video' | 'audio' | 'document'
+): string {
+  if (mediaType === 'image') {
+    if (finalMediaUrl.includes('.webp')) return 'image.webp';
+    if (finalMediaUrl.includes('.png')) return 'image.png';
+    return 'image.jpg';
+  }
+  if (mediaType === 'video') return 'video.mp4';
+  if (mediaType === 'audio') return 'audio.mp3';
+  return 'document.pdf';
+}
+
+function throwNon404EvolutionError(err: unknown, fallbackMsg: string): void {
+  const status = readAxiosStatus(err);
+  if (status && status !== 404) {
+    throw new Error(extractEvolutionError(err, fallbackMsg));
+  }
+}
 
 /**
  * Envia uma mensagem de texto simples
@@ -16,16 +43,16 @@ export async function sendTextMessage(
   instanceName: string,
   phone: string,
   text: string,
-  delay?: number,
-  quoted?: any
-): Promise<any> {
+  ...extra: [delay?: number, quoted?: Record<string, unknown>]
+): Promise<EvolutionApiResponse | null> {
+  const [delay, quoted] = extra;
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
   const typingDelay = delay ?? computeTypingDelay(text);
 
   try {
     try {
-      const goRes = await evolutionClient.post(
+      const goRes = await evolutionClient.post<EvolutionApiResponse>(
         '/send/text',
         {
           number: formattedPhone,
@@ -43,17 +70,11 @@ export async function sendTextMessage(
         goRes.data
       );
       return goRes.data;
-    } catch (goErr: any) {
-      if (goErr?.response?.status && goErr?.response?.status !== 404) {
-        const errMsg = extractEvolutionError(
-          goErr,
-          'Falha ao enviar mensagem de texto'
-        );
-        throw new Error(errMsg);
-      }
+    } catch (goErr: unknown) {
+      throwNon404EvolutionError(goErr, 'Falha ao enviar mensagem de texto');
     }
 
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendText/${instanceName}`,
       {
         number: formattedPhone,
@@ -73,16 +94,14 @@ export async function sendTextMessage(
       response.data
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar mensagem de texto para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar mensagem de texto para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
-    const errMsg = extractEvolutionError(
-      error,
-      'Falha ao enviar mensagem de texto'
+    throw new Error(
+      extractEvolutionError(error, 'Falha ao enviar mensagem de texto')
     );
-    throw new Error(errMsg);
   }
 }
 
@@ -93,31 +112,20 @@ export async function sendMediaMessage(
   instanceName: string,
   phone: string,
   mediaUrl: string,
-  mediaType: 'image' | 'video' | 'audio' | 'document',
-  caption?: string
-): Promise<any> {
+  ...extra: [
+    mediaType: 'image' | 'video' | 'audio' | 'document',
+    caption?: string,
+  ]
+): Promise<EvolutionApiResponse | null> {
+  const [mediaType, caption] = extra;
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
   const finalMediaUrl = resolvePublicMediaUrl(mediaUrl);
-
-  let fileName = 'file';
-  if (mediaType === 'image') {
-    fileName = finalMediaUrl.includes('.webp')
-      ? 'image.webp'
-      : finalMediaUrl.includes('.png')
-        ? 'image.png'
-        : 'image.jpg';
-  } else if (mediaType === 'video') {
-    fileName = 'video.mp4';
-  } else if (mediaType === 'audio') {
-    fileName = 'audio.mp3';
-  } else if (mediaType === 'document') {
-    fileName = 'document.pdf';
-  }
+  const fileName = resolveMediaFileName(finalMediaUrl, mediaType);
 
   // No Evolution Go o campo do tipo é "type" (MediaStruct.Type), NÃO "mediaType"
   try {
-    const goRes = await evolutionClient.post(
+    const goRes = await evolutionClient.post<EvolutionApiResponse>(
       '/send/media',
       {
         number: formattedPhone,
@@ -130,15 +138,12 @@ export async function sendMediaMessage(
     );
     await registerSentMessage(goRes.data);
     return goRes.data;
-  } catch (goErr: any) {
-    if (goErr?.response?.status && goErr?.response?.status !== 404) {
-      const errMsg = extractEvolutionError(goErr, 'Falha ao enviar mídia');
-      throw new Error(errMsg);
-    }
+  } catch (goErr: unknown) {
+    throwNon404EvolutionError(goErr, 'Falha ao enviar mídia');
   }
 
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendMedia/${instanceName}`,
       {
         number: formattedPhone,
@@ -150,13 +155,12 @@ export async function sendMediaMessage(
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar mensagem de mídia para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar mensagem de mídia para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
-    const errMsg = extractEvolutionError(error, 'Falha ao enviar mídia');
-    throw new Error(errMsg);
+    throw new Error(extractEvolutionError(error, 'Falha ao enviar mídia'));
   }
 }
 
@@ -168,13 +172,13 @@ export async function sendReaction(
   phone: string,
   messageId: string,
   reaction: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
 
   try {
     try {
-      const goRes = await evolutionClient.post(
+      const goRes = await evolutionClient.post<EvolutionApiResponse>(
         '/message/react',
         {
           number: formattedPhone,
@@ -189,7 +193,7 @@ export async function sendReaction(
       // Fallback
     }
 
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendReaction/${instanceName}`,
       {
         key: {
@@ -200,10 +204,10 @@ export async function sendReaction(
       }
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar reação para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar reação para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
   }
@@ -244,6 +248,6 @@ export async function markAsRead(
       ],
     });
   } catch {
-    console.warn(`[Warmup] Não foi possível marcar como lido para ${phone}`);
+    logger.warn(`[Warmup] Não foi possível marcar como lido para ${phone}`);
   }
 }

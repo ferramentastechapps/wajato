@@ -1,19 +1,22 @@
+import { logger } from '../logger';
 import {
   EVOLUTION_API_KEY,
   evolutionClient,
+  extractEvolutionError,
   getInstanceToken,
   parseProxyUrl,
 } from './client';
+import {
+  readAxiosStatus,
+  toEvolutionErrorMeta,
+  toLogMeta,
+  type EvolutionApiResponse,
+} from './types';
 
-/**
- * Configura o Webhook na instância do Evolution API para escutar status
- */
-export async function setWebhook(
+async function subscribeEvolutionGoWebhook(
   instanceName: string,
   webhookUrl: string
 ): Promise<void> {
-  // Evolution Go: a assinatura de eventos é por instância, via POST /instance/connect { webhookUrl, subscribe }.
-  // Sem READ_RECEIPT na assinatura, a Go descarta os eventos Receipt (entregue/lido) antes de despachar o webhook.
   try {
     const token = getInstanceToken(instanceName);
     await evolutionClient.post(
@@ -24,14 +27,27 @@ export async function setWebhook(
       },
       { headers: { apikey: token } }
     );
-    console.log(
+    logger.info(
       `[Evolution Go] Webhook + eventos (incl. READ_RECEIPT) configurados para ${instanceName}`
     );
-  } catch (goErr: any) {
-    console.warn(
-      `[Evolution Go] /instance/connect indisponível para ${instanceName} (${goErr?.response?.status || goErr?.message}). Tentando formato Node.`
+  } catch (goErr: unknown) {
+    const status = readAxiosStatus(goErr);
+    const reason =
+      status ?? (goErr instanceof Error ? goErr.message : String(goErr));
+    logger.warn(
+      `[Evolution Go] /instance/connect indisponível para ${instanceName} (${reason}). Tentando formato Node.`
     );
   }
+}
+
+/**
+ * Configura o Webhook na instância do Evolution API para escutar status
+ */
+export async function setWebhook(
+  instanceName: string,
+  webhookUrl: string
+): Promise<void> {
+  await subscribeEvolutionGoWebhook(instanceName, webhookUrl);
 
   try {
     await evolutionClient.post(`/webhook/set/${instanceName}`, {
@@ -51,19 +67,19 @@ export async function setWebhook(
         ],
       },
     });
-  } catch (error: any) {
-    if (error?.response?.status === 404) {
-      console.warn(
+  } catch (error: unknown) {
+    if (readAxiosStatus(error) === 404) {
+      logger.warn(
         `[Evolution] Webhook não suportado ou configurado de forma estática para ${instanceName}.`
       );
       return;
     }
-    console.error(
-      `Erro ao configurar webhook para ${instanceName}:`,
-      error?.response?.data || error.message
+    logger.error(
+      `Erro ao configurar webhook para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     throw new Error(
-      error?.response?.data?.message || 'Falha ao configurar webhook'
+      extractEvolutionError(error, 'Falha ao configurar webhook')
     );
   }
 }
@@ -74,20 +90,20 @@ export async function setWebhook(
 export async function updateProfileName(
   instanceName: string,
   name: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/chat/updateProfileName/${instanceName}`,
       { name }
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao atualizar nome do perfil para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao atualizar nome do perfil para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     throw new Error(
-      error?.response?.data?.message || 'Falha ao atualizar nome do perfil'
+      extractEvolutionError(error, 'Falha ao atualizar nome do perfil')
     );
   }
 }
@@ -98,20 +114,20 @@ export async function updateProfileName(
 export async function updateProfileStatus(
   instanceName: string,
   status: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/chat/updateProfileStatus/${instanceName}`,
       { status }
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao atualizar recado do perfil para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao atualizar recado do perfil para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     throw new Error(
-      error?.response?.data?.message || 'Falha ao atualizar recado do perfil'
+      extractEvolutionError(error, 'Falha ao atualizar recado do perfil')
     );
   }
 }
@@ -123,20 +139,20 @@ export async function updateProfileStatus(
 export async function updateProfilePicture(
   instanceName: string,
   picture: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/chat/updateProfilePicture/${instanceName}`,
       { picture }
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao atualizar foto do perfil para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao atualizar foto do perfil para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     throw new Error(
-      error?.response?.data?.message || 'Falha ao atualizar foto de perfil'
+      extractEvolutionError(error, 'Falha ao atualizar foto de perfil')
     );
   }
 }
@@ -164,13 +180,13 @@ export async function setInstanceProxy(
     }
 
     await evolutionClient.post(`/proxy/set/${instanceName}`, parsed);
-  } catch (error: any) {
-    console.error(
-      `Erro ao definir proxy para instância ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao definir proxy para instância ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     throw new Error(
-      error?.response?.data?.message || 'Falha ao definir proxy no gateway'
+      extractEvolutionError(error, 'Falha ao definir proxy no gateway')
     );
   }
 }
@@ -178,16 +194,18 @@ export async function setInstanceProxy(
 /**
  * Reinicia a instância no Evolution API para reconectar o socket
  */
-export async function restartInstance(instanceName: string): Promise<any> {
+export async function restartInstance(
+  instanceName: string
+): Promise<EvolutionApiResponse | null> {
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/instance/restart/${instanceName}`
     );
     return response.data;
-  } catch (error: any) {
-    console.warn(
-      `Erro ao reiniciar instância ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.warn(
+      `Erro ao reiniciar instância ${instanceName}`,
+      toLogMeta(error)
     );
     return null;
   }

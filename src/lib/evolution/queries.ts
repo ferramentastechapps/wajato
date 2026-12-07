@@ -1,3 +1,4 @@
+import { logger } from '../logger';
 import { getLocalContactName } from '../chat-store';
 import {
   evolutionClient,
@@ -6,20 +7,48 @@ import {
   type GroupParticipant,
   type WhatsAppGroup,
 } from './client';
+import {
+  toEvolutionErrorMeta,
+  type EvolutionChatSummary,
+  type EvolutionGroupSummary,
+  type EvolutionMediaBase64,
+  type EvolutionMessageRecord,
+} from './types';
+
+export { checkWhatsAppNumber, checkWhatsAppNumbers } from './number-checks';
+
+interface ContactInfoResult {
+  name: string | null;
+  pushName: string | null;
+  profilePicUrl: string | null;
+  about?: string | null;
+  isGroup: boolean;
+  groupSubject: string | null;
+}
+
+interface ProfileFetchData {
+  name?: string;
+  pushName?: string;
+  picture?: string;
+  profilePicUrl?: string;
+  status?: string;
+}
 
 /**
  * Busca todos os grupos em que a instância está participando (sem participantes — listagem rápida)
  */
-export async function fetchGroups(instanceName: string): Promise<any[]> {
+export async function fetchGroups(
+  instanceName: string
+): Promise<EvolutionGroupSummary[]> {
   try {
-    const response = await evolutionNodeClient.get(
+    const response = await evolutionNodeClient.get<EvolutionGroupSummary[]>(
       `/group/fetchAllGroups/${instanceName}?getParticipants=false`
     );
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar grupos da instância ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar grupos da instância ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
@@ -36,10 +65,10 @@ export async function fetchGroupsWithParticipants(
       `/group/fetchAllGroups/${instanceName}?getParticipants=true`
     );
     return Array.isArray(response.data) ? response.data : [];
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar grupos com participantes para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar grupos com participantes para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
@@ -53,20 +82,78 @@ export async function fetchGroupParticipants(
   groupJid: string
 ): Promise<GroupParticipant[]> {
   try {
-    const response = await evolutionClient.get<{
-      participants: GroupParticipant[];
-    }>(`/group/participants/${instanceName}`, { params: { groupJid } });
-    const data = response.data as any;
+    const response = await evolutionClient.get<
+      GroupParticipant[] | { participants?: GroupParticipant[] }
+    >(`/group/participants/${instanceName}`, { params: { groupJid } });
+    const data = response.data;
     if (Array.isArray(data)) return data;
-    if (Array.isArray(data?.participants)) return data.participants;
+    if (data && Array.isArray(data.participants)) return data.participants;
     return [];
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar participantes do grupo ${groupJid}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar participantes do grupo ${groupJid}`,
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
+}
+
+async function fetchGroupContactInfo(
+  instanceName: string,
+  phone: string
+): Promise<ContactInfoResult> {
+  const groupJid = phone.includes('@') ? phone : `${phone}@g.us`;
+  const response = await evolutionClient.get<{
+    subject?: string;
+    profilePicUrl?: string;
+  }>(`/group/findGroupInfos/${instanceName}`, { params: { groupJid } });
+  const data = response.data;
+  const subject = data?.subject || null;
+  return {
+    name: subject,
+    pushName: subject,
+    profilePicUrl: data?.profilePicUrl || null,
+    about: null,
+    isGroup: true,
+    groupSubject: subject,
+  };
+}
+
+function buildPersonInfoFromProfile(
+  data?: ProfileFetchData
+): ContactInfoResult {
+  const profile = data ?? {};
+  const name = profile.name || profile.pushName || null;
+  const pushName = profile.pushName || profile.name || null;
+  const profilePicUrl = profile.picture || profile.profilePicUrl || null;
+  return {
+    name,
+    pushName,
+    profilePicUrl,
+    about: profile.status || null,
+    isGroup: false,
+    groupSubject: null,
+  };
+}
+
+async function fetchPersonContactInfo(
+  instanceName: string,
+  phone: string
+): Promise<ContactInfoResult> {
+  const formattedPhone = formatPhone(phone);
+  const response = await evolutionClient.post<ProfileFetchData>(
+    `/chat/fetchProfile/${instanceName}`,
+    { number: formattedPhone }
+  );
+  const info = buildPersonInfoFromProfile(response.data);
+  if (!info.name && !info.pushName) {
+    const localName = await getLocalContactName(instanceName, formattedPhone);
+    if (localName) {
+      info.name = localName;
+      info.pushName = localName;
+    }
+  }
+  return info;
 }
 
 /**
@@ -76,55 +163,12 @@ export async function fetchGroupParticipants(
 export async function fetchContactInfo(
   instanceName: string,
   phone: string
-): Promise<{
-  name: string | null;
-  pushName: string | null;
-  profilePicUrl: string | null;
-  about?: string | null;
-  isGroup: boolean;
-  groupSubject: string | null;
-}> {
+): Promise<ContactInfoResult> {
   const isGroup = phone.includes('@g.us');
   try {
-    if (isGroup) {
-      const groupJid = phone.includes('@') ? phone : `${phone}@g.us`;
-      const response = await evolutionClient.get(
-        `/group/findGroupInfos/${instanceName}`,
-        { params: { groupJid } }
-      );
-      const data = response.data as any;
-      return {
-        name: data?.subject || null,
-        pushName: data?.subject || null,
-        profilePicUrl: data?.profilePicUrl || null,
-        about: null,
-        isGroup: true,
-        groupSubject: data?.subject || null,
-      };
-    }
-
-    const formattedPhone = formatPhone(phone);
-    const response = await evolutionClient.post(
-      `/chat/fetchProfile/${instanceName}`,
-      { number: formattedPhone }
-    );
-    const data = response.data as any;
-    const info = {
-      name: data?.name || data?.pushName || null,
-      pushName: data?.pushName || data?.name || null,
-      profilePicUrl: data?.picture || data?.profilePicUrl || null,
-      about: data?.status || null,
-      isGroup: false,
-      groupSubject: null,
-    };
-    if (!info.name && !info.pushName) {
-      const localName = await getLocalContactName(instanceName, formattedPhone);
-      if (localName) {
-        info.name = localName;
-        info.pushName = localName;
-      }
-    }
-    return info;
+    return isGroup
+      ? await fetchGroupContactInfo(instanceName, phone)
+      : await fetchPersonContactInfo(instanceName, phone);
   } catch {
     return {
       name: null,
@@ -140,22 +184,25 @@ export async function fetchContactInfo(
 /**
  * Busca todos os chats/conversas ativos de uma instância
  */
-export async function findChats(instanceName: string): Promise<any[]> {
+export async function findChats(
+  instanceName: string
+): Promise<EvolutionChatSummary[]> {
   try {
-    const response = await evolutionClient.post(
-      `/chat/findChats/${instanceName}`,
-      {}
-    );
-    return Array.isArray(response.data)
-      ? response.data
-      : response.data?.records ||
-          response.data?.chats ||
-          response.data?.data ||
-          [];
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar conversas para ${instanceName}:`,
-      error?.response?.data || error.message
+    const response = await evolutionClient.post<
+      | EvolutionChatSummary[]
+      | {
+          records?: EvolutionChatSummary[];
+          chats?: EvolutionChatSummary[];
+          data?: EvolutionChatSummary[];
+        }
+    >(`/chat/findChats/${instanceName}`, {});
+    const d = response.data;
+    if (Array.isArray(d)) return d;
+    return d?.records || d?.chats || d?.data || [];
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar conversas para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
@@ -168,22 +215,25 @@ export async function findMessages(
   instanceName: string,
   remoteJid: string,
   limit = 50
-): Promise<any[]> {
+): Promise<EvolutionMessageRecord[]> {
   try {
-    const response = await evolutionClient.post(
-      `/chat/findMessages/${instanceName}`,
-      {
-        where: { key: { remoteJid } },
-        limit,
-      }
-    );
-    return Array.isArray(response.data)
-      ? response.data
-      : response.data?.messages?.records || response.data?.records || [];
-  } catch (error: any) {
-    console.error(
-      `Erro ao buscar mensagens do chat ${remoteJid} na instância ${instanceName}:`,
-      error?.response?.data || error.message
+    const response = await evolutionClient.post<
+      | EvolutionMessageRecord[]
+      | {
+          messages?: { records?: EvolutionMessageRecord[] };
+          records?: EvolutionMessageRecord[];
+        }
+    >(`/chat/findMessages/${instanceName}`, {
+      where: { key: { remoteJid } },
+      limit,
+    });
+    const d = response.data;
+    if (Array.isArray(d)) return d;
+    return d?.messages?.records || d?.records || [];
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao buscar mensagens do chat ${remoteJid} na instância ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return [];
   }
@@ -195,9 +245,9 @@ export async function findMessages(
 export async function getBase64Media(
   instanceName: string,
   key: { id: string; fromMe: boolean; remoteJid: string }
-): Promise<any> {
+): Promise<EvolutionMediaBase64 | null> {
   try {
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionMediaBase64>(
       `/chat/getBase64FromMediaMessage/${instanceName}`,
       {
         message: { key },
@@ -205,120 +255,11 @@ export async function getBase64Media(
       }
     );
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao obter base64 de mídia na instância ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao obter base64 de mídia na instância ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
-  }
-}
-
-/**
- * Verifica se um número de telefone está registrado no WhatsApp.
- */
-export async function checkWhatsAppNumber(
-  instanceName: string,
-  phone: string
-): Promise<{ exists: boolean; jid: string | null; name: string | null }> {
-  try {
-    const formattedPhone = formatPhone(phone);
-    const numbersToCheck = [formattedPhone];
-
-    if (formattedPhone.startsWith('55') && formattedPhone.length === 13) {
-      numbersToCheck.push(formattedPhone.slice(0, 4) + formattedPhone.slice(5));
-    } else if (
-      formattedPhone.startsWith('55') &&
-      formattedPhone.length === 12
-    ) {
-      numbersToCheck.push(
-        formattedPhone.slice(0, 4) + '9' + formattedPhone.slice(4)
-      );
-    }
-
-    const response = await evolutionClient.post(
-      `/chat/whatsappNumbers/${instanceName}`,
-      { numbers: numbersToCheck }
-    );
-    const data = response.data;
-    const results: any[] = Array.isArray(data) ? data : data?.numbers || [];
-    const found = results.find((r: any) => r.exists === true);
-    if (found) {
-      return {
-        exists: true,
-        jid: found.jid ?? `${formattedPhone}@s.whatsapp.net`,
-        name: found.name ?? null,
-      };
-    }
-    return { exists: false, jid: null, name: null };
-  } catch (error: any) {
-    console.warn(
-      `[Pre-flight] Falha técnica ao verificar WhatsApp para ${phone} via ${instanceName} (${error?.message || error}), prosseguindo com envio normal.`
-    );
-    return { exists: true, jid: null, name: null };
-  }
-}
-
-/**
- * Verifica em lote uma lista de telefones no WhatsApp.
- */
-export async function checkWhatsAppNumbers(
-  instanceName: string,
-  phones: string[]
-): Promise<
-  Array<{
-    phone: string;
-    formattedPhone: string;
-    exists: boolean;
-    jid: string | null;
-    name: string | null;
-  }>
-> {
-  try {
-    const formattedList = phones.map((p) => ({
-      original: p,
-      formatted: formatPhone(p),
-    }));
-    const numbersToSend = formattedList
-      .map((item) => item.formatted)
-      .filter(Boolean);
-
-    if (numbersToSend.length === 0) return [];
-
-    const response = await evolutionClient.post(
-      `/chat/whatsappNumbers/${instanceName}`,
-      { numbers: numbersToSend }
-    );
-    const data = response.data;
-    const results: any[] = Array.isArray(data) ? data : data?.numbers || [];
-
-    return formattedList.map((item) => {
-      const match = results.find((r: any) => {
-        const rNum = String(r.number || r.jid || '').replace(/\D/g, '');
-        const myNum = item.formatted.replace(/\D/g, '');
-        return rNum.includes(myNum) || myNum.includes(rNum);
-      });
-      return {
-        phone: item.original,
-        formattedPhone: item.formatted,
-        exists: match?.exists === true,
-        jid:
-          match?.jid ??
-          (match?.exists ? `${item.formatted}@s.whatsapp.net` : null),
-        name: match?.name ?? null,
-      };
-    });
-  } catch (error: any) {
-    console.error(
-      `Erro ao verificar lote de números no WhatsApp:`,
-      error?.response?.data || error.message
-    );
-    return phones.map((p) => ({
-      phone: p,
-      formattedPhone: formatPhone(p),
-      exists: true,
-      jid: null,
-      name: null,
-    }));
   }
 }

@@ -1,3 +1,4 @@
+import { logger } from '../logger';
 import { prisma } from '../prisma';
 import {
   evolutionClient,
@@ -8,6 +9,34 @@ import {
   resolvePublicMediaUrl,
 } from './client';
 import { findChats } from './queries';
+import { toEvolutionErrorMeta, type EvolutionApiResponse } from './types';
+
+async function resolveStatusJidList(
+  instanceName: string,
+  targetPhone?: string
+): Promise<{ list: string[]; cleanPhone: string }> {
+  const cleanPhone = targetPhone ? targetPhone.replace(/\D/g, '') : '';
+  if (cleanPhone) {
+    return { list: [cleanPhone], cleanPhone };
+  }
+  const chats = await findChats(instanceName);
+  const realChat = chats.find(
+    (c) =>
+      c.remoteJid &&
+      c.remoteJid !== '0@s.whatsapp.net' &&
+      !c.remoteJid.includes('@g.us')
+  );
+  if (realChat?.remoteJid) {
+    return { list: [realChat.remoteJid.split('@')[0]], cleanPhone };
+  }
+  const dbContact = await prisma.contact.findFirst({
+    where: { phone: { not: '' } },
+  });
+  if (dbContact) {
+    return { list: [dbContact.phone.replace(/\D/g, '')], cleanPhone };
+  }
+  return { list: ['5511999999999'], cleanPhone };
+}
 
 /**
  * Envia um áudio via URL como PTT (Push to Talk — Nota de Voz nativa)
@@ -16,20 +45,16 @@ export async function sendAudioUrl(
   instanceName: string,
   phone: string,
   audioUrl: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
   const finalAudioUrl = resolvePublicMediaUrl(audioUrl);
 
   try {
     try {
-      const goRes = await evolutionClient.post(
+      const goRes = await evolutionClient.post<EvolutionApiResponse>(
         '/send/media',
-        {
-          number: formattedPhone,
-          url: finalAudioUrl,
-          type: 'audio',
-        },
+        { number: formattedPhone, url: finalAudioUrl, type: 'audio' },
         { headers: { apikey: token } }
       );
       await registerSentMessage(goRes.data);
@@ -47,22 +72,19 @@ export async function sendAudioUrl(
       /* não crítico */
     }
 
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendWhatsAppAudio/${instanceName}`,
       {
         number: formattedPhone,
         audio: finalAudioUrl,
-        options: {
-          encoding: true,
-          delay: 1000,
-        },
+        options: { encoding: true, delay: 1000 },
       }
     );
     await registerSentMessage(response.data);
     return response.data;
   } catch {
     try {
-      const response = await evolutionClient.post(
+      const response = await evolutionClient.post<EvolutionApiResponse>(
         `/message/sendMedia/${instanceName}`,
         {
           number: formattedPhone,
@@ -75,16 +97,14 @@ export async function sendAudioUrl(
       );
       await registerSentMessage(response.data);
       return response.data;
-    } catch (fallbackError: any) {
-      console.error(
-        `Erro ao enviar áudio PTT para ${phone}:`,
-        fallbackError?.response?.data || fallbackError.message
+    } catch (fallbackError: unknown) {
+      logger.error(
+        `Erro ao enviar áudio PTT para ${phone}`,
+        toEvolutionErrorMeta(fallbackError)
       );
-      const errMsg = extractEvolutionError(
-        fallbackError,
-        'Falha ao enviar áudio PTT'
+      throw new Error(
+        extractEvolutionError(fallbackError, 'Falha ao enviar áudio PTT')
       );
-      throw new Error(errMsg);
     }
   }
 }
@@ -96,19 +116,16 @@ export async function sendSticker(
   instanceName: string,
   phone: string,
   stickerUrl: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
   const finalStickerUrl = resolvePublicMediaUrl(stickerUrl);
 
   try {
     try {
-      const goRes = await evolutionClient.post(
+      const goRes = await evolutionClient.post<EvolutionApiResponse>(
         '/send/sticker',
-        {
-          number: formattedPhone,
-          sticker: finalStickerUrl,
-        },
+        { number: formattedPhone, sticker: finalStickerUrl },
         { headers: { apikey: token } }
       );
       await registerSentMessage(goRes.data);
@@ -117,21 +134,19 @@ export async function sendSticker(
       // Fallback
     }
 
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendSticker/${instanceName}`,
       {
         number: formattedPhone,
-        stickerMessage: {
-          image: finalStickerUrl,
-        },
+        stickerMessage: { image: finalStickerUrl },
       }
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar sticker para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar sticker para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
   }
@@ -144,16 +159,19 @@ export async function sendSticker(
 export async function sendStatusUpdate(
   instanceName: string,
   text: string,
-  statusType: 'text' | 'image' | 'video' = 'text',
-  targetPhone?: string,
-  mediaUrl?: string
-): Promise<any> {
+  ...extra: [
+    statusType?: 'text' | 'image' | 'video',
+    targetPhone?: string,
+    mediaUrl?: string,
+  ]
+): Promise<EvolutionApiResponse | null> {
+  const [statusType = 'text', targetPhone, mediaUrl] = extra;
   const token = getInstanceToken(instanceName);
 
   try {
     if (statusType === 'text') {
       try {
-        const goRes = await evolutionClient.post(
+        const goRes = await evolutionClient.post<EvolutionApiResponse>(
           '/send/status/text',
           { text },
           { headers: { apikey: token } }
@@ -165,65 +183,33 @@ export async function sendStatusUpdate(
       }
     }
 
-    const cleanPhone = targetPhone ? targetPhone.replace(/\D/g, '') : '';
-    let statusJidList: string[] = [];
-    if (cleanPhone) {
-      statusJidList = [cleanPhone];
-    } else {
-      const chats = await findChats(instanceName);
-      const realChat = chats.find(
-        (c) =>
-          c.remoteJid &&
-          c.remoteJid !== '0@s.whatsapp.net' &&
-          !c.remoteJid.includes('@g.us')
-      );
-      if (realChat) {
-        statusJidList = [realChat.remoteJid.split('@')[0]];
-      } else {
-        const dbContact = await prisma.contact.findFirst({
-          where: { phone: { not: '' } },
-        });
-        if (dbContact) {
-          statusJidList = [dbContact.phone.replace(/\D/g, '')];
-        }
-      }
-    }
-
-    if (statusJidList.length === 0) {
-      statusJidList = ['5511999999999'];
-    }
-
-    const payload: any = {
+    const { list: statusJidList, cleanPhone } = await resolveStatusJidList(
+      instanceName,
+      targetPhone
+    );
+    const payload: Record<string, unknown> = {
       type: statusType,
       backgroundColor: '#2563eb',
       font: 2,
       statusJidList,
       allContacts: !cleanPhone,
+      ...(statusType === 'text'
+        ? { content: text }
+        : { content: mediaUrl || '', caption: text }),
     };
 
-    if (statusType === 'text') {
-      payload.content = text;
-    } else {
-      payload.content = mediaUrl || '';
-      payload.caption = text;
-    }
-
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendStatus/${instanceName}`,
       payload
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao postar status para ${instanceName}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao postar status para ${instanceName}`,
+      toEvolutionErrorMeta(error)
     );
-    const errMsg =
-      error?.response?.data?.response?.message?.[0] ||
-      error?.response?.data?.message ||
-      error.message;
-    throw new Error(errMsg);
+    throw new Error(extractEvolutionError(error, 'Erro ao postar status'));
   }
 }
 
@@ -234,30 +220,27 @@ export async function sendPollMessage(
   instanceName: string,
   phone: string,
   question: string,
-  options: string[],
-  selectableCount = 1
-): Promise<any> {
+  ...extra: [options: string[], selectableCount?: number]
+): Promise<EvolutionApiResponse | null> {
+  const [options, selectableCount = 1] = extra;
   try {
     const formattedPhone = formatPhone(phone);
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendPoll/${instanceName}`,
       {
         number: formattedPhone,
         name: question,
         selectableCount,
         values: options,
-        options: {
-          delay: 1200,
-          presence: 'composing',
-        },
+        options: { delay: 1200, presence: 'composing' },
       }
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar enquete para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar enquete para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
   }
@@ -271,29 +254,23 @@ export async function sendContactCard(
   phone: string,
   displayName: string,
   vcard: string
-): Promise<any> {
+): Promise<EvolutionApiResponse | null> {
   try {
     const formattedPhone = formatPhone(phone);
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendContact/${instanceName}`,
       {
         number: formattedPhone,
-        contact: [
-          {
-            fullName: displayName,
-            wuid: '',
-            phoneNumber: vcard,
-          },
-        ],
+        contact: [{ fullName: displayName, wuid: '', phoneNumber: vcard }],
         options: { delay: 800 },
       }
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar contato para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar contato para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
   }
@@ -306,13 +283,12 @@ export async function sendLocationMessage(
   instanceName: string,
   phone: string,
   latitude: number,
-  longitude: number,
-  name: string,
-  address: string
-): Promise<any> {
+  ...extra: [longitude: number, name: string, address: string]
+): Promise<EvolutionApiResponse | null> {
+  const [longitude, name, address] = extra;
   try {
     const formattedPhone = formatPhone(phone);
-    const response = await evolutionClient.post(
+    const response = await evolutionClient.post<EvolutionApiResponse>(
       `/message/sendLocation/${instanceName}`,
       {
         number: formattedPhone,
@@ -325,10 +301,10 @@ export async function sendLocationMessage(
     );
     await registerSentMessage(response.data);
     return response.data;
-  } catch (error: any) {
-    console.error(
-      `Erro ao enviar localização para ${phone}:`,
-      error?.response?.data || error.message
+  } catch (error: unknown) {
+    logger.error(
+      `Erro ao enviar localização para ${phone}`,
+      toEvolutionErrorMeta(error)
     );
     return null;
   }
