@@ -51,6 +51,13 @@ function digits(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+function normalizeBrSubscriber(clean: string): string {
+  const ddd = clean.slice(0, 2);
+  const num = clean.slice(2);
+  const norm = num.length === 9 && num.startsWith('9') ? num.slice(1) : num;
+  return `${ddd}:${norm}`;
+}
+
 /** Mesmo telefone tolerando DDI 55 e o 9º dígito brasileiro. */
 export function samePhone(a: string, b: string): boolean {
   const p1 = digits(a);
@@ -61,20 +68,15 @@ export function samePhone(a: string, b: string): boolean {
   const clean1 = p1.startsWith('55') ? p1.slice(2) : p1;
   const clean2 = p2.startsWith('55') ? p2.slice(2) : p2;
   if (clean1.length >= 10 && clean2.length >= 10) {
-    const ddd1 = clean1.slice(0, 2);
-    const num1 = clean1.slice(2);
-    const ddd2 = clean2.slice(0, 2);
-    const num2 = clean2.slice(2);
-    if (ddd1 === ddd2) {
-      const norm1 = num1.length === 9 && num1.startsWith('9') ? num1.slice(1) : num1;
-      const norm2 = num2.length === 9 && num2.startsWith('9') ? num2.slice(1) : num2;
-      return norm1 === norm2;
-    }
+    return normalizeBrSubscriber(clean1) === normalizeBrSubscriber(clean2);
   }
   return false;
 }
 
-function messageBelongsToContact(msg: InboundMessageRow, contactPhone: string): boolean {
+function messageBelongsToContact(
+  msg: InboundMessageRow,
+  contactPhone: string
+): boolean {
   if (msg.phone && samePhone(msg.phone, contactPhone)) return true;
   if (msg.remoteJid.endsWith('@s.whatsapp.net')) {
     return samePhone(msg.remoteJid.split('@')[0], contactPhone);
@@ -82,7 +84,10 @@ function messageBelongsToContact(msg: InboundMessageRow, contactPhone: string): 
   return false;
 }
 
-function pickReplyText(log: RepliedLogRow, messages: InboundMessageRow[]): string | null {
+function pickReplyText(
+  log: RepliedLogRow,
+  messages: InboundMessageRow[]
+): string | null {
   const sentSec = Math.floor(new Date(log.sentAt).getTime() / 1000);
   const repliedSec = Math.floor(new Date(log.repliedAt).getTime() / 1000);
 
@@ -93,7 +98,10 @@ function pickReplyText(log: RepliedLogRow, messages: InboundMessageRow[]): strin
     if (msg.timestamp > repliedSec + REPLY_AFTER_TOLERANCE_SEC) continue;
     if (!messageBelongsToContact(msg, log.contactPhone)) continue;
     const dist = Math.abs(msg.timestamp - repliedSec);
-    if (dist < bestDist || (dist === bestDist && best !== null && msg.timestamp < best.timestamp)) {
+    if (
+      dist < bestDist ||
+      (dist === bestDist && best !== null && msg.timestamp < best.timestamp)
+    ) {
       best = msg;
       bestDist = dist;
     }

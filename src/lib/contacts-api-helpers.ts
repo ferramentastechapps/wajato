@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
 
@@ -6,22 +7,34 @@ interface SessionUserScope {
   companyId?: string | null;
 }
 
+export interface ContactCsvExportRow {
+  name?: string | null;
+  phone: string;
+  group?: { name?: string | null } | null;
+  tags?: string[] | null;
+  optOut?: boolean | null;
+  createdAt: Date | string;
+}
+
+export interface ImportContactInput {
+  phone?: string | null;
+  name?: string | null;
+  tags?: string[] | null;
+  groupName?: string | null;
+}
+
 export function buildContactsWhere(
   user: SessionUserScope,
   searchParams: URLSearchParams
-): any {
+): Prisma.ContactWhereInput {
   const search = searchParams.get('search') || '';
   const groupId = searchParams.get('groupId') || '';
   const statusFilter = searchParams.get('status') || '';
 
-  const where: any = {};
+  const where: Prisma.ContactWhereInput = {};
 
   if (user.role !== 'ADMIN') {
-    if (user.companyId) {
-      where.companyId = user.companyId;
-    } else {
-      where.companyId = '__none__';
-    }
+    where.companyId = user.companyId || '__none__';
   } else if (searchParams.get('companyId')) {
     where.companyId = searchParams.get('companyId');
   }
@@ -48,9 +61,11 @@ export function buildContactsWhere(
   return where;
 }
 
-export function formatContactsCsvResponse(contacts: any[]): Response {
+export function formatContactsCsvResponse(
+  contacts: ContactCsvExportRow[]
+): Response {
   const header = 'nome,telefone,grupo,tags,status,criado_em';
-  const rows = contacts.map((c: any) =>
+  const rows = contacts.map((c) =>
     [
       `"${(c.name || '').replace(/"/g, '""')}"`,
       c.phone,
@@ -70,26 +85,22 @@ export function formatContactsCsvResponse(contacts: any[]): Response {
 }
 
 export async function importContactsBatch(
-  contacts: any[],
+  contacts: ImportContactInput[],
   defaultGroupId?: string | null
 ): Promise<{ count: number }> {
-  // 1. Identifica nomes de grupos únicos contidos nas linhas do CSV
   const uniqueGroupNames: string[] = Array.from(
     new Set(
       contacts
-        .map((c: any) => c.groupName?.trim())
+        .map((c) => c.groupName?.trim())
         .filter(
-          (name: any): name is string => typeof name === 'string' && name !== ''
+          (name): name is string => typeof name === 'string' && name !== ''
         )
     )
   );
 
-  // 2. Resolve ou cria os grupos e mapeia seus IDs
   const groupMap: Record<string, string> = {};
   for (const name of uniqueGroupNames) {
-    let group = await prisma.contactGroup.findUnique({
-      where: { name },
-    });
+    let group = await prisma.contactGroup.findUnique({ where: { name } });
     if (!group) {
       group = await prisma.contactGroup.create({
         data: {
@@ -101,10 +112,11 @@ export async function importContactsBatch(
     groupMap[name] = group.id;
   }
 
-  // 3. Formata contatos mapeando o groupId
   const formattedContacts = contacts
-    .filter((item: any) => item.phone)
-    .map((item: any) => {
+    .filter((item): item is ImportContactInput & { phone: string } =>
+      Boolean(item.phone)
+    )
+    .map((item) => {
       let finalGroupId = defaultGroupId || null;
       if (item.groupName && typeof item.groupName === 'string') {
         const gName = item.groupName.trim();
@@ -120,9 +132,8 @@ export async function importContactsBatch(
         groupId: finalGroupId,
       };
     })
-    .filter((item: any) => item.phone !== '');
+    .filter((item) => item.phone !== '');
 
-  // 4. Salva em lote de forma otimizada
   return prisma.contact.createMany({
     data: formattedContacts,
     skipDuplicates: true,

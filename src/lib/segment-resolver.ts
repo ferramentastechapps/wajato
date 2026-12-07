@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 
 export interface SegmentFilters {
@@ -7,40 +8,38 @@ export interface SegmentFilters {
   engagement?: 'ALL' | 'READ' | 'DELIVERED' | 'UNENGAGED';
 }
 
+export type SegmentContactRow = Prisma.ContactGetPayload<{
+  include: {
+    logs: {
+      select: {
+        status: true;
+      };
+    };
+  };
+}>;
+
 /**
  * Resolve contatos dinamicamente com base nas regras do segmento.
  */
-export async function resolveContactsForSegment(filters: SegmentFilters): Promise<any[]> {
+export async function resolveContactsForSegment(
+  filters: SegmentFilters
+): Promise<SegmentContactRow[]> {
   const { groupId, tags = [], excludedTags = [], engagement = 'ALL' } = filters;
 
-  // 1. Monta as condições básicas do Prisma
-  const whereClause: any = {};
+  const whereClause: Prisma.ContactWhereInput = {};
 
   if (groupId) {
     whereClause.groupId = groupId;
   }
 
-  // 2. Filtro de inclusão de tags (se informado, o contato precisa ter pelo menos uma dessas tags)
-  if (tags && tags.length > 0) {
-    whereClause.tags = {
-      hasSome: tags,
-    };
+  if (tags.length > 0) {
+    whereClause.tags = { hasSome: tags };
   }
 
-  // 3. Filtro de exclusão de tags (se informado, o contato NÃO pode ter nenhuma dessas tags)
-  // Exemplo clássico: blacklist, opt-out
-  if (excludedTags && excludedTags.length > 0) {
-    // Para não quebrar contatos sem tags, criamos uma negação lógica
-    whereClause.NOT = [
-      {
-        tags: {
-          hasSome: excludedTags,
-        },
-      },
-    ];
+  if (excludedTags.length > 0) {
+    whereClause.NOT = [{ tags: { hasSome: excludedTags } }];
   }
 
-  // Busca inicial dos contatos aplicando filtros básicos (Grupo + Tags)
   let contacts = await prisma.contact.findMany({
     where: whereClause,
     include: {
@@ -52,24 +51,27 @@ export async function resolveContactsForSegment(filters: SegmentFilters): Promis
     },
   });
 
-  // 4. Filtro de Engajamento pós-busca (processamento leve em memória)
   if (engagement && engagement !== 'ALL') {
     contacts = contacts.filter((contact) => {
       const hasLogs = contact.logs.length > 0;
 
       if (engagement === 'READ') {
-        // Precisa ter pelo menos um log 'READ'
-        return contact.logs.some((l: any) => l.status === 'READ');
+        return contact.logs.some((l) => l.status === 'READ');
       }
 
       if (engagement === 'DELIVERED') {
-        // Precisa ter pelo menos um log 'DELIVERED' ou 'READ'
-        return contact.logs.some((l: any) => l.status === 'DELIVERED' || l.status === 'READ');
+        return contact.logs.some(
+          (l) => l.status === 'DELIVERED' || l.status === 'READ'
+        );
       }
 
       if (engagement === 'UNENGAGED') {
-        // Não tem logs OU nenhum log foi DELIVERED ou READ
-        return !hasLogs || !contact.logs.some((l: any) => l.status === 'DELIVERED' || l.status === 'READ');
+        return (
+          !hasLogs ||
+          !contact.logs.some(
+            (l) => l.status === 'DELIVERED' || l.status === 'READ'
+          )
+        );
       }
 
       return true;

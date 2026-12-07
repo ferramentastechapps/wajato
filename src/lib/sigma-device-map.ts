@@ -64,44 +64,45 @@ export const APP_PACKAGE_MAP: Record<string, SigmaPackageTarget> = {
   },
 };
 
+const DEVICE_MATCHERS: Array<[string[], string]> = [
+  [['roku'], 'roku'],
+  [['samsung', 'tizen'], 'samsung'],
+  [['lg', 'webos'], 'lg'],
+  [['fire', 'stick', 'amazon'], 'firestick'],
+  [['iphone', 'ipad', 'ios', 'apple'], 'ios'],
+  [['pc', 'computador', 'notebook', 'windows'], 'pc'],
+  [['unitv'], 'unitv'],
+  [['android', 'box', 'celular', 'xiaomi', 'tv box'], 'android'],
+];
+
+const APP_KEY_MATCHERS: Array<[string[], string]> = [
+  [['zuxo'], 'zuxo'],
+  [['media station', 'msx'], 'msx'],
+  [['unitv'], 'unitv'],
+  [['xciptv'], 'xciptv'],
+  [['lótus', 'lotus'], 'lotus'],
+  [['classe'], 'classeplay'],
+  [['purple'], 'rxpurple'],
+  [['zink'], 'zink'],
+  [['thunder'], 'thunder'],
+  [['titan'], 'titan'],
+  [['marksman'], 'marksman'],
+  [['panic', 'cactus'], 'panic'],
+  [['smarters'], 'smarters'],
+  [['slim'], 'slim'],
+  [['ibo'], 'ibo'],
+  [['portal', 'navegador', 'browser', 'webplayer'], 'portal'],
+];
+
 /**
  * Detecta o tipo de dispositivo/app mencionado pelo lead
  */
 export function detectDeviceType(text: string): string {
   const clean = text.toLowerCase();
-  if (clean.includes('roku')) return 'roku';
-  if (clean.includes('samsung') || clean.includes('tizen')) return 'samsung';
-  if (clean.includes('lg') || clean.includes('webos')) return 'lg';
-  if (
-    clean.includes('fire') ||
-    clean.includes('stick') ||
-    clean.includes('amazon')
-  )
-    return 'firestick';
-  if (
-    clean.includes('iphone') ||
-    clean.includes('ipad') ||
-    clean.includes('ios') ||
-    clean.includes('apple')
-  )
-    return 'ios';
-  if (
-    clean.includes('pc') ||
-    clean.includes('computador') ||
-    clean.includes('notebook') ||
-    clean.includes('windows')
-  )
-    return 'pc';
-  if (clean.includes('unitv')) return 'unitv';
-  if (
-    clean.includes('android') ||
-    clean.includes('box') ||
-    clean.includes('celular') ||
-    clean.includes('xiaomi') ||
-    clean.includes('tv box')
-  )
-    return 'android';
-  return 'default';
+  const match = DEVICE_MATCHERS.find(([terms]) =>
+    terms.some((term) => clean.includes(term))
+  );
+  return match ? match[1] : 'default';
 }
 
 /**
@@ -112,27 +113,8 @@ export function detectDeviceType(text: string): string {
  */
 export function detectAppKey(deviceInput: string, deviceKey: string): string {
   const clean = (deviceInput || '').toLowerCase();
-  if (clean.includes('zuxo')) return 'zuxo';
-  if (clean.includes('media station') || clean.includes('msx')) return 'msx';
-  if (clean.includes('unitv')) return 'unitv';
-  if (clean.includes('xciptv')) return 'xciptv';
-  if (clean.includes('lótus') || clean.includes('lotus')) return 'lotus';
-  if (clean.includes('classe')) return 'classeplay';
-  if (clean.includes('purple')) return 'rxpurple';
-  if (clean.includes('zink')) return 'zink';
-  if (clean.includes('thunder')) return 'thunder';
-  if (clean.includes('titan')) return 'titan';
-  if (clean.includes('marksman')) return 'marksman';
-  if (clean.includes('panic') || clean.includes('cactus')) return 'panic';
-  if (clean.includes('smarters')) return 'smarters';
-  if (clean.includes('slim')) return 'slim';
-  if (clean.includes('ibo')) return 'ibo';
-  if (
-    clean.includes('portal') ||
-    clean.includes('navegador') ||
-    clean.includes('browser') ||
-    clean.includes('webplayer')
-  )
-    return 'portal';
-  return `device-${deviceKey}`;
+  const match = APP_KEY_MATCHERS.find(([terms]) =>
+    terms.some((term) => clean.includes(term))
+  );
+  return match ? match[1] : `device-${deviceKey}`;
 }

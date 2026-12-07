@@ -25,33 +25,42 @@ export interface VariantStat {
 
 export const LEGACY_VARIANT_LABEL = '(envios anteriores à medição)';
 
+function accumulateVariantRow(
+  byText: Map<string, VariantStat>,
+  row: VariantLogRow
+): void {
+  const legacy = !row.variantText;
+  const key = row.variantText || LEGACY_VARIANT_LABEL;
+
+  let stat = byText.get(key);
+  if (!stat) {
+    stat = {
+      variantText: key,
+      legacy,
+      sent: 0,
+      delivered: 0,
+      read: 0,
+      replies: 0,
+      replyRate: 0,
+      readRate: 0,
+    };
+    byText.set(key, stat);
+  }
+
+  stat.sent += 1;
+  if (row.deliveredAt || row.status === 'DELIVERED' || row.status === 'READ') {
+    stat.delivered += 1;
+  }
+  if (row.readAt || row.status === 'READ') stat.read += 1;
+  if (row.repliedAt) stat.replies += 1;
+}
+
 export function aggregateVariantStats(rows: VariantLogRow[]): VariantStat[] {
   const byText = new Map<string, VariantStat>();
 
   for (const row of rows) {
     if (!row.sentAt) continue;
-    const legacy = !row.variantText;
-    const key = row.variantText || LEGACY_VARIANT_LABEL;
-
-    let stat = byText.get(key);
-    if (!stat) {
-      stat = {
-        variantText: key,
-        legacy,
-        sent: 0,
-        delivered: 0,
-        read: 0,
-        replies: 0,
-        replyRate: 0,
-        readRate: 0,
-      };
-      byText.set(key, stat);
-    }
-
-    stat.sent += 1;
-    if (row.deliveredAt || row.status === 'DELIVERED' || row.status === 'READ') stat.delivered += 1;
-    if (row.readAt || row.status === 'READ') stat.read += 1;
-    if (row.repliedAt) stat.replies += 1;
+    accumulateVariantRow(byText, row);
   }
 
   const stats = Array.from(byText.values());

@@ -28,53 +28,67 @@ export interface ChatMessageInput {
   timestamp?: number; // epoch em segundos
 }
 
+function resolvePhoneFromJid(
+  rawPhone: string | null | undefined,
+  remoteJid: string
+): string | null {
+  let phone = rawPhone || null;
+  if (phone && phone.includes('@')) {
+    phone = remoteJid.endsWith('@s.whatsapp.net')
+      ? remoteJid.split('@')[0]
+      : null;
+  }
+  return phone;
+}
+
+async function isDuplicateChatMessage(
+  instanceName: string,
+  remoteJid: string,
+  input: ChatMessageInput,
+  ts: number
+): Promise<boolean> {
+  if (input.messageId) {
+    const existing = await prisma.chatMessage.findFirst({
+      where: { instanceName, messageId: input.messageId },
+      select: { id: true },
+    });
+    if (existing) return true;
+  }
+
+  const sameContent = await prisma.chatMessage.findFirst({
+    where: {
+      instanceName,
+      remoteJid,
+      fromMe: input.fromMe,
+      body: input.body || '',
+      timestamp: ts,
+    },
+    select: { id: true },
+  });
+  return Boolean(sameContent);
+}
+
 /**
  * Registra uma mensagem de conversa no histórico local (tabela ChatMessage).
  * A tela de Conversas usa este histórico quando a Evolution não devolve os
  * chats/mensagens da instância. Nunca lança erro: falhar aqui não pode
  * derrubar o webhook nem o envio da mensagem.
  */
-export async function recordChatMessage(input: ChatMessageInput): Promise<void> {
+export async function recordChatMessage(
+  input: ChatMessageInput
+): Promise<void> {
   try {
     if (!input.instanceName || !input.remoteJid) return;
 
-    // A conversa é sempre chaveada pelo JID original: um JID que já veio
-    // completo nunca pode ganhar um segundo "@s.whatsapp.net" aqui, senão
-    // nasce uma conversa gêmea e a mensagem some da thread certa.
     const remoteJid = normalizeChatRemoteJid(input.remoteJid);
-    // Telefone nunca é um JID: se um JID veio no lugar do telefone (envio a
-    // partir da conversa aberta pelo painel), deriva do JID normalizado.
-    let phone = input.phone || null;
-    if (phone && phone.includes('@')) {
-      phone = remoteJid.endsWith('@s.whatsapp.net') ? remoteJid.split('@')[0] : null;
-    }
-
+    const phone = resolvePhoneFromJid(input.phone, remoteJid);
     const ts = input.timestamp || Math.floor(Date.now() / 1000);
 
-    // Dedupe pelo id da mensagem (webhook pode entregar 2x; o eco do envio
-    // via API chegaria com o mesmo id do registro feito no envio)
-    if (input.messageId) {
-      const existing = await prisma.chatMessage.findFirst({
-        where: { instanceName: input.instanceName, messageId: input.messageId },
-        select: { id: true },
-      });
-      if (existing) return;
+    if (
+      await isDuplicateChatMessage(input.instanceName, remoteJid, input, ts)
+    ) {
+      return;
     }
-
-    // Dedupe por conteúdo: a Evolution Go às vezes entrega a mesma mensagem
-    // 2x com ids em formatos diferentes — mesmo autor + texto + timestamp
-    // é a mesma mensagem.
-    const sameContent = await prisma.chatMessage.findFirst({
-      where: {
-        instanceName: input.instanceName,
-        remoteJid,
-        fromMe: input.fromMe,
-        body: input.body || '',
-        timestamp: ts,
-      },
-      select: { id: true },
-    });
-    if (sameContent) return;
 
     await prisma.chatMessage.create({
       data: {
@@ -88,8 +102,10 @@ export async function recordChatMessage(input: ChatMessageInput): Promise<void> 
         timestamp: ts,
       },
     });
-  } catch (err: any) {
-    logger.error('[ChatStore] Erro ao registrar mensagem do chat', { error: err?.message });
+  } catch (err: unknown) {
+    logger.error('[ChatStore] Erro ao registrar mensagem do chat', {
+      error: err instanceof Error ? err.message : undefined,
+    });
   }
 }
 
@@ -107,7 +123,9 @@ export interface LocalChatSummary {
  * Resumo das conversas do histórico local (última mensagem de cada chat),
  * para mesclar com a lista de chats vinda da Evolution.
  */
-export async function getLocalChatSummaries(instanceNames: string[]): Promise<LocalChatSummary[]> {
+export async function getLocalChatSummaries(
+  instanceNames: string[]
+): Promise<LocalChatSummary[]> {
   if (instanceNames.length === 0) return [];
 
   const rows = await prisma.chatMessage.findMany({
@@ -121,9 +139,12 @@ export async function getLocalChatSummaries(instanceNames: string[]): Promise<Lo
     // Registros antigos gravados com o sufixo duplicado (conversa gêmea)
     // são apresentados sob o JID original, para a lista mesclar as duas.
     const remoteJid = normalizeChatRemoteJid(r.remoteJid);
-    const phone = r.phone && r.phone.includes('@')
-      ? (remoteJid.endsWith('@s.whatsapp.net') ? remoteJid.split('@')[0] : null)
-      : r.phone;
+    const phone =
+      r.phone && r.phone.includes('@')
+        ? remoteJid.endsWith('@s.whatsapp.net')
+          ? remoteJid.split('@')[0]
+          : null
+        : r.phone;
     const key = `${r.instanceName}|${remoteJid}`;
     const existing = byChat.get(key);
     if (!existing) {
@@ -166,7 +187,10 @@ export function localMessageToEvolutionShape(r: {
  * mensagens recebidas). A Evolution Go não devolve perfil do contato
  * (fetchProfile volta vazio), então o nome exibido vem daqui.
  */
-export async function getLocalContactName(instanceName: string, phone: string): Promise<string | null> {
+export async function getLocalContactName(
+  instanceName: string,
+  phone: string
+): Promise<string | null> {
   try {
     const row = await prisma.chatMessage.findFirst({
       where: {
@@ -184,7 +208,11 @@ export async function getLocalContactName(instanceName: string, phone: string): 
 }
 
 /** Mensagens do histórico local de uma conversa, no formato da Evolution. */
-export async function getLocalMessages(instanceName: string, remoteJid: string, limit: number = 100) {
+export async function getLocalMessages(
+  instanceName: string,
+  remoteJid: string,
+  limit: number = 100
+) {
   // Inclui a variante com o sufixo duplicado ("<jid>@s.whatsapp.net") sob a
   // qual envios manuais antigos foram gravados, para as mensagens da
   // conversa gêmea aparecerem mescladas na conversa certa.
@@ -200,6 +228,11 @@ export async function getLocalMessages(instanceName: string, remoteJid: string, 
   // Registros antigos podem estar duplicados no banco (webhook entregou 2x
   // antes da trava por conteúdo) — a leitura já sai sem duplicados.
   return dedupeChatMessages(
-    rows.map((r) => localMessageToEvolutionShape({ ...r, remoteJid: normalizeChatRemoteJid(r.remoteJid) }))
+    rows.map((r) =>
+      localMessageToEvolutionShape({
+        ...r,
+        remoteJid: normalizeChatRemoteJid(r.remoteJid),
+      })
+    )
   );
 }

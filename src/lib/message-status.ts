@@ -27,7 +27,9 @@ const STATUS_ORDER: Record<string, number> = {
  * estado não representa entrega nem leitura (ex.: "Sent").
  */
 export function parseGoReceiptState(rawState: unknown): DeliveryTarget | null {
-  const normalized = String(rawState ?? '').trim().toLowerCase();
+  const normalized = String(rawState ?? '')
+    .trim()
+    .toLowerCase();
   if (
     normalized === 'read' ||
     normalized === 'read-self' ||
@@ -44,13 +46,23 @@ export function parseGoReceiptState(rawState: unknown): DeliveryTarget | null {
   return null;
 }
 
+export interface GoReceiptPayload {
+  MessageIDs?: unknown;
+  messageIds?: unknown;
+  MessageID?: unknown;
+  messageId?: unknown;
+  [key: string]: unknown;
+}
+
 /**
  * Extrai os IDs de mensagem confirmados por um Receipt da Evolution Go,
  * tolerando as variações de formato do payload (MessageIDs, messageIds,
  * MessageID, messageId).
  */
-export function extractReceiptMessageIds(data: any): string[] {
-  const raw: any[] = Array.isArray(data?.MessageIDs)
+export function extractReceiptMessageIds(
+  data: GoReceiptPayload | null | undefined
+): string[] {
+  const raw: unknown[] = Array.isArray(data?.MessageIDs)
     ? data.MessageIDs
     : Array.isArray(data?.messageIds)
       ? data.messageIds
@@ -59,7 +71,9 @@ export function extractReceiptMessageIds(data: any): string[] {
         : data?.messageId
           ? [data.messageId]
           : [];
-  return raw.filter((id): id is string => typeof id === 'string' && id.length > 0);
+  return raw.filter(
+    (id): id is string => typeof id === 'string' && id.length > 0
+  );
 }
 
 /**
@@ -72,7 +86,12 @@ export function mapBaileysAckStatus(status: unknown): StatusTarget | null {
   if (status === 3 || status === 'DELIVERY_ACK' || status === 'DELIVERED') {
     return 'DELIVERED';
   }
-  if (status === 4 || status === 5 || status === 'READ' || status === 'PLAYED') {
+  if (
+    status === 4 ||
+    status === 5 ||
+    status === 'READ' ||
+    status === 'PLAYED'
+  ) {
     return 'READ';
   }
   if (status === 0 || status === 'ERROR') {
@@ -85,7 +104,10 @@ export function mapBaileysAckStatus(status: unknown): StatusTarget | null {
  * Um status nunca regride: FAILED é terminal, READ não volta para
  * DELIVERED, e FAILED só pode sair de PENDING/SENT.
  */
-export function shouldAdvanceStatus(current: string, next: StatusTarget): boolean {
+export function shouldAdvanceStatus(
+  current: string,
+  next: StatusTarget
+): boolean {
   if (current === 'FAILED') return false;
   if (next === 'FAILED') {
     return current === 'PENDING' || current === 'SENT';

@@ -36,6 +36,13 @@ export function resolveOwnerAlertPhone(
   return null;
 }
 
+function normalizeBrAlertSubscriber(clean: string): string {
+  const ddd = clean.slice(0, 2);
+  const num = clean.slice(2);
+  const norm = num.length === 9 && num.startsWith('9') ? num.slice(1) : num;
+  return `${ddd}:${norm}`;
+}
+
 /**
  * Compara dois telefones de forma tolerante (DDI 55 e 9º dígito opcionais),
  * no mesmo espírito do matchBrazilianPhone do webhook.
@@ -48,17 +55,10 @@ export function alertPhonesMatch(a: string, b: string): boolean {
 
   const clean1 = p1.startsWith('55') ? p1.slice(2) : p1;
   const clean2 = p2.startsWith('55') ? p2.slice(2) : p2;
-
   if (clean1.length >= 10 && clean2.length >= 10) {
-    const ddd1 = clean1.slice(0, 2);
-    const num1 = clean1.slice(2);
-    const ddd2 = clean2.slice(0, 2);
-    const num2 = clean2.slice(2);
-    if (ddd1 === ddd2) {
-      const norm1 = num1.length === 9 && num1.startsWith('9') ? num1.slice(1) : num1;
-      const norm2 = num2.length === 9 && num2.startsWith('9') ? num2.slice(1) : num2;
-      return norm1 === norm2;
-    }
+    return (
+      normalizeBrAlertSubscriber(clean1) === normalizeBrAlertSubscriber(clean2)
+    );
   }
   return false;
 }
@@ -81,7 +81,8 @@ export interface OwnerAlertDecisionInput {
   instances: OwnerAlertInstance[];
 }
 
-export type OwnerAlertSkipReason = 'not-first-reply' | 'no-owner-phone' | 'owner-is-sender';
+export type OwnerAlertSkipReason =
+  'not-first-reply' | 'no-owner-phone' | 'owner-is-sender';
 
 export type OwnerAlertDecision =
   | { shouldAlert: false; reason: OwnerAlertSkipReason }
@@ -95,7 +96,9 @@ export type OwnerAlertDecision =
  * - quem envia é a instância oficial da empresa; sem oficial marcada,
  *   envia a instância que recebeu a resposta.
  */
-export function decideOwnerAlert(input: OwnerAlertDecisionInput): OwnerAlertDecision {
+export function decideOwnerAlert(
+  input: OwnerAlertDecisionInput
+): OwnerAlertDecision {
   if (input.hasPriorReply) {
     return { shouldAlert: false, reason: 'not-first-reply' };
   }
