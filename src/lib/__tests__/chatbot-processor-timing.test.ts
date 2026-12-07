@@ -71,7 +71,7 @@ describe('Chatbot Processor Cooldown & Timing Tests', () => {
   it('deve identificar cooldown ativo via MessageLog no banco de dados', async () => {
     vi.mocked(prisma.messageLog.findFirst).mockResolvedValueOnce({
       id: 'log-123',
-    } as any);
+    } as unknown as Awaited<ReturnType<typeof prisma.messageLog.findFirst>>);
 
     const inCooldown = await isPhoneInCampaignCooldown('5511977776666');
     expect(inCooldown).toBe(true);
@@ -79,7 +79,7 @@ describe('Chatbot Processor Cooldown & Timing Tests', () => {
 
   it('deve responder a mensagem que chega enquanto outra resposta está em andamento (caso Kaua)', async () => {
     vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValue(
-      makeChatbotConfig() as any
+      makeChatbotConfig()
     );
 
     vi.mocked(prisma.chatbotRule.findMany).mockResolvedValue([
@@ -93,7 +93,7 @@ describe('Chatbot Processor Cooldown & Timing Tests', () => {
         trigger: 'oi',
         response: 'Oi! Tudo bem?',
       }),
-    ] as any);
+    ]);
 
     vi.mocked(evolutionApi.sendTextMessage).mockImplementationOnce(async () => {
       await new Promise((r) => setTimeout(r, 1500));
@@ -124,7 +124,7 @@ describe('Chatbot Processor Cooldown & Timing Tests', () => {
 
   it('deve agrupar mensagens picadas e responder uma vez só após o silêncio (debounce)', async () => {
     vi.mocked(prisma.chatbotConfig.findUnique).mockResolvedValue(
-      makeChatbotConfig() as any
+      makeChatbotConfig()
     );
 
     vi.mocked(prisma.chatbotRule.findMany).mockResolvedValue([
@@ -134,7 +134,7 @@ describe('Chatbot Processor Cooldown & Timing Tests', () => {
         matchType: 'CONTAINS',
         response: 'Pega sim! Na TV é pelo app Zuxo.',
       }),
-    ] as any);
+    ]);
 
     _setDebounceMs(200);
     try {

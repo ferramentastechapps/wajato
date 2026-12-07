@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import {
   normalizeChatRemoteJid,
   recordChatMessage,
@@ -31,7 +31,21 @@ vi.mock('../logger', () => {
   };
 });
 
-const chatMessage = prisma.chatMessage as any;
+interface ChatMessageDelegateMock {
+  findFirst: Mock<() => Promise<{ id: string } | null>>;
+  create: Mock<
+    (args: {
+      data: Record<string, unknown>;
+    }) => Promise<Record<string, unknown>>
+  >;
+  findMany: Mock<
+    (args: {
+      where: Record<string, unknown>;
+    }) => Promise<Array<Record<string, unknown>>>
+  >;
+}
+
+const chatMessage = prisma.chatMessage as unknown as ChatMessageDelegateMock;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -170,7 +184,7 @@ describe('getLocalMessages', () => {
     });
     expect(out).toHaveLength(2);
     // A mensagem da gêmea sai sob o JID da conversa certa
-    const sent = out.find((m: any) => m.key.fromMe);
+    const sent = out.find((m) => m.key.fromMe);
     expect(sent?.key.remoteJid).toBe('554196723153@s.whatsapp.net');
   });
 });

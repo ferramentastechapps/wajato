@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 import { GET } from '../route';
 import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
@@ -32,8 +32,12 @@ vi.mock('@/lib/evolution', () => {
   };
 });
 
-const findFirst = prisma.whatsAppInstance.findFirst as any;
-const fetchInstances = evolutionApi.fetchInstances as any;
+const findFirst = prisma.whatsAppInstance.findFirst as unknown as Mock<
+  () => Promise<{ name: string; status: string } | null>
+>;
+const fetchInstances = evolutionApi.fetchInstances as unknown as Mock<
+  () => Promise<Array<{ name: string; connectionStatus: string }>>
+>;
 
 beforeEach(() => {
   vi.clearAllMocks();

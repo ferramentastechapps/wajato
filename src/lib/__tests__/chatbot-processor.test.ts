@@ -79,7 +79,7 @@ vi.mock('@google/generative-ai', () => {
   });
 
   return {
-    GoogleGenerativeAI: vi.fn().mockImplementation(function (this: any) {
+    GoogleGenerativeAI: vi.fn().mockImplementation(function (this: unknown) {
       return {
         getGenerativeModel: getGenerativeModelMock,
       };

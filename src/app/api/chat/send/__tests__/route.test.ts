@@ -32,7 +32,7 @@ vi.mock('@/lib/chat-store', () => {
   };
 });
 
-function postRequest(body: any) {
+function postRequest(body: Record<string, unknown>) {
   return new Request('http://localhost/api/chat/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -42,7 +42,7 @@ function postRequest(body: any) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  (evolutionApi.sendTextMessage as any).mockResolvedValue({
+  vi.mocked(evolutionApi.sendTextMessage).mockResolvedValue({
     key: { id: 'wamid.999' },
   });
 });
@@ -59,7 +59,7 @@ describe('POST /api/chat/send', () => {
 
     expect(res.status).toBe(200);
     expect(recordChatMessage).toHaveBeenCalledTimes(1);
-    const arg = (recordChatMessage as any).mock.calls[0][0];
+    const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
     expect(arg.remoteJid).toBe('554196723153@s.whatsapp.net');
     expect(arg.phone).toBe('554196723153');
     expect(arg.fromMe).toBe(true);
@@ -75,7 +75,7 @@ describe('POST /api/chat/send', () => {
     );
 
     expect(res.status).toBe(200);
-    const arg = (recordChatMessage as any).mock.calls[0][0];
+    const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
     expect(arg.remoteJid).toBe('123456789@lid');
     expect(arg.phone).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('POST /api/chat/send', () => {
     );
 
     expect(res.status).toBe(200);
-    const arg = (recordChatMessage as any).mock.calls[0][0];
+    const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
     expect(arg.remoteJid).toBe('120363012345@g.us');
     expect(arg.phone).toBeNull();
   });

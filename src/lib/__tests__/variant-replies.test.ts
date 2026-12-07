@@ -36,7 +36,11 @@ describe('collectVariantReplies', () => {
   it('lista o texto certo de cada variação, casando por phone e por remoteJid', () => {
     const groups = collectVariantReplies(
       [
-        log({ variantText: 'A', contactName: 'Maria', contactPhone: '5516988887777' }),
+        log({
+          variantText: 'A',
+          contactName: 'Maria',
+          contactPhone: '5516988887777',
+        }),
         log({
           variantText: 'B',
           contactName: 'João',
@@ -56,12 +60,16 @@ describe('collectVariantReplies', () => {
     );
 
     expect(groups).toHaveLength(2);
-    const a = groups.find((g) => g.variantText === 'A')!;
+    const a = groups.find((g) => g.variantText === 'A');
+    expect(a).toBeDefined();
+    if (!a) throw new Error('Expected group A');
     expect(a.replies).toHaveLength(1);
     expect(a.replies[0].contactName).toBe('Maria');
     expect(a.replies[0].text).toBe('Quero conhecer sim!');
 
-    const b = groups.find((g) => g.variantText === 'B')!;
+    const b = groups.find((g) => g.variantText === 'B');
+    expect(b).toBeDefined();
+    if (!b) throw new Error('Expected group B');
     expect(b.replies).toHaveLength(1);
     expect(b.replies[0].text).toBe('Não tenho interesse, obrigado');
   });
@@ -74,7 +82,13 @@ describe('collectVariantReplies', () => {
     const groups = collectVariantReplies(
       [log({})],
       // Nenhuma mensagem daquele contato no histórico local
-      [msg({ phone: '5511000000000', remoteJid: '5511000000000@s.whatsapp.net', body: 'de outro contato' })]
+      [
+        msg({
+          phone: '5511000000000',
+          remoteJid: '5511000000000@s.whatsapp.net',
+          body: 'de outro contato',
+        }),
+      ]
     );
     expect(groups).toHaveLength(1);
     expect(groups[0].replies).toHaveLength(1);
@@ -85,12 +99,23 @@ describe('collectVariantReplies', () => {
   it('ordena as respostas da mais recente para a mais antiga', () => {
     const groups = collectVariantReplies(
       [
-        log({ contactName: 'Antigo', contactPhone: '5516111111111', repliedAt: new Date('2026-12-05T13:00:00Z') }),
-        log({ contactName: 'Recente', contactPhone: '5516222222222', repliedAt: new Date('2026-12-05T16:00:00Z') }),
+        log({
+          contactName: 'Antigo',
+          contactPhone: '5516111111111',
+          repliedAt: new Date('2026-12-05T13:00:00Z'),
+        }),
+        log({
+          contactName: 'Recente',
+          contactPhone: '5516222222222',
+          repliedAt: new Date('2026-12-05T16:00:00Z'),
+        }),
       ],
       []
     );
-    expect(groups[0].replies.map((r) => r.contactName)).toEqual(['Recente', 'Antigo']);
+    expect(groups[0].replies.map((r) => r.contactName)).toEqual([
+      'Recente',
+      'Antigo',
+    ]);
   });
 
   it('escolhe a mensagem mais próxima do repliedAt e ignora fora da janela', () => {
@@ -113,13 +138,22 @@ describe('collectVariantReplies', () => {
   it('tolera telefone sem o 9º dígito no casamento', () => {
     const groups = collectVariantReplies(
       [log({ contactPhone: '5516988887777' })],
-      [msg({ phone: '551688887777', remoteJid: '551688887777@s.whatsapp.net', body: 'oi!' })]
+      [
+        msg({
+          phone: '551688887777',
+          remoteJid: '551688887777@s.whatsapp.net',
+          body: 'oi!',
+        }),
+      ]
     );
     expect(groups[0].replies[0].text).toBe('oi!');
   });
 
   it('agrupa envios legados (sem variantText) sob o rótulo legado', () => {
-    const groups = collectVariantReplies([log({ variantText: null })], [msg({})]);
+    const groups = collectVariantReplies(
+      [log({ variantText: null })],
+      [msg({})]
+    );
     expect(groups).toHaveLength(1);
     expect(groups[0].variantText).toBe(LEGACY_VARIANT_LABEL);
     expect(groups[0].legacy).toBe(true);
@@ -128,10 +162,38 @@ describe('collectVariantReplies', () => {
 
   it('a contagem por grupo bate com o contador de respostas do aggregateVariantStats', () => {
     const rows = [
-      { variantText: 'A', status: 'SENT', sentAt: SENT, deliveredAt: null, readAt: null, repliedAt: REPLIED },
-      { variantText: 'A', status: 'SENT', sentAt: SENT, deliveredAt: null, readAt: null, repliedAt: REPLIED },
-      { variantText: 'A', status: 'SENT', sentAt: SENT, deliveredAt: null, readAt: null, repliedAt: null },
-      { variantText: 'B', status: 'SENT', sentAt: SENT, deliveredAt: null, readAt: null, repliedAt: REPLIED },
+      {
+        variantText: 'A',
+        status: 'SENT',
+        sentAt: SENT,
+        deliveredAt: null,
+        readAt: null,
+        repliedAt: REPLIED,
+      },
+      {
+        variantText: 'A',
+        status: 'SENT',
+        sentAt: SENT,
+        deliveredAt: null,
+        readAt: null,
+        repliedAt: REPLIED,
+      },
+      {
+        variantText: 'A',
+        status: 'SENT',
+        sentAt: SENT,
+        deliveredAt: null,
+        readAt: null,
+        repliedAt: null,
+      },
+      {
+        variantText: 'B',
+        status: 'SENT',
+        sentAt: SENT,
+        deliveredAt: null,
+        readAt: null,
+        repliedAt: REPLIED,
+      },
     ];
     const stats = aggregateVariantStats(rows);
     const groups = collectVariantReplies(

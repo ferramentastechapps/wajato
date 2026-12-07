@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getNextWhatsAppInstance, reportChipSuccess, reportChipFailure, generateDailyLimitWithJitter } from '../chip-router';
+import {
+  getNextWhatsAppInstance,
+  reportChipSuccess,
+  reportChipFailure,
+  generateDailyLimitWithJitter,
+} from '../chip-router';
 import { prisma } from '../prisma';
 
 vi.mock('../redis', () => {
@@ -27,8 +32,14 @@ vi.mock('../prisma', () => {
   };
 });
 
+type WhatsAppInstanceRow = NonNullable<
+  Awaited<ReturnType<typeof prisma.whatsAppInstance.findUnique>>
+>;
+
 // Helper para criar fixture de instância completa (com todos campos do schema atual)
-const makeInstance = (overrides: Partial<any> = {}) => ({
+const makeInstance = (
+  overrides: Partial<Omit<WhatsAppInstanceRow, 'isOfficial'>> = {}
+) => ({
   id: '1',
   name: 'chip-1',
   status: 'CONNECTED',
@@ -36,17 +47,17 @@ const makeInstance = (overrides: Partial<any> = {}) => ({
   qrCode: null,
   profileName: null,
   profilePicUrl: null,
-  proxy: null,       // campo adicionado no schema (fase 1)
+  proxy: null, // campo adicionado no schema (fase 1)
   dailyMsgCount: 0,
   healthScore: 100,
   unrepliedMsgCount: 0,
   maxUnrepliedLimit: 20,
   unrepliedBlockEnabled: true,
   allowCampaigns: true, // campo adicionado para controle de disparo
-  maxDailyLimit: 200,   // capacidade máxima base diária (schema atual)
+  maxDailyLimit: 200, // capacidade máxima base diária (schema atual)
   dailyLimitToday: 200, // limite dinâmico sorteado para hoje (schema atual)
   warmupStage: 'FOUNDATION', // fase de aquecimento (schema atual)
-  companyId: null,      // empresa vinculada à instância (schema atual)
+  companyId: null, // empresa vinculada à instância (schema atual)
   updatedAt: new Date(),
   ...overrides,
 });
@@ -91,9 +102,23 @@ describe('Chip Router Unit Tests', () => {
     it('deve ignorar chip se ele atingir o limite de mensagens sem resposta com protecao ativada', async () => {
       const mockInstances = [
         // Chip-1 atingiu o limite (20/20) com proteção ativada -> deve ser ignorado
-        makeInstance({ name: 'chip-1', dailyMsgCount: 2, healthScore: 90, unrepliedMsgCount: 20, maxUnrepliedLimit: 20, unrepliedBlockEnabled: true }),
+        makeInstance({
+          name: 'chip-1',
+          dailyMsgCount: 2,
+          healthScore: 90,
+          unrepliedMsgCount: 20,
+          maxUnrepliedLimit: 20,
+          unrepliedBlockEnabled: true,
+        }),
         // Chip-2 tem envios sem resposta mas proteção está desativada -> deve ser aceito
-        makeInstance({ name: 'chip-2', dailyMsgCount: 5, healthScore: 80, unrepliedMsgCount: 25, maxUnrepliedLimit: 20, unrepliedBlockEnabled: false }),
+        makeInstance({
+          name: 'chip-2',
+          dailyMsgCount: 5,
+          healthScore: 80,
+          unrepliedMsgCount: 25,
+          maxUnrepliedLimit: 20,
+          unrepliedBlockEnabled: false,
+        }),
       ];
 
       vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
@@ -109,9 +134,19 @@ describe('Chip Router Unit Tests', () => {
     it('deve respeitar o limite dinâmico (dailyLimitToday) de cada chip com jitter', async () => {
       const mockInstances = [
         // Chip-1 atingiu o teto sorteado de hoje (194 msgs)
-        makeInstance({ name: 'chip-1', dailyMsgCount: 195, dailyLimitToday: 194, healthScore: 95 }),
+        makeInstance({
+          name: 'chip-1',
+          dailyMsgCount: 195,
+          dailyLimitToday: 194,
+          healthScore: 95,
+        }),
         // Chip-2 ainda tem margem (180 de 198 msgs)
-        makeInstance({ name: 'chip-2', dailyMsgCount: 180, dailyLimitToday: 198, healthScore: 85 }),
+        makeInstance({
+          name: 'chip-2',
+          dailyMsgCount: 180,
+          dailyLimitToday: 198,
+          healthScore: 85,
+        }),
       ];
 
       vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
@@ -148,7 +183,9 @@ describe('Chip Router Unit Tests', () => {
 
   describe('reportChipSuccess', () => {
     it('deve incrementar o dailyMsgCount e healthScore', async () => {
-      vi.mocked(prisma.whatsAppInstance.updateMany).mockResolvedValueOnce({ count: 1 } as any);
+      vi.mocked(prisma.whatsAppInstance.updateMany).mockResolvedValueOnce({
+        count: 1,
+      });
       vi.mocked(prisma.whatsAppInstance.findUnique).mockResolvedValueOnce(
         makeInstance({ name: 'chip-1', dailyMsgCount: 1, healthScore: 95 })
       );
@@ -157,17 +194,18 @@ describe('Chip Router Unit Tests', () => {
 
       expect(prisma.whatsAppInstance.updateMany).toHaveBeenCalledWith({
         where: { name: 'chip-1' },
-        data: { 
-          dailyMsgCount: { increment: 1 }, 
+        data: {
+          dailyMsgCount: { increment: 1 },
           healthScore: { increment: 1 },
           unrepliedMsgCount: { increment: 1 },
         },
       });
     });
 
-
     it('deve limitar o healthScore a no máximo 100', async () => {
-      vi.mocked(prisma.whatsAppInstance.updateMany).mockResolvedValueOnce({ count: 1 } as any);
+      vi.mocked(prisma.whatsAppInstance.updateMany).mockResolvedValueOnce({
+        count: 1,
+      });
       vi.mocked(prisma.whatsAppInstance.findUnique).mockResolvedValueOnce(
         makeInstance({ name: 'chip-1', dailyMsgCount: 1, healthScore: 101 })
       );
@@ -215,7 +253,10 @@ describe('Chip Router Unit Tests', () => {
 
       // Desde o fix de oscilação (09/09), só logout/expiração explícita de sessão
       // conta como desconexão real; 'disconnected' genérico virou penalidade leve (-3)
-      await reportChipFailure('chip-1', 'Session expired or instance logged out');
+      await reportChipFailure(
+        'chip-1',
+        'Session expired or instance logged out'
+      );
 
       expect(prisma.whatsAppInstance.update).toHaveBeenCalledWith({
         where: { name: 'chip-1' },
