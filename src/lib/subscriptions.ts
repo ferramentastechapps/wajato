@@ -57,6 +57,51 @@ export interface TrialSubscriptionInput {
   payUrl?: string | null;
 }
 
+async function upsertTrialSubscriptionRecord(
+  input: TrialSubscriptionInput,
+  normPhone: string,
+  expiresAt: Date
+): Promise<void> {
+  const panel = panelSlug(input.panel);
+  const existing = await prisma.subscription.findFirst({
+    where: { phone: normPhone, username: input.username },
+    orderBy: { createdAt: 'desc' },
+  });
+
+  if (existing?.status === 'active') return;
+
+  if (existing) {
+    await prisma.subscription.update({
+      where: { id: existing.id },
+      data: {
+        contactId: input.contactId ?? existing.contactId,
+        panel,
+        planName: input.planName ?? existing.planName,
+        connections: input.connections ?? existing.connections,
+        expiresAt,
+        payUrl: input.payUrl ?? existing.payUrl,
+        status: 'trial',
+        warnedAt: null,
+      },
+    });
+    return;
+  }
+
+  await prisma.subscription.create({
+    data: {
+      contactId: input.contactId ?? null,
+      phone: normPhone,
+      panel,
+      username: input.username,
+      planName: input.planName ?? null,
+      connections: input.connections ?? null,
+      expiresAt,
+      payUrl: input.payUrl ?? null,
+      status: 'trial',
+    },
+  });
+}
+
 export async function recordTrialSubscription(
   input: TrialSubscriptionInput
 ): Promise<void> {
@@ -75,48 +120,11 @@ export async function recordTrialSubscription(
       return;
     }
 
-    const panel = panelSlug(input.panel);
-    const existing = await prisma.subscription.findFirst({
-      where: { phone: normPhone, username: input.username },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    if (existing?.status === 'active') return;
-
-    if (existing) {
-      await prisma.subscription.update({
-        where: { id: existing.id },
-        data: {
-          contactId: input.contactId ?? existing.contactId,
-          panel,
-          planName: input.planName ?? existing.planName,
-          connections: input.connections ?? existing.connections,
-          expiresAt,
-          payUrl: input.payUrl ?? existing.payUrl,
-          status: 'trial',
-          warnedAt: null,
-        },
-      });
-      return;
-    }
-
-    await prisma.subscription.create({
-      data: {
-        contactId: input.contactId ?? null,
-        phone: normPhone,
-        panel,
-        username: input.username,
-        planName: input.planName ?? null,
-        connections: input.connections ?? null,
-        expiresAt,
-        payUrl: input.payUrl ?? null,
-        status: 'trial',
-      },
-    });
-  } catch (error: any) {
+    await upsertTrialSubscriptionRecord(input, normPhone, expiresAt);
+  } catch (error: unknown) {
     logger.error(
       '[Assinaturas] Erro ao registrar teste como assinatura',
-      error
+      error instanceof Error ? error : { error: String(error) }
     );
   }
 }
@@ -129,6 +137,93 @@ export interface PaidRenewalInput {
   planName?: string | null;
   connections?: number | null;
   source?: PaidRenewalSource;
+}
+
+async function sendRenewalConfirmation(params: {
+  subscriptionId: string;
+  phone: string;
+  username: string;
+  planName: string | null;
+  companyId?: string | null;
+  optOut?: boolean | null;
+  expiresAt: Date | null;
+  source: PaidRenewalSource;
+}): Promise<'sent' | 'updated'> {
+  const {
+    subscriptionId,
+    phone,
+    username,
+    planName,
+    companyId,
+    optOut,
+    expiresAt,
+    source,
+  } = params;
+
+  if (optOut) {
+    logger.info(
+      '[Assinaturas] Renovação registrada, mas contato em opt-out — confirmação não enviada',
+      { subscriptionId, username, source }
+    );
+    return 'updated';
+  }
+
+  if (!companyId) {
+    logger.warn(
+      '[Assinaturas] Renovação registrada, mas assinatura sem empresa vinculada — confirmação não enviada',
+      { subscriptionId, username, source }
+    );
+    return 'updated';
+  }
+
+  const instance = await pickInstanceForContact(companyId, phone);
+  if (!instance) {
+    logger.warn(
+      '[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada',
+      { subscriptionId, username, companyId, source }
+    );
+    return 'updated';
+  }
+
+  const planLine = planName
+    ? `Seu plano: ${planName}`
+    : 'Seu plano foi renovado com sucesso!';
+  const message = `✅ Obrigado por manter seu Cine On ativo!\n\n${planLine}\nUsuário: ${username}\n\nQualquer dúvida, fale com seu revendedor.`;
+
+  await evolutionApi.sendTextMessage(instance.name, phone, message);
+  logger.info('[Assinaturas] Confirmação de pagamento enviada', {
+    subscriptionId,
+    username,
+    instance: instance.name,
+    expiresAt,
+    source,
+  });
+  return 'sent';
+}
+
+function isRenewalExtension(
+  currentExpiry: Date | null,
+  nextExpiry: Date | null
+): boolean {
+  if (!nextExpiry) return false;
+  return !currentExpiry || nextExpiry.getTime() > currentExpiry.getTime();
+}
+
+async function persistPaidRenewalUpdate(
+  existingId: string,
+  expiresAt: Date | null,
+  input: PaidRenewalInput
+): Promise<void> {
+  await prisma.subscription.update({
+    where: { id: existingId },
+    data: {
+      status: 'active',
+      ...(expiresAt ? { expiresAt } : {}),
+      ...(input.planName ? { planName: input.planName } : {}),
+      ...(input.connections != null ? { connections: input.connections } : {}),
+      warnedAt: null,
+    },
+  });
 }
 
 export async function recordPaidRenewal(
@@ -155,93 +250,34 @@ export async function recordPaidRenewal(
     }
 
     const expiresAt = parsePanelDate(input.expiresAt);
-    const isNewExpiry =
-      !!expiresAt &&
-      (!existing.expiresAt ||
-        expiresAt.getTime() > existing.expiresAt.getTime());
-    const becameActive = existing.status !== 'active';
-
-    if (!isNewExpiry && !becameActive) {
+    if (
+      !isRenewalExtension(existing.expiresAt, expiresAt) &&
+      existing.status === 'active'
+    ) {
       logger.info(
         '[Assinaturas] Pagamento já aplicado — envio pulado (duplicado)',
-        {
-          subscriptionId: existing.id,
-          username,
-          source,
-        }
+        { subscriptionId: existing.id, username, source }
       );
       return 'skipped';
     }
 
-    await prisma.subscription.update({
-      where: { id: existing.id },
-      data: {
-        status: 'active',
-        ...(expiresAt ? { expiresAt } : {}),
-        ...(input.planName ? { planName: input.planName } : {}),
-        ...(input.connections != null
-          ? { connections: input.connections }
-          : {}),
-        warnedAt: null,
-      },
-    });
+    await persistPaidRenewalUpdate(existing.id, expiresAt, input);
 
-    if (existing.contact?.optOut) {
-      logger.info(
-        '[Assinaturas] Renovação registrada, mas contato em opt-out — confirmação não enviada',
-        {
-          subscriptionId: existing.id,
-          username,
-          source,
-        }
-      );
-      return 'updated';
-    }
-
-    const companyId = existing.contact?.companyId;
-    if (!companyId) {
-      logger.warn(
-        '[Assinaturas] Renovação registrada, mas assinatura sem empresa vinculada — confirmação não enviada',
-        {
-          subscriptionId: existing.id,
-          username,
-          source,
-        }
-      );
-      return 'updated';
-    }
-
-    const instance = await pickInstanceForContact(companyId, existing.phone);
-    if (!instance) {
-      logger.warn(
-        '[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada',
-        {
-          subscriptionId: existing.id,
-          username,
-          companyId,
-          source,
-        }
-      );
-      return 'updated';
-    }
-
-    const planName = input.planName || existing.planName;
-    const planLine = planName
-      ? `Seu plano: ${planName}`
-      : 'Seu plano foi renovado com sucesso!';
-    const message = `✅ Obrigado por manter seu Cine On ativo!\n\n${planLine}\nUsuário: ${username}\n\nQualquer dúvida, fale com seu revendedor.`;
-
-    await evolutionApi.sendTextMessage(instance.name, existing.phone, message);
-    logger.info('[Assinaturas] Confirmação de pagamento enviada', {
+    return await sendRenewalConfirmation({
       subscriptionId: existing.id,
+      phone: existing.phone,
       username,
-      instance: instance.name,
+      planName: input.planName || existing.planName,
+      companyId: existing.contact?.companyId,
+      optOut: existing.contact?.optOut,
       expiresAt,
       source,
     });
-    return 'sent';
-  } catch (error: any) {
-    logger.error('[Assinaturas] Erro ao processar pagamento confirmado', error);
+  } catch (error: unknown) {
+    logger.error(
+      '[Assinaturas] Erro ao processar pagamento confirmado',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return 'skipped';
   }
 }
@@ -261,12 +297,12 @@ export async function recordExpiredFromSigma(username: string): Promise<void> {
     });
     logger.info(
       '[Assinaturas] Assinatura marcada como vencida pelo webhook do Sigma',
-      {
-        subscriptionId: existing.id,
-        username: name,
-      }
+      { subscriptionId: existing.id, username: name }
     );
-  } catch (error: any) {
-    logger.error('[Assinaturas] Erro ao processar vencimento do Sigma', error);
+  } catch (error: unknown) {
+    logger.error(
+      '[Assinaturas] Erro ao processar vencimento do Sigma',
+      error instanceof Error ? error : { error: String(error) }
+    );
   }
 }
