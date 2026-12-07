@@ -1,0 +1,160 @@
+import { prisma } from './prisma';
+import { logger } from './logger';
+import { evolutionApi } from './evolution';
+
+/**
+ * Escolhe a instância que manda mensagens pro cliente:
+ * 1. A instância OFICIAL da empresa.
+ * 2. A instância com conversa mais recente com o telefone.
+ * 3. A conectada de maior saúde.
+ */
+export async function pickInstanceForContact(companyId: string, phone: string) {
+  const instances = await prisma.whatsAppInstance.findMany({
+    where: { companyId, status: 'CONNECTED' },
+    orderBy: { healthScore: 'desc' },
+  });
+  if (instances.length === 0) return null;
+
+  const official = instances.find((i) => i.isOfficial);
+  if (official) return official;
+
+  if (instances.length === 1) return instances[0];
+
+  const lastChat = await prisma.chatMessage.findFirst({
+    where: {
+      instanceName: { in: instances.map((i) => i.name) },
+      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
+    },
+    orderBy: { timestamp: 'desc' },
+    select: { instanceName: true },
+  });
+  if (lastChat) {
+    return (
+      instances.find((i) => i.name === lastChat.instanceName) ?? instances[0]
+    );
+  }
+  return instances[0];
+}
+
+function formatExpiryBR(date: Date): string {
+  return date.toLocaleDateString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+/**
+ * Rotina diária de aviso de vencimento para assinaturas 'active' que vencem em até 3 dias.
+ */
+export async function runExpiryWarnings(): Promise<{
+  sent: number;
+  skipped: number;
+  failed: number;
+}> {
+  const result = { sent: 0, skipped: 0, failed: 0 };
+  const now = new Date();
+  const windowEnd = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+
+  try {
+    const due = await prisma.subscription.findMany({
+      where: {
+        status: 'active',
+        expiresAt: { gt: now, lte: windowEnd },
+      },
+      include: {
+        contact: { select: { id: true, companyId: true, optOut: true } },
+      },
+      orderBy: { expiresAt: 'asc' },
+    });
+
+    if (due.length === 0) {
+      logger.info('[Assinaturas] Nenhum vencimento em 3 dias para avisar.');
+      return result;
+    }
+
+    for (const sub of due) {
+      try {
+        const windowStart = new Date(
+          sub.expiresAt.getTime() - 3 * 24 * 60 * 60 * 1000
+        );
+        if (sub.warnedAt && sub.warnedAt.getTime() >= windowStart.getTime()) {
+          result.skipped++;
+          continue;
+        }
+
+        if (sub.contact?.optOut) {
+          logger.info('[Assinaturas] Contato em opt-out — aviso pulado', {
+            subscriptionId: sub.id,
+          });
+          result.skipped++;
+          continue;
+        }
+
+        const companyId = sub.contact?.companyId;
+        if (!companyId) {
+          logger.warn(
+            '[Assinaturas] Assinatura sem empresa vinculada (contato sem companyId) — aviso pulado',
+            {
+              subscriptionId: sub.id,
+              phone: sub.phone,
+            }
+          );
+          result.skipped++;
+          continue;
+        }
+
+        const instance = await pickInstanceForContact(companyId, sub.phone);
+        if (!instance) {
+          logger.warn(
+            '[Assinaturas] Sem instância WhatsApp conectada para a empresa — aviso pulado',
+            {
+              subscriptionId: sub.id,
+              companyId,
+            }
+          );
+          result.skipped++;
+          continue;
+        }
+
+        const daysLeft = Math.max(
+          1,
+          Math.ceil(
+            (sub.expiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
+          )
+        );
+        const daysText = daysLeft === 1 ? 'em 1 dia' : `em ${daysLeft} dias`;
+        const expiryBR = formatExpiryBR(sub.expiresAt);
+        const message = sub.payUrl
+          ? `Olá! Seu plano da CineON vence ${daysText} (${expiryBR}). Para continuar assistindo sem interrupção, renove aqui: ${sub.payUrl}`
+          : `Olá! Seu plano da CineON vence ${daysText} (${expiryBR}). Para continuar assistindo sem interrupção, fale com a gente aqui no WhatsApp para renovar.`;
+
+        await evolutionApi.sendTextMessage(instance.name, sub.phone, message);
+        await prisma.subscription.update({
+          where: { id: sub.id },
+          data: { warnedAt: new Date() },
+        });
+
+        logger.info('[Assinaturas] Aviso de vencimento enviado', {
+          subscriptionId: sub.id,
+          phone: sub.phone,
+          instance: instance.name,
+          expiresAt: sub.expiresAt,
+        });
+        result.sent++;
+      } catch (error: any) {
+        logger.error('[Assinaturas] Falha ao enviar aviso de vencimento', {
+          subscriptionId: sub.id,
+          error: error?.message,
+        });
+        result.failed++;
+      }
+    }
+  } catch (error: any) {
+    logger.error('[Assinaturas] Erro na rotina de avisos de vencimento', error);
+  }
+
+  logger.info('[Assinaturas] Rotina de avisos concluída', result);
+  return result;
+}
