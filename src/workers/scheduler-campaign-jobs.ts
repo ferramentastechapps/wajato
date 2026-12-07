@@ -1,0 +1,169 @@
+import { prisma } from '../lib/prisma';
+import { messageQueue, queueMessage } from '../lib/queue';
+import { resolveContactsForSegment } from '../lib/segment-resolver';
+import { logger } from '../lib/logger';
+
+export async function dispatchScheduledCampaigns(): Promise<void> {
+  try {
+    const now = new Date();
+    const campaigns = await prisma.campaign.findMany({
+      where: {
+        status: 'DRAFT',
+        scheduledAt: { lte: now, not: null },
+      },
+      include: {
+        group: { include: { contacts: { select: { id: true, phone: true } } } },
+        segment: true,
+        template: { select: { id: true, name: true } },
+      },
+    });
+
+    if (campaigns.length === 0) return;
+    logger.info('Campanhas agendadas encontradas para despachar', {
+      count: campaigns.length,
+    });
+
+    for (const campaign of campaigns) {
+      try {
+        let contacts: { id: string; phone: string }[] = [];
+
+        if (campaign.segmentId && campaign.segment) {
+          const filters =
+            typeof campaign.segment.filters === 'string'
+              ? JSON.parse(campaign.segment.filters)
+              : (campaign.segment.filters as any);
+          contacts = await resolveContactsForSegment(filters);
+        } else if (campaign.group) {
+          contacts = campaign.group.contacts;
+        }
+
+        if (contacts.length === 0) {
+          logger.warn('Campanha sem contatos. Ignorando.', {
+            campaignId: campaign.id,
+          });
+          await prisma.campaign.update({
+            where: { id: campaign.id },
+            data: { status: 'COMPLETED' },
+          });
+          continue;
+        }
+
+        await prisma.campaign.update({
+          where: { id: campaign.id },
+          data: { status: 'SENDING' },
+        });
+
+        for (const contact of contacts) {
+          await prisma.messageLog.create({
+            data: {
+              campaignId: campaign.id,
+              contactId: contact.id,
+              status: 'PENDING',
+            },
+          });
+        }
+
+        const firstPending = await prisma.messageLog.findFirst({
+          where: { campaignId: campaign.id, status: 'PENDING' },
+          orderBy: { updatedAt: 'asc' },
+          include: { contact: true },
+        });
+
+        if (firstPending) {
+          await queueMessage(
+            {
+              messageLogId: firstPending.id,
+              campaignId: campaign.id,
+              contactId: firstPending.contactId,
+              phone: firstPending.contact.phone,
+            },
+            0
+          );
+        } else {
+          await prisma.campaign.update({
+            where: { id: campaign.id },
+            data: { status: 'COMPLETED' },
+          });
+        }
+
+        logger.info('Campanha agendada despachada para a esteira dinâmica', {
+          campaignId: campaign.id,
+          campaignName: campaign.name,
+          contactsCount: contacts.length,
+        });
+      } catch (err: any) {
+        logger.error('Erro ao despachar campanha agendada', {
+          campaignId: campaign.id,
+          error: err.message,
+        });
+      }
+    }
+  } catch (err: any) {
+    logger.error('Erro crítico no loop de agendamento do Scheduler', {
+      error: err.message,
+    });
+  }
+}
+
+export async function runCampaignAutoHealer(): Promise<void> {
+  try {
+    const runningCampaigns = await prisma.campaign.findMany({
+      where: { status: 'SENDING' },
+    });
+
+    for (const camp of runningCampaigns) {
+      const nowBRT = new Date(
+        new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })
+      );
+      const currentHour = nowBRT.getHours();
+      const currentDay = nowBRT.getDay();
+      const isDayAllowed = (camp.allowedDays || [1, 2, 3, 4, 5, 6]).includes(
+        currentDay
+      );
+      const isHourAllowed =
+        currentHour >= (camp.startHour ?? 8) &&
+        currentHour < (camp.endHour ?? 20);
+
+      if (!isDayAllowed || !isHourAllowed) continue;
+
+      const nextPending = await prisma.messageLog.findFirst({
+        where: { campaignId: camp.id, status: 'PENDING' },
+        orderBy: { updatedAt: 'asc' },
+        include: { contact: true },
+      });
+
+      if (nextPending) {
+        const jobs = await messageQueue.getJobs(
+          ['active', 'delayed', 'waiting'],
+          0,
+          500
+        );
+        const hasJob = jobs.some((j) => j.data?.campaignId === camp.id);
+        if (!hasJob) {
+          logger.info(
+            `[Auto-Healer] Campanha ${camp.name} estava ativa com contatos pendentes mas sem job na fila. Reativando envio do contato ${nextPending.id}...`
+          );
+          await queueMessage(
+            {
+              messageLogId: nextPending.id,
+              campaignId: camp.id,
+              contactId: nextPending.contactId,
+              phone: nextPending.contact.phone,
+            },
+            0
+          );
+        }
+      } else {
+        await prisma.campaign.update({
+          where: { id: camp.id },
+          data: { status: 'COMPLETED' },
+        });
+      }
+    }
+  } catch (healerErr: any) {
+    logger.error(
+      '[Auto-Healer] Erro no verificador de campanhas:',
+      healerErr?.message
+    );
+  }
+}
