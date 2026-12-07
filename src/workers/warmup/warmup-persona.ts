@@ -181,29 +181,34 @@ export function isNamoroCampaign(campaign: {
   );
 }
 
+const NAMORO_ACTION_THRESHOLDS: Array<[number, MessageAction]> = [
+  [80, 'TEXT'],
+  [90, 'REACTION'],
+  [96, 'AUDIO'],
+  [99, 'STICKER'],
+];
+
+const FRIEND_ACTION_THRESHOLDS: Array<[number, MessageAction]> = [
+  [75, 'TEXT'],
+  [83, 'REACTION'],
+  [89, 'AUDIO'],
+  [93, 'IMAGE'],
+  [95, 'STICKER'],
+  [97, 'POLL'],
+  [99, 'LOCATION'],
+];
+
 export function chooseCampaignMessageAction(campaign: {
   name?: string | null;
   customContext?: string | null;
 }): MessageAction {
   const isNamoro = isNamoroCampaign(campaign);
   const rand = Math.random() * 100;
-
-  if (isNamoro) {
-    if (rand < 80) return 'TEXT';
-    if (rand < 90) return 'REACTION';
-    if (rand < 96) return 'AUDIO';
-    if (rand < 99) return 'STICKER';
-    return 'IMAGE';
-  }
-
-  if (rand < 75) return 'TEXT';
-  if (rand < 83) return 'REACTION';
-  if (rand < 89) return 'AUDIO';
-  if (rand < 93) return 'IMAGE';
-  if (rand < 95) return 'STICKER';
-  if (rand < 97) return 'POLL';
-  if (rand < 99) return 'LOCATION';
-  return 'CONTACT';
+  const thresholds = isNamoro
+    ? NAMORO_ACTION_THRESHOLDS
+    : FRIEND_ACTION_THRESHOLDS;
+  const matched = thresholds.find(([limit]) => rand < limit);
+  return matched ? matched[1] : isNamoro ? 'IMAGE' : 'CONTACT';
 }
 
 export function buildWarmupPersonaContext(

@@ -1,4 +1,5 @@
 import { evolutionApi } from '../../lib/evolution';
+import { logger } from '../../lib/logger';
 import {
   calculateTypingDelay,
   generateNextWarmupMessage,
@@ -106,14 +107,16 @@ export async function executeAudioAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar áudio:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar áudio:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     const fallback = await sendAiFallbackText(ctx);
     if (fallback.status === 'FAILED') {
-      console.error(
-        '[Warmup Worker] Erro no fallback de texto do áudio:',
-        fallback.lastError
-      );
+      logger.error('[Warmup Worker] Erro no fallback de texto do áudio:', {
+        error: fallback.lastError,
+      });
     }
     return fallback;
   }
@@ -152,8 +155,11 @@ export async function executeImageAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar imagem:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar imagem:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',
@@ -201,8 +207,11 @@ export async function executeLocationAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar localização:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar localização:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',
@@ -237,8 +246,11 @@ export async function executePollAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar enquete:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar enquete:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',
@@ -284,8 +296,11 @@ export async function executeContactAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar contato:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar contato:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',

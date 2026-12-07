@@ -1,4 +1,6 @@
+import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
+import { logger } from '../../lib/logger';
 import { queueWarmupMessage } from '../../lib/warmup-queue';
 import { getCurrentShift, type DayShift } from '../../lib/warmup-schedule';
 import {
@@ -27,6 +29,81 @@ async function rotateTargetPhone(
   return nextPhone;
 }
 
+async function scheduleBidirectionalNextTurn(params: {
+  campaign: WarmupCampaign;
+  sourceInstance: string;
+  topic: string;
+}): Promise<void> {
+  const { campaign, sourceInstance, topic } = params;
+  const sourceInst = await prisma.whatsAppInstance.findUnique({
+    where: { name: sourceInstance },
+  });
+  if (!sourceInst?.phone || !campaign.targetInstance) return;
+
+  if (sourceInstance === campaign.sourceInstance) {
+    await prisma.whatsAppInstance.updateMany({
+      where: { name: campaign.targetInstance },
+      data: { unrepliedMsgCount: 0 },
+    });
+    await queueWarmupMessage({
+      campaignId: campaign.id,
+      sourceInstance: campaign.targetInstance,
+      targetPhone: sourceInst.phone,
+      isFirstMessageOfDay: false,
+      currentTopic: topic,
+    });
+    return;
+  }
+
+  await prisma.whatsAppInstance.updateMany({
+    where: { name: campaign.sourceInstance },
+    data: { unrepliedMsgCount: 0 },
+  });
+  const nextPhone = await rotateTargetPhone(campaign, campaign.targetPhone);
+  await queueWarmupMessage({
+    campaignId: campaign.id,
+    sourceInstance: campaign.sourceInstance,
+    targetPhone: nextPhone,
+    isFirstMessageOfDay: false,
+    currentTopic: topic,
+  });
+}
+
+function computeNextWarmupDelay(params: {
+  isGroup: boolean;
+  nextPhone: string;
+  sourceInstance: string;
+  logs: Array<{ fromInstance: string }>;
+}): { meanDelay: number; stdDevDelay: number } {
+  const { isGroup, nextPhone, sourceInstance, logs } = params;
+  if (isGroup) {
+    logger.info(
+      '[Warmup Worker] Campanha em grupo. Agendando próximo envio em ~45min.'
+    );
+    return { meanDelay: 45 * 60 * 1000, stdDevDelay: 15 * 60 * 1000 };
+  }
+
+  const hasReplied = logs.some((l) => l.fromInstance === nextPhone);
+  const lastLog = logs[0];
+  if (!hasReplied) {
+    logger.info(
+      `[Warmup Worker] Destinatário ${nextPhone} nunca respondeu. Agendando próximo envio em ~2.5h.`
+    );
+    return { meanDelay: 2.5 * 60 * 60 * 1000, stdDevDelay: 30 * 60 * 1000 };
+  }
+  if (lastLog && lastLog.fromInstance === sourceInstance) {
+    logger.info(
+      `[Warmup Worker] Destinatário ${nextPhone} já respondeu antes, mas a última mensagem foi nossa. Agendando em ~1h.`
+    );
+    return { meanDelay: 1 * 60 * 60 * 1000, stdDevDelay: 15 * 60 * 1000 };
+  }
+
+  logger.info(
+    `[Warmup Worker] A última mensagem foi do destinatário ${nextPhone}. Agendando resposta rápida em ~90s.`
+  );
+  return { meanDelay: 90000, stdDevDelay: 45000 };
+}
+
 export async function handlePostSendSuccess({
   campaign,
   sourceInstance,
@@ -34,7 +111,7 @@ export async function handlePostSendSuccess({
   topic,
   logs,
 }: {
-  campaign: any;
+  campaign: WarmupCampaign;
   sourceInstance: string;
   targetPhone: string;
   topic: string;
@@ -68,71 +145,17 @@ export async function handlePostSendSuccess({
   });
 
   if (campaign.targetInstance) {
-    const sourceInst = await prisma.whatsAppInstance.findUnique({
-      where: { name: sourceInstance },
-    });
-    if (!sourceInst?.phone) return;
-
-    if (sourceInstance === campaign.sourceInstance) {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: campaign.targetInstance },
-        data: { unrepliedMsgCount: 0 },
-      });
-      await queueWarmupMessage({
-        campaignId,
-        sourceInstance: campaign.targetInstance,
-        targetPhone: sourceInst.phone,
-        isFirstMessageOfDay: false,
-        currentTopic: topic,
-      });
-    } else {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: campaign.sourceInstance },
-        data: { unrepliedMsgCount: 0 },
-      });
-      const nextPhone = await rotateTargetPhone(campaign, campaign.targetPhone);
-      await queueWarmupMessage({
-        campaignId,
-        sourceInstance: campaign.sourceInstance,
-        targetPhone: nextPhone,
-        isFirstMessageOfDay: false,
-        currentTopic: topic,
-      });
-    }
+    await scheduleBidirectionalNextTurn({ campaign, sourceInstance, topic });
     return;
   }
 
   const nextPhone = await rotateTargetPhone(campaign, targetPhone);
-  let meanDelay = 90000;
-  let stdDevDelay = 45000;
-
-  if (campaign.isGroup) {
-    meanDelay = 45 * 60 * 1000;
-    stdDevDelay = 15 * 60 * 1000;
-    console.log(
-      '[Warmup Worker] Campanha em grupo. Agendando próximo envio em ~45min.'
-    );
-  } else {
-    const hasReplied = logs.some((l) => l.fromInstance === nextPhone);
-    const lastLog = logs[0];
-    if (!hasReplied) {
-      meanDelay = 2.5 * 60 * 60 * 1000;
-      stdDevDelay = 30 * 60 * 1000;
-      console.log(
-        `[Warmup Worker] Destinatário ${nextPhone} nunca respondeu. Agendando próximo envio em ~2.5h.`
-      );
-    } else if (lastLog && lastLog.fromInstance === sourceInstance) {
-      meanDelay = 1 * 60 * 60 * 1000;
-      stdDevDelay = 15 * 60 * 1000;
-      console.log(
-        `[Warmup Worker] Destinatário ${nextPhone} já respondeu antes, mas a última mensagem foi nossa. Agendando em ~1h.`
-      );
-    } else {
-      console.log(
-        `[Warmup Worker] A última mensagem foi do destinatário ${nextPhone}. Agendando resposta rápida em ~90s.`
-      );
-    }
-  }
+  const { meanDelay, stdDevDelay } = computeNextWarmupDelay({
+    isGroup: campaign.isGroup,
+    nextPhone,
+    sourceInstance,
+    logs,
+  });
 
   await queueWarmupMessage(
     {
@@ -158,7 +181,7 @@ export async function handlePostSendFailure({
   targetPhone: string;
   lastError: string;
 }) {
-  console.error(
+  logger.error(
     `[Warmup Worker] Falha no envio para campanha ${campaignId}. Verificando falhas consecutivas...`
   );
   await reportChipFailure(sourceInstance, `Falha na campanha ${campaignId}`);
@@ -182,7 +205,7 @@ export async function handlePostSendFailure({
   ].some((s) => lastError.toLowerCase().includes(s));
 
   if (isChipDisconnection) {
-    console.warn(
+    logger.warn(
       `[Warmup Worker] Chip ${sourceInstance} com sinal de desconexão. Pausando campanha e marcando instância.`
     );
     await prisma.warmupCampaign.update({
@@ -193,23 +216,27 @@ export async function handlePostSendFailure({
       where: { name: sourceInstance },
       data: { status: 'DISCONNECTED' },
     });
-  } else if (consecutiveFailures >= 5) {
-    console.log(
+    return;
+  }
+
+  if (consecutiveFailures >= 5) {
+    logger.info(
       `[Warmup Worker] Campanha ${campaignId} atingiu ${consecutiveFailures} falhas consecutivas. Pausando automaticamente para evitar loops de envio.`
     );
     await prisma.warmupCampaign.update({
       where: { id: campaignId },
       data: { status: 'PAUSED', restPeriodUntil: null },
     });
-  } else {
-    const retryDelay = 10 * 60 * 1000;
-    console.log(
-      `[Warmup Worker] Falha pontual (${consecutiveFailures}/5). Reagendando em 10 min...`
-    );
-    await queueWarmupMessage(
-      { campaignId, sourceInstance, targetPhone },
-      retryDelay,
-      2 * 60 * 1000
-    );
+    return;
   }
+
+  const retryDelay = 10 * 60 * 1000;
+  logger.info(
+    `[Warmup Worker] Falha pontual (${consecutiveFailures}/5). Reagendando em 10 min...`
+  );
+  await queueWarmupMessage(
+    { campaignId, sourceInstance, targetPhone },
+    retryDelay,
+    2 * 60 * 1000
+  );
 }

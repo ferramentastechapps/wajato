@@ -1,4 +1,6 @@
+import type { WarmupMessageType } from '@prisma/client';
 import { evolutionApi } from '../../lib/evolution';
+import { logger } from '../../lib/logger';
 import {
   calculateTypingDelay,
   generateContextualEmoji,
@@ -10,7 +12,7 @@ import { WARMUP_IMAGE_URLS, WARMUP_STATUS_TEXTS } from './warmup-persona';
 
 export interface ActionExecutionResult {
   status: string;
-  messageType: 'TEXT' | 'EMOJI' | 'REACTION' | 'STICKER' | 'AUDIO';
+  messageType: WarmupMessageType;
   messageText: string;
   sentMessageId: string | null;
   typingDelay: number;
@@ -18,7 +20,7 @@ export interface ActionExecutionResult {
 }
 
 export interface ActionContext {
-  campaign: any;
+  campaign: { enableStatus?: boolean; statusType?: string };
   sourceInstance: string;
   targetPhone: string;
   personaContext: string;
@@ -33,7 +35,12 @@ export interface ActionContext {
 }
 
 export function extractErrorStr(err: unknown): string {
-  return (err as any)?.message || JSON.stringify(err) || String(err);
+  if (err instanceof Error) return err.message;
+  try {
+    return JSON.stringify(err) || String(err);
+  } catch {
+    return String(err);
+  }
 }
 
 export async function executeEmojiAction(
@@ -58,8 +65,11 @@ export async function executeEmojiAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar emoji:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar emoji:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'EMOJI',
@@ -106,7 +116,7 @@ export async function executeReactionAction(
         reaction
       );
       sentMessageId = res?.key?.id || res?.id || null;
-    } catch (err) {
+    } catch (err: unknown) {
       status = 'FAILED';
       lastError = extractErrorStr(err);
     }
@@ -137,10 +147,10 @@ export async function executeTextAction(
       ctx.history,
       ctx.topic
     );
-  } catch (genErr: any) {
-    console.warn(
+  } catch (genErr: unknown) {
+    logger.warn(
       '[Warmup Worker] Falha ao gerar texto com IA, usando fallback:',
-      genErr?.message
+      { error: genErr instanceof Error ? genErr.message : undefined }
     );
     messageText = ctx.isNamoro
       ? 'Oi vida, tudo bem com vc? ❤️'
@@ -148,7 +158,7 @@ export async function executeTextAction(
   }
 
   const typingDelay = calculateTypingDelay(messageText);
-  console.log(
+  logger.info(
     `[Warmup Worker] Texto pronto para envio: "${messageText.substring(0, 50)}..." | Typing: ${Math.round(typingDelay / 1000)}s`
   );
   await new Promise((r) => setTimeout(r, typingDelay));
@@ -167,17 +177,25 @@ export async function executeTextAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao enviar texto:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao enviar texto:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',
       messageText,
       sentMessageId: null,
       typingDelay,
-      lastError: (err as any)?.message || JSON.stringify(err) || '',
+      lastError: extractErrorStr(err),
     };
   }
+}
+
+function resolveStatusMediaType(statusCfg?: string): 'image' | 'text' {
+  if (statusCfg === 'random') return Math.random() > 0.5 ? 'image' : 'text';
+  return statusCfg === 'image' ? 'image' : 'text';
 }
 
 export async function executeStatusAction(
@@ -187,16 +205,7 @@ export async function executeStatusAction(
     return executeTextAction(ctx);
   }
 
-  const statusCfg = ctx.campaign.statusType as string;
-  const sType =
-    statusCfg === 'random'
-      ? Math.random() > 0.5
-        ? 'image'
-        : 'text'
-      : statusCfg === 'image'
-        ? 'image'
-        : 'text';
-
+  const sType = resolveStatusMediaType(ctx.campaign.statusType);
   const statusText =
     WARMUP_STATUS_TEXTS[Math.floor(Math.random() * WARMUP_STATUS_TEXTS.length)];
   const imageUrl =
@@ -224,8 +233,11 @@ export async function executeStatusAction(
       typingDelay,
       lastError: '',
     };
-  } catch (err) {
-    console.error('[Warmup Worker] Erro ao postar status:', err);
+  } catch (err: unknown) {
+    logger.error(
+      '[Warmup Worker] Erro ao postar status:',
+      err instanceof Error ? err : { error: String(err) }
+    );
     return {
       status: 'FAILED',
       messageType: 'TEXT',

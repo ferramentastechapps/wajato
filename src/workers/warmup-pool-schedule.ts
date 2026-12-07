@@ -1,4 +1,6 @@
+import type { WarmupPool } from '@prisma/client';
 import { prisma } from '../lib/prisma';
+import { logger } from '../lib/logger';
 import { queuePoolMessage } from '../lib/warmup-pool-queue';
 import {
   isWithinBusinessHours,
@@ -14,26 +16,38 @@ import {
   isInstanceWithinHourlyLimit,
 } from '../lib/warmup-rate-limiter';
 
+async function promoteCompletedPoolChips(
+  instanceNames: string[]
+): Promise<void> {
+  try {
+    await prisma.whatsAppInstance.updateMany({
+      where: { name: { in: instanceNames } },
+      data: { allowCampaigns: true },
+    });
+  } catch (promoErr: unknown) {
+    logger.warn('[Warmup Pool Worker] Erro ao auto-promover chips do pool:', {
+      error: promoErr instanceof Error ? promoErr.message : undefined,
+    });
+  }
+}
+
 /**
  * Detecta virada de dia calendário em BRT e atualiza dia atual, meta, heatScore e auto-promoção dos chips.
  */
 export async function advancePoolCalendarDayIfNeeded(
-  pool: any,
+  pool: WarmupPool,
   poolId: string
-): Promise<any> {
+): Promise<WarmupPool> {
   if (!pool.lastMessageAt) return pool;
+  if (isSameCalendarDayInBRT(new Date(), new Date(pool.lastMessageAt))) {
+    return pool;
+  }
 
-  const lastSentDate = new Date(pool.lastMessageAt);
-  const today = new Date();
-  if (isSameCalendarDayInBRT(today, lastSentDate)) return pool;
-
-  console.log(
+  logger.info(
     `[Warmup Pool Worker] Mudança de dia do calendário detectada para pool ${poolId}. Reiniciando contadores.`
   );
 
   const nextDay = pool.currentDay + 1;
-  const isPastEnd = nextDay > pool.totalDays;
-
   let newCurrentDay = nextDay;
   let newStatus: 'RUNNING' | 'COMPLETED' = 'RUNNING';
   let nextTarget = getRampUpTarget(
@@ -43,27 +57,14 @@ export async function advancePoolCalendarDayIfNeeded(
     isWeekend()
   );
 
-  if (isPastEnd) {
+  if (nextDay > pool.totalDays) {
     if (pool.continuousMode) {
       newCurrentDay = pool.totalDays;
-      newStatus = 'RUNNING';
       nextTarget = pool.maxMsgsPerDay;
     } else {
-      newCurrentDay = nextDay;
       newStatus = 'COMPLETED';
     }
-
-    try {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: { in: pool.instanceNames } },
-        data: { allowCampaigns: true },
-      });
-    } catch (promoErr: any) {
-      console.warn(
-        '[Warmup Pool Worker] Erro ao auto-promover chips do pool:',
-        promoErr?.message
-      );
-    }
+    await promoteCompletedPoolChips(pool.instanceNames);
   }
 
   const totalLogs = await prisma.warmupPoolLog.count({ where: { poolId } });
@@ -89,12 +90,92 @@ export async function advancePoolCalendarDayIfNeeded(
   });
 }
 
+async function isPoolBlockedByScheduleOrQuota(params: {
+  pool: WarmupPool;
+  poolId: string;
+  senderInstance?: string;
+  receiverInstance?: string;
+}): Promise<boolean> {
+  const { pool, poolId, senderInstance, receiverInstance } = params;
+
+  if (pool.restPeriodUntil && pool.restPeriodUntil > new Date()) {
+    const msRemaining = pool.restPeriodUntil.getTime() - Date.now();
+    logger.info(
+      `[Warmup Pool Worker] Pool em descanso. Agendando para daqui ${Math.round(msRemaining / 60000)} min.`
+    );
+    await queuePoolMessage(
+      { poolId, senderInstance, receiverInstance },
+      msRemaining,
+      msRemaining * 0.1
+    );
+    return true;
+  }
+
+  if (!isWithinBusinessHours(pool.startHour, pool.endHour)) {
+    const msUntilWindow = getMsUntilNextBusinessWindow(
+      pool.startHour,
+      pool.endHour
+    );
+    logger.info(
+      `[Warmup Pool Worker] Fora do horário comercial. Agendando para daqui ${Math.round(msUntilWindow / 3600000)}h.`
+    );
+    const jitter = Math.floor(Math.random() * 20 + 5) * 60 * 1000;
+    await queuePoolMessage(
+      { poolId, isFirstMessageOfDay: true },
+      msUntilWindow + jitter,
+      jitter
+    );
+    return true;
+  }
+
+  if (pool.msgsSentToday >= pool.targetMsgsToday) {
+    logger.info(
+      `[Warmup Pool Worker] Limite diário atingido (${pool.msgsSentToday}/${pool.targetMsgsToday}) para o pool ${poolId}. Agendando próximo dia.`
+    );
+    const delayMs = getMsUntilTomorrowStart(pool.startHour);
+    await queuePoolMessage(
+      { poolId, isFirstMessageOfDay: true },
+      delayMs,
+      delayMs * 0.1 + 60000
+    );
+    return true;
+  }
+
+  return false;
+}
+
+function pickPoolParticipants(
+  pool: WarmupPool,
+  poolId: string,
+  senderInstance?: string,
+  receiverInstance?: string
+): { finalSender: string; finalReceiver: string } | null {
+  if (senderInstance && receiverInstance) {
+    return { finalSender: senderInstance, finalReceiver: receiverInstance };
+  }
+  const activeInstances = pool.instanceNames;
+  if (activeInstances.length < 2) {
+    logger.error(
+      `[Warmup Pool Worker] O pool ${poolId} precisa de no mínimo 2 instâncias.`
+    );
+    return null;
+  }
+  const finalSender =
+    activeInstances[Math.floor(Math.random() * activeInstances.length)];
+  const potentialReceivers = activeInstances.filter(
+    (name) => name !== finalSender
+  );
+  const finalReceiver =
+    potentialReceivers[Math.floor(Math.random() * potentialReceivers.length)];
+  return { finalSender, finalReceiver };
+}
+
 /**
  * Valida rest period, janela comercial, meta diária, instâncias conectadas e lock de slot.
  * Retorna `null` se o job foi reagendado/interrompido; caso contrário retorna remetente, destinatário e telefone.
  */
 export async function preparePoolDispatchContext(params: {
-  pool: any;
+  pool: WarmupPool;
   poolId: string;
   senderInstance?: string;
   receiverInstance?: string;
@@ -104,71 +185,17 @@ export async function preparePoolDispatchContext(params: {
   targetPhone: string;
 } | null> {
   const { pool, poolId, senderInstance, receiverInstance } = params;
+  if (await isPoolBlockedByScheduleOrQuota(params)) return null;
 
-  if (pool.restPeriodUntil && pool.restPeriodUntil > new Date()) {
-    const msRemaining = pool.restPeriodUntil.getTime() - Date.now();
-    console.log(
-      `[Warmup Pool Worker] Pool em descanso. Agendando para daqui ${Math.round(msRemaining / 60000)} min.`
-    );
-    await queuePoolMessage(
-      { poolId, senderInstance, receiverInstance },
-      msRemaining,
-      msRemaining * 0.1
-    );
-    return null;
-  }
+  const pair = pickPoolParticipants(
+    pool,
+    poolId,
+    senderInstance,
+    receiverInstance
+  );
+  if (!pair) return null;
 
-  if (!isWithinBusinessHours(pool.startHour, pool.endHour)) {
-    const msUntilWindow = getMsUntilNextBusinessWindow(
-      pool.startHour,
-      pool.endHour
-    );
-    console.log(
-      `[Warmup Pool Worker] Fora do horário comercial. Agendando para daqui ${Math.round(msUntilWindow / 3600000)}h.`
-    );
-    const jitter = Math.floor(Math.random() * 20 + 5) * 60 * 1000;
-    await queuePoolMessage(
-      { poolId, isFirstMessageOfDay: true },
-      msUntilWindow + jitter,
-      jitter
-    );
-    return null;
-  }
-
-  if (pool.msgsSentToday >= pool.targetMsgsToday) {
-    console.log(
-      `[Warmup Pool Worker] Limite diário atingido (${pool.msgsSentToday}/${pool.targetMsgsToday}) para o pool ${poolId}. Agendando próximo dia.`
-    );
-    const delayMs = getMsUntilTomorrowStart(pool.startHour);
-    await queuePoolMessage(
-      { poolId, isFirstMessageOfDay: true },
-      delayMs,
-      delayMs * 0.1 + 60000
-    );
-    return null;
-  }
-
-  let finalSender = senderInstance;
-  let finalReceiver = receiverInstance;
-
-  if (!finalSender || !finalReceiver) {
-    const activeInstances: string[] = pool.instanceNames;
-    if (activeInstances.length < 2) {
-      console.error(
-        `[Warmup Pool Worker] O pool ${poolId} precisa de no mínimo 2 instâncias.`
-      );
-      return null;
-    }
-
-    finalSender =
-      activeInstances[Math.floor(Math.random() * activeInstances.length)];
-    const potentialReceivers = activeInstances.filter(
-      (name) => name !== finalSender
-    );
-    finalReceiver =
-      potentialReceivers[Math.floor(Math.random() * potentialReceivers.length)];
-  }
-
+  const { finalSender, finalReceiver } = pair;
   const senderDb = await prisma.whatsAppInstance.findUnique({
     where: { name: finalSender },
   });
@@ -183,25 +210,23 @@ export async function preparePoolDispatchContext(params: {
     senderDb.status !== 'CONNECTED' ||
     receiverDb.status !== 'CONNECTED'
   ) {
-    console.log(
+    logger.info(
       `[Warmup Pool Worker] Uma das instâncias (${finalSender} ou ${finalReceiver}) não está pronta ou conectada. Remarcando.`
     );
     await queuePoolMessage({ poolId }, 120000, 30000);
     return null;
   }
 
-  const senderHourlyOk = await isInstanceWithinHourlyLimit(finalSender);
-  if (!senderHourlyOk) {
-    console.log(
+  if (!(await isInstanceWithinHourlyLimit(finalSender))) {
+    logger.info(
       `[Warmup Pool Worker] Instância remetente ${finalSender} excedeu limites por hora. Aguardando.`
     );
     await queuePoolMessage({ poolId }, 600000, 120000);
     return null;
   }
 
-  const acquired = await acquireInstanceSlot(finalSender);
-  if (!acquired) {
-    console.log(
+  if (!(await acquireInstanceSlot(finalSender))) {
+    logger.info(
       `[Warmup Pool Worker] Instância ${finalSender} ocupada. Re-agendando em 40-90s.`
     );
     await queuePoolMessage(
