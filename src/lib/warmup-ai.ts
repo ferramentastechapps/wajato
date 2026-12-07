@@ -2,6 +2,7 @@
  * warmup-ai.ts
  * Geração de mensagens humanas para aquecimento via IA (Luna, Gemini, Groq ou OpenRouter).
  */
+import { logger } from './logger';
 import {
   QUICK_EMOJI_RESPONSES,
   WARMUP_AUDIO_URLS,
@@ -41,65 +42,66 @@ export {
   type ChatMessage,
 };
 
-/**
- * Gera a próxima mensagem de texto para o aquecimento via IA com fallback de Spintax.
- */
-export async function generateNextWarmupMessage(
-  context: string,
-  history: ChatMessage[],
-  topic?: string
-): Promise<string> {
-  try {
-    const mergedHistory = mergeConsecutiveRoles(history);
-    const apiKey = await resolveWarmupApiKey();
-    if (!apiKey) {
-      throw new Error('Nenhuma chave de API configurada.');
-    }
+function getBrtTemporalContext() {
+  const nowBRT = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  const hourBRT = nowBRT.getUTCHours();
+  const weekDayPT = [
+    'domingo',
+    'segunda-feira',
+    'terça-feira',
+    'quarta-feira',
+    'quinta-feira',
+    'sexta-feira',
+    'sábado',
+  ][nowBRT.getUTCDay()];
+  const isWeekend = nowBRT.getUTCDay() === 0 || nowBRT.getUTCDay() === 6;
+  const periodoBRT =
+    hourBRT >= 5 && hourBRT < 12
+      ? 'manhã'
+      : hourBRT >= 12 && hourBRT < 18
+        ? 'tarde'
+        : 'noite';
+  const saudacaoBRT =
+    hourBRT >= 5 && hourBRT < 12
+      ? 'Bom dia'
+      : hourBRT >= 12 && hourBRT < 18
+        ? 'Boa tarde'
+        : 'Boa noite';
+  const topicsByPeriod =
+    periodoBRT === 'manhã'
+      ? 'café, trabalho, academia, planos do dia, trânsito, notícias'
+      : periodoBRT === 'tarde'
+        ? 'almoço, trabalho, reunião, cansaço, tempo, esporte'
+        : 'série, filme, jantar, sono, saudade, planos de amanhã, relaxar';
 
-    const isNamoro = isNamoroPersona(context);
-    const historyText = mergedHistory
-      .map((h) => h.parts[0]?.text || '')
-      .join(' ')
-      .toLowerCase();
-    const historyHasFeriado = historyText.includes('feriado');
+  return {
+    hourBRT,
+    weekDayPT,
+    isWeekend,
+    periodoBRT,
+    saudacaoBRT,
+    topicsByPeriod,
+  };
+}
 
-    const sanitizedHistory = mergedHistory.map((h) => ({
-      ...h,
-      parts: [{ text: sanitizeAIMessage(h.parts[0]?.text || '', true) }],
-    }));
+function buildWarmupSystemInstruction(opts: {
+  context: string;
+  isNamoro: boolean;
+  historyHasFeriado: boolean;
+  topic?: string;
+  temporal: ReturnType<typeof getBrtTemporalContext>;
+}): string {
+  const { context, isNamoro, historyHasFeriado, topic, temporal } = opts;
+  const {
+    hourBRT,
+    weekDayPT,
+    isWeekend,
+    periodoBRT,
+    saudacaoBRT,
+    topicsByPeriod,
+  } = temporal;
 
-    const nowBRT = new Date(Date.now() - 3 * 60 * 60 * 1000);
-    const hourBRT = nowBRT.getUTCHours();
-    const weekDayPT = [
-      'domingo',
-      'segunda-feira',
-      'terça-feira',
-      'quarta-feira',
-      'quinta-feira',
-      'sexta-feira',
-      'sábado',
-    ][nowBRT.getUTCDay()];
-    const isWeekend = nowBRT.getUTCDay() === 0 || nowBRT.getUTCDay() === 6;
-    const periodoBRT =
-      hourBRT >= 5 && hourBRT < 12
-        ? 'manhã'
-        : hourBRT >= 12 && hourBRT < 18
-          ? 'tarde'
-          : 'noite';
-    const saudacaoBRT =
-      hourBRT >= 5 && hourBRT < 12
-        ? 'Bom dia'
-        : hourBRT >= 12 && hourBRT < 18
-          ? 'Boa tarde'
-          : 'Boa noite';
-    const topicsByPeriod =
-      periodoBRT === 'manhã'
-        ? 'café, trabalho, academia, planos do dia, trânsito, notícias'
-        : periodoBRT === 'tarde'
-          ? 'almoço, trabalho, reunião, cansaço, tempo, esporte'
-          : 'série, filme, jantar, sono, saudade, planos de amanhã, relaxar';
-
-    const systemInstruction = `FORMATO OBRIGATÓRIO: Texto puro apenas. ZERO tags HTML (proibido: <blockquote>, <b>, <p>, qualquer tag). ZERO Markdown (proibido: **, __, \`código\`, > citação). ZERO colchetes de citação ([1], [cite]). Se você usar qualquer desses formatos, a mensagem será bloqueada.
+  return `FORMATO OBRIGATÓRIO: Texto puro apenas. ZERO tags HTML (proibido: <blockquote>, <b>, <p>, qualquer tag). ZERO Markdown (proibido: **, __, \`código\`, > citação). ZERO colchetes de citação ([1], [cite]). Se você usar qualquer desses formatos, a mensagem será bloqueada.
 
 Você está simulando uma conversa de WhatsApp casual e autêntica entre ${isNamoro ? 'um casal de namorados brasileiros em um relacionamento carinhoso' : 'dois amigos brasileiros'}.
 Seu objetivo é fazer o algoritmo do WhatsApp acreditar que isso é uma conversa REAL entre pessoas.
@@ -123,21 +125,60 @@ REGRAS DE ESTILO:
 ${topic ? `8. Assunto da conversa: ${topic}` : ''}
 
 RETORNE APENAS A MENSAGEM. Sem aspas, sem prefixo, sem explicação, sem HTML.`;
+}
 
-    const isModelLast =
-      sanitizedHistory[sanitizedHistory.length - 1]?.role === 'model';
+/**
+ * Gera a próxima mensagem de texto para o aquecimento via IA com fallback de Spintax.
+ */
+export async function generateNextWarmupMessage(
+  context: string,
+  history: ChatMessage[],
+  topic?: string
+): Promise<string> {
+  try {
+    const mergedHistory = mergeConsecutiveRoles(history);
+    const apiKey = await resolveWarmupApiKey();
+    if (!apiKey) {
+      throw new Error('Nenhuma chave de API configurada.');
+    }
+
+    const isNamoro = isNamoroPersona(context);
+    const historyHasFeriado = mergedHistory
+      .map((h) => h.parts[0]?.text || '')
+      .join(' ')
+      .toLowerCase()
+      .includes('feriado');
+
+    const sanitizedHistory = mergedHistory.map((h) => ({
+      ...h,
+      parts: [{ text: sanitizeAIMessage(h.parts[0]?.text || '', true) }],
+    }));
+
+    const temporal = getBrtTemporalContext();
+    const systemInstruction = buildWarmupSystemInstruction({
+      context,
+      isNamoro,
+      historyHasFeriado,
+      topic,
+      temporal,
+    });
+
     return await requestWarmupCompletion({
       apiKey,
       systemInstruction,
       sanitizedHistory,
-      periodoBRT,
+      periodoBRT: temporal.periodoBRT,
       isNamoro,
-      isModelLast,
+      isModelLast:
+        sanitizedHistory[sanitizedHistory.length - 1]?.role === 'model',
       topic,
       historyHasFeriado,
     });
-  } catch (error) {
-    console.error('Erro ao gerar mensagem de warmup via IA:', error);
+  } catch (error: unknown) {
+    logger.error(
+      'Erro ao gerar mensagem de warmup via IA:',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return buildSpintaxWarmupFallback(context, history);
   }
 }

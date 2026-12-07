@@ -102,6 +102,60 @@ export function isNamoroPersona(context: string): boolean {
   );
 }
 
+function selectFallbackTemplates(opts: {
+  isNamoro: boolean;
+  isEmpty: boolean;
+  isModelLast: boolean;
+  saudacao: string;
+  periodo: string;
+}): string[] {
+  const { isNamoro, isEmpty, isModelLast, saudacao, periodo } = opts;
+
+  if (isNamoro) {
+    if (isEmpty) {
+      return [
+        `{Oii|Oi|Opa} {amor|vida|morem}, {tudo bem?|como vc tá?|como foi o dia?}`,
+        `${saudacao} {amor|vida|morem}! {Tudo certo por aí?|Saudade de vc!}`,
+        `{Oi|Oii} {amor|lindo(a)}, {tá ocupado(a)?|tudo tranquilo?}`,
+      ];
+    }
+    if (isModelLast) {
+      return [
+        `E por aí {amor|vida}, como {tão as coisas?|tá a ${periodo}?}`,
+        'Correria por aqui kkk',
+        'Te amo {amor|vida|morem}! Qualquer coisa me avisa.',
+        'Um beijo {amor|lindo(a)}! Se cuida ❤️',
+      ];
+    }
+    return [
+      '{Tudo ótimo|Tudo certo|Aqui tá bom} {amor|vida}. {E com você?|E por aí?}',
+      '{Kkkk|Rsrs} {verdade amor|é isso mesmo vida}.',
+      '{Que bom|Que massa} {amor|vida}! Te amo ❤️',
+    ];
+  }
+
+  if (isEmpty) {
+    return [
+      `{E aí|Oi|Salve} {mano|cara|véi}, {tudo bem?|tudo certo?|como vc tá?}`,
+      `${saudacao}! {Tudo bem por aí?|Tudo tranquilo?}`,
+      `{Fala|Diz aí|E aí} {mano|cara}, {tranquilo?|na paz?|beleza?}`,
+    ];
+  }
+  if (isModelLast) {
+    return [
+      `E por aí, como {tá a ${periodo}?|tão as coisas?}`,
+      'Correria por aqui hoje kkk',
+      'Qualquer coisa {dá um grito|me avisa|me chama}.',
+    ];
+  }
+  return [
+    '{Tranquilo|Tá ótimo|Aqui tá bom} por aqui. {E com você?|E por aí?}',
+    '{Kkkk|Rsrs} {verdade|demais|engraçado}.',
+    '{Show|Boa|Top|Massa}! {Que bom|Excelente}.',
+    '{Verdade|Exato|Pois é}... {complicado isso|correria demais}.',
+  ];
+}
+
 /**
  * Fallback com Spintax ciente de horário BRT caso os provedores de IA falhem.
  */
@@ -110,68 +164,30 @@ export function buildSpintaxWarmupFallback(
   history: ChatMessage[]
 ): string {
   const mergedHistory = mergeConsecutiveRoles(history);
-  const isModelLast = mergedHistory[mergedHistory.length - 1]?.role === 'model';
-  const isNamoroFallback = isNamoroPersona(context);
-
-  const nowFallback = new Date(Date.now() - 3 * 60 * 60 * 1000);
-  const hFallback = nowFallback.getUTCHours();
-  const saudacaoFallback =
+  const hFallback = new Date(Date.now() - 3 * 60 * 60 * 1000).getUTCHours();
+  const saudacao =
     hFallback >= 5 && hFallback < 12
       ? '{Bom dia|Bom diaaa}'
       : hFallback >= 12 && hFallback < 18
         ? '{Boa tarde|Boa tardee}'
         : '{Boa noite|Boa noitee}';
-  const periodoFallback =
+  const periodo =
     hFallback >= 5 && hFallback < 12
       ? 'manhã'
       : hFallback >= 12 && hFallback < 18
         ? 'tarde'
         : 'noite';
 
-  let templates: string[];
-  if (isNamoroFallback) {
-    if (mergedHistory.length === 0) {
-      templates = [
-        `{Oii|Oi|Opa} {amor|vida|morem}, {tudo bem?|como vc tá?|como foi o dia?}`,
-        `${saudacaoFallback} {amor|vida|morem}! {Tudo certo por aí?|Saudade de vc!}`,
-        `{Oi|Oii} {amor|lindo(a)}, {tá ocupado(a)?|tudo tranquilo?}`,
-      ];
-    } else if (isModelLast) {
-      templates = [
-        `E por aí {amor|vida}, como {tão as coisas?|tá a ${periodoFallback}?}`,
-        'Correria por aqui kkk',
-        'Te amo {amor|vida|morem}! Qualquer coisa me avisa.',
-        'Um beijo {amor|lindo(a)}! Se cuida ❤️',
-      ];
-    } else {
-      templates = [
-        '{Tudo ótimo|Tudo certo|Aqui tá bom} {amor|vida}. {E com você?|E por aí?}',
-        '{Kkkk|Rsrs} {verdade amor|é isso mesmo vida}.',
-        '{Que bom|Que massa} {amor|vida}! Te amo ❤️',
-      ];
-    }
-  } else if (mergedHistory.length === 0) {
-    templates = [
-      `{E aí|Oi|Salve} {mano|cara|véi}, {tudo bem?|tudo certo?|como vc tá?}`,
-      `${saudacaoFallback}! {Tudo bem por aí?|Tudo tranquilo?}`,
-      `{Fala|Diz aí|E aí} {mano|cara}, {tranquilo?|na paz?|beleza?}`,
-    ];
-  } else if (isModelLast) {
-    templates = [
-      `E por aí, como {tá a ${periodoFallback}?|tão as coisas?}`,
-      'Correria por aqui hoje kkk',
-      'Qualquer coisa {dá um grito|me avisa|me chama}.',
-    ];
-  } else {
-    templates = [
-      '{Tranquilo|Tá ótimo|Aqui tá bom} por aqui. {E com você?|E por aí?}',
-      '{Kkkk|Rsrs} {verdade|demais|engraçado}.',
-      '{Show|Boa|Top|Massa}! {Que bom|Excelente}.',
-      '{Verdade|Exato|Pois é}... {complicado isso|correria demais}.',
-    ];
-  }
-  const template = templates[Math.floor(Math.random() * templates.length)];
-  return processSpintax(template);
+  const templates = selectFallbackTemplates({
+    isNamoro: isNamoroPersona(context),
+    isEmpty: mergedHistory.length === 0,
+    isModelLast: mergedHistory[mergedHistory.length - 1]?.role === 'model',
+    saudacao,
+    periodo,
+  });
+  return processSpintax(
+    templates[Math.floor(Math.random() * templates.length)]
+  );
 }
 
 /**
