@@ -1,20 +1,16 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { listWarmupLogsForChat } from '@/lib/repositories/warmup-repository';
 
-export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
   try {
     const { id } = await params;
-    
-    const logs = await prisma.warmupLog.findMany({
-      where: {
-        campaignId: id,
-        NOT: { toPhone: 'STATUS' }
-      },
-      orderBy: { createdAt: 'asc' }, // Ordem cronológica para chat
-    });
-    
+    const logs = await listWarmupLogsForChat(id);
     return NextResponse.json(logs);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

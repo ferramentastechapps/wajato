@@ -1,11 +1,126 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  createWhatsAppInstanceRecord,
+  findInstanceByName,
+  listInstancesForSession,
+} from '@/lib/repositories/whatsapp-repository';
 import {
   autoRegisterMissingApiInstances,
   syncAndEnrichInstance,
 } from '@/lib/whatsapp/instances-sync';
+
+function inferCreatedConnectionState(
+  status: string | undefined,
+  qrCodeBase64: string | null
+): 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED' {
+  if (status === 'open') return 'CONNECTED';
+  return qrCodeBase64 ? 'DISCONNECTED' : 'INITIALIZING';
+}
+
+async function provisionGatewayInstance(cleanName: string): Promise<
+  | {
+      qrCodeBase64: string | null;
+      connectionState: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED';
+    }
+  | { error: string }
+> {
+  try {
+    const createData = await evolutionApi.createInstance(cleanName);
+    const qrCodeBase64 = createData?.qrcode?.base64 || null;
+    return {
+      qrCodeBase64,
+      connectionState: inferCreatedConnectionState(
+        createData?.instance?.status,
+        qrCodeBase64
+      ),
+    };
+  } catch (err: unknown) {
+    try {
+      const qrData = await evolutionApi.getQRCode(cleanName);
+      return {
+        qrCodeBase64: qrData?.base64 || null,
+        connectionState: 'DISCONNECTED',
+      };
+    } catch {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Erro ao criar instância na API Evolution';
+      return { error: msg };
+    }
+  }
+}
+
+async function configureInstanceProxyAndWebhook(
+  cleanName: string,
+  proxy?: string | null
+) {
+  if (proxy) {
+    try {
+      await evolutionApi.setInstanceProxy(cleanName, proxy);
+      logger.info(
+        `[POST Instance] Proxy configurado com sucesso para ${cleanName}`
+      );
+    } catch (proxyErr: unknown) {
+      logger.error(
+        `[POST Instance] Erro ao configurar proxy para ${cleanName}`,
+        {
+          message:
+            proxyErr instanceof Error ? proxyErr.message : String(proxyErr),
+        }
+      );
+    }
+  }
+
+  const appUrl =
+    process.env.APP_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    'http://localhost:3000';
+  try {
+    await evolutionApi.setWebhook(cleanName, `${appUrl}/api/webhook`);
+  } catch (webhookErr: unknown) {
+    logger.error(`Erro ao configurar webhook para ${cleanName}`, {
+      message:
+        webhookErr instanceof Error ? webhookErr.message : String(webhookErr),
+    });
+  }
+}
+
+async function createAndRegisterInstance(
+  cleanName: string,
+  proxy: string | undefined,
+  companyId: string | null
+) {
+  const existing = await findInstanceByName(cleanName);
+  if (existing) {
+    return NextResponse.json(
+      { error: 'Já existe uma instância cadastrada com este nome' },
+      { status: 400 }
+    );
+  }
+
+  const gateway = await provisionGatewayInstance(cleanName);
+  if ('error' in gateway) {
+    return NextResponse.json({ error: gateway.error }, { status: 500 });
+  }
+
+  const newInst = await createWhatsAppInstanceRecord({
+    name: cleanName,
+    status: gateway.connectionState,
+    qrCode: gateway.qrCodeBase64,
+    proxy: proxy || null,
+    companyId,
+  });
+
+  await configureInstanceProxyAndWebhook(cleanName, proxy);
+  return NextResponse.json(
+    { success: true, instance: newInst },
+    { status: 201 }
+  );
+}
 
 // GET — Lista e sincroniza todas as instâncias do banco local com a Evolution API
 export async function GET() {
@@ -18,28 +133,18 @@ export async function GET() {
     const apiInstances = await evolutionApi.fetchInstances();
     await autoRegisterMissingApiInstances(apiInstances, user.companyId);
 
-    const whereInst: any = {};
-    if (user.role !== 'ADMIN') {
-      whereInst.companyId = user.companyId || '__none__';
-    }
-
-    const dbInstances = await prisma.whatsAppInstance.findMany({
-      where: whereInst,
-      include: { company: { select: { id: true, name: true } } },
-      orderBy: { name: 'asc' },
-    });
-
+    const dbInstances = await listInstancesForSession(
+      user.role !== 'ADMIN' ? user.companyId : undefined
+    );
     const enrichedInstances = await Promise.all(
       dbInstances.map((dbInst) => syncAndEnrichInstance(dbInst, apiInstances))
     );
 
     return NextResponse.json(enrichedInstances);
-  } catch (error: any) {
-    console.error('Erro ao listar conexões:', error);
-    return NextResponse.json(
-      { error: error.message || 'Erro interno' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erro interno';
+    logger.error('Erro ao listar conexões', { message });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -51,9 +156,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { name, proxy } = body;
-
+    const { name, proxy } = await req.json();
     if (!name || typeof name !== 'string') {
       return NextResponse.json(
         { error: 'O nome da instância é obrigatório' },
@@ -72,94 +175,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const existing = await prisma.whatsAppInstance.findUnique({
-      where: { name: cleanName },
-    });
-    if (existing) {
-      return NextResponse.json(
-        { error: 'Já existe uma instância cadastrada com este nome' },
-        { status: 400 }
-      );
-    }
-
-    let qrCodeBase64 = null;
-    let connectionState: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED' =
-      'DISCONNECTED';
-
-    try {
-      const createData = await evolutionApi.createInstance(cleanName);
-      qrCodeBase64 = createData?.qrcode?.base64 || null;
-      connectionState =
-        createData?.instance?.status === 'open'
-          ? 'CONNECTED'
-          : qrCodeBase64
-            ? 'DISCONNECTED'
-            : 'INITIALIZING';
-    } catch (err: any) {
-      try {
-        const qrData = await evolutionApi.getQRCode(cleanName);
-        qrCodeBase64 = qrData?.base64 || null;
-        connectionState = 'DISCONNECTED';
-      } catch {
-        return NextResponse.json(
-          { error: err.message || 'Erro ao criar instância na API Evolution' },
-          { status: 500 }
-        );
-      }
-    }
-
-    const dbStatus =
-      connectionState === 'CONNECTED'
-        ? 'CONNECTED'
-        : qrCodeBase64
-          ? 'DISCONNECTED'
-          : 'INITIALIZING';
-    const newInst = await prisma.whatsAppInstance.create({
-      data: {
-        name: cleanName,
-        status: dbStatus,
-        qrCode: qrCodeBase64,
-        proxy: proxy || null,
-        companyId: user.companyId || null,
-      },
-    });
-
-    if (proxy) {
-      try {
-        await evolutionApi.setInstanceProxy(cleanName, proxy);
-        console.log(
-          `[POST Instance] Proxy configurado com sucesso para ${cleanName}`
-        );
-      } catch (proxyErr) {
-        console.error(
-          `[POST Instance] Erro ao configurar proxy para ${cleanName}:`,
-          proxyErr
-        );
-      }
-    }
-
-    const appUrl =
-      process.env.APP_URL ||
-      process.env.NEXT_PUBLIC_APP_URL ||
-      'http://localhost:3000';
-    try {
-      await evolutionApi.setWebhook(cleanName, `${appUrl}/api/webhook`);
-    } catch (webhookErr) {
-      console.error(
-        `Erro ao configurar webhook para ${cleanName}:`,
-        webhookErr
-      );
-    }
-
-    return NextResponse.json(
-      { success: true, instance: newInst },
-      { status: 201 }
+    return await createAndRegisterInstance(
+      cleanName,
+      proxy,
+      user.companyId || null
     );
-  } catch (error: any) {
-    console.error('Erro ao cadastrar instância:', error);
-    return NextResponse.json(
-      { error: error.message || 'Erro interno' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erro interno';
+    logger.error('Erro ao cadastrar instância', { message });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -1,8 +1,35 @@
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  findInstanceByName,
+  updateInstanceFieldsByName,
+} from '@/lib/repositories/whatsapp-repository';
 
 type Params = { params: Promise<{ name: string }> };
+
+function buildProtectionUpdate(body: {
+  unrepliedBlockEnabled?: unknown;
+  maxUnrepliedLimit?: unknown;
+}): { data: Prisma.WhatsAppInstanceUpdateInput } | { error: string } {
+  const updateData: Prisma.WhatsAppInstanceUpdateInput = {};
+  if (typeof body.unrepliedBlockEnabled === 'boolean') {
+    updateData.unrepliedBlockEnabled = body.unrepliedBlockEnabled;
+    if (!body.unrepliedBlockEnabled) {
+      updateData.unrepliedMsgCount = 0;
+    }
+  }
+  if (typeof body.maxUnrepliedLimit === 'number') {
+    if (body.maxUnrepliedLimit < 1 || body.maxUnrepliedLimit > 1000) {
+      return {
+        error: 'O limite de mensagens sem resposta deve ser entre 1 e 1000',
+      };
+    }
+    updateData.maxUnrepliedLimit = body.maxUnrepliedLimit;
+  }
+  return { data: updateData };
+}
 
 // PATCH — Atualiza as configurações de proteção anti-ban por falta de resposta de um chip específico
 export async function PATCH(req: Request, { params }: Params) {
@@ -14,45 +41,32 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const { name } = await params;
     const body = await req.json();
-    const { unrepliedBlockEnabled, maxUnrepliedLimit } = body;
-
-    const dbInst = await prisma.whatsAppInstance.findUnique({
-      where: { name },
-    });
-
+    const dbInst = await findInstanceByName(name);
     if (!dbInst) {
-      return NextResponse.json({ error: 'Instância não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Instância não encontrada' },
+        { status: 404 }
+      );
     }
 
-    const updateData: any = {};
-    if (typeof unrepliedBlockEnabled === 'boolean') {
-      updateData.unrepliedBlockEnabled = unrepliedBlockEnabled;
-    }
-    if (typeof maxUnrepliedLimit === 'number') {
-      if (maxUnrepliedLimit < 1 || maxUnrepliedLimit > 1000) {
-        return NextResponse.json({ error: 'O limite de mensagens sem resposta deve ser entre 1 e 1000' }, { status: 400 });
-      }
-      updateData.maxUnrepliedLimit = maxUnrepliedLimit;
+    const parsed = buildProtectionUpdate(body);
+    if ('error' in parsed) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    // Se desativou o bloqueio, também reseta o contador atual para liberar o chip imediatamente
-    if (unrepliedBlockEnabled === false) {
-      updateData.unrepliedMsgCount = 0;
-    }
-
-    const updated = await prisma.whatsAppInstance.update({
-      where: { name },
-      data: updateData,
-    });
-
+    const updated = await updateInstanceFieldsByName(name, parsed.data);
     return NextResponse.json({
       success: true,
       unrepliedBlockEnabled: updated.unrepliedBlockEnabled,
       maxUnrepliedLimit: updated.maxUnrepliedLimit,
       unrepliedMsgCount: updated.unrepliedMsgCount,
     });
-  } catch (error: any) {
-    console.error(`Erro ao atualizar configurações de proteção da instância:`, error);
-    return NextResponse.json({ error: error.message || 'Erro interno no servidor' }, { status: 500 });
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Erro interno no servidor';
+    logger.error('Erro ao atualizar configurações de proteção da instância', {
+      message,
+    });
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

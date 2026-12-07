@@ -1,9 +1,39 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
-import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
+import {
+  findInstanceByStatusForGlobal,
+  markInstanceDisconnectedByName,
+} from '@/lib/repositories/whatsapp-repository';
 
 const INSTANCE_NAME = process.env.EVOLUTION_INSTANCE_NAME || 'wajato-session';
+
+type ConnectionStatus = 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED';
+
+async function resolveGatewayStatus(): Promise<ConnectionStatus | null> {
+  try {
+    const instances = await evolutionApi.fetchInstances();
+    if (!Array.isArray(instances) || instances.length === 0) return null;
+    if (instances.some((i) => i.connectionStatus === 'open')) {
+      return 'CONNECTED';
+    }
+    if (instances.some((i) => i.connectionStatus === 'connecting')) {
+      return 'INITIALIZING';
+    }
+    return 'DISCONNECTED';
+  } catch {
+    return null;
+  }
+}
+
+async function resolveDatabaseFallbackStatus(): Promise<ConnectionStatus> {
+  const activeConnected = await findInstanceByStatusForGlobal('CONNECTED');
+  if (activeConnected) return 'CONNECTED';
+  const activeInitializing =
+    await findInstanceByStatusForGlobal('INITIALIZING');
+  return activeInitializing ? 'INITIALIZING' : 'DISCONNECTED';
+}
 
 export async function GET() {
   try {
@@ -12,49 +42,18 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    // 1. Estado real do gateway — a mesma fonte que a tela de Conexões
-    // sincroniza: qualquer instância 'open' ⇒ WhatsApp conectado.
-    // (Ler só o `status` do banco mostrava "Desconectado" com os chips
-    // online: o banco é um cache que só atualiza quando alguma tela chama
-    // /api/whatsapp/instances.)
-    let status: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED' | null = null;
-    try {
-      const gatewayInstances = await evolutionApi.fetchInstances();
-      if (Array.isArray(gatewayInstances) && gatewayInstances.length > 0) {
-        if (gatewayInstances.some((i: any) => i.connectionStatus === 'open')) {
-          status = 'CONNECTED';
-        } else if (gatewayInstances.some((i: any) => i.connectionStatus === 'connecting')) {
-          status = 'INITIALIZING';
-        } else {
-          status = 'DISCONNECTED';
-        }
-      }
-    } catch {}
-
-    // 2. Gateway sem resposta (lista vazia): cai para o último estado
-    // conhecido no banco — nunca o contrário.
-    if (!status) {
-      const activeConnected = await prisma.whatsAppInstance.findFirst({
-        where: { status: 'CONNECTED' },
-      });
-
-      if (activeConnected) {
-        status = 'CONNECTED';
-      } else {
-        const activeInitializing = await prisma.whatsAppInstance.findFirst({
-          where: { status: 'INITIALIZING' },
-        });
-        status = activeInitializing ? 'INITIALIZING' : 'DISCONNECTED';
-      }
-    }
+    const status =
+      (await resolveGatewayStatus()) || (await resolveDatabaseFallbackStatus());
 
     return NextResponse.json({
       success: true,
       status,
       updatedAt: new Date(),
     });
-  } catch (error: any) {
-    console.error('Erro ao buscar status global do WhatsApp:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao buscar status global do WhatsApp', {
+      message: error instanceof Error ? error.message : String(error),
+    });
     return NextResponse.json({ status: 'DISCONNECTED' }, { status: 500 });
   }
 }
@@ -69,29 +68,24 @@ export async function DELETE() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    // 1. Faz logout na Evolution API
     try {
       await evolutionApi.logoutInstance(INSTANCE_NAME);
-    } catch (err) {
-      console.log('Erro ao tentar deslogar instância, removendo do banco local...');
+    } catch {
+      logger.info(
+        'Erro ao tentar deslogar instância, removendo do banco local...'
+      );
     }
 
-    // 2. Remove a instância localmente também
-    await prisma.whatsAppInstance.update({
-      where: { name: INSTANCE_NAME },
-      data: {
-        status: 'DISCONNECTED',
-        qrCode: null,
-        updatedAt: new Date(),
-      },
-    });
+    await markInstanceDisconnectedByName(INSTANCE_NAME);
 
     return NextResponse.json({
       success: true,
       message: 'Desconectado com sucesso',
     });
-  } catch (error: any) {
-    console.error('Erro ao desconectar WhatsApp:', error);
+  } catch (error: unknown) {
+    logger.error('Erro ao desconectar WhatsApp', {
+      message: error instanceof Error ? error.message : String(error),
+    });
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

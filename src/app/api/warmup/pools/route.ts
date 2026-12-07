@@ -1,52 +1,90 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import {
+  createWarmupPoolRecord,
+  findInstancesByNames,
+  getWarmupPoolLogMetrics,
+  listWarmupPoolsWithCount,
+} from '@/lib/repositories/warmup-pool-repository';
 import { queuePoolMessage } from '@/lib/warmup-pool-queue';
 import { getRampUpTarget } from '@/lib/warmup-schedule';
 
+interface CreatePoolBody {
+  name?: string;
+  instanceNames?: string[];
+  totalDays?: number;
+  startHour?: number;
+  endHour?: number;
+  initialMsgsPerDay?: number;
+  maxMsgsPerDay?: number;
+  continuousMode?: boolean;
+}
+
+async function createAndSchedulePool(body: CreatePoolBody) {
+  const {
+    name,
+    instanceNames,
+    totalDays = 30,
+    startHour = 8,
+    endHour = 22,
+    initialMsgsPerDay = 5,
+    maxMsgsPerDay = 150,
+    continuousMode = true,
+  } = body;
+
+  if (!name || !Array.isArray(instanceNames) || instanceNames.length < 2) {
+    return NextResponse.json(
+      {
+        error: 'Nome e no mínimo 2 instâncias participantes são obrigatórios.',
+      },
+      { status: 400 }
+    );
+  }
+
+  const instancesInDb = await findInstancesByNames(instanceNames);
+  if (instancesInDb.length !== instanceNames.length) {
+    return NextResponse.json(
+      {
+        error:
+          'Uma ou mais instâncias fornecidas não existem no banco de dados.',
+      },
+      { status: 400 }
+    );
+  }
+
+  const targetMsgs = getRampUpTarget(1, initialMsgsPerDay, maxMsgsPerDay);
+  const pool = await createWarmupPoolRecord({
+    name,
+    instanceNames,
+    continuousMode: Boolean(continuousMode),
+    totalDays,
+    targetMsgsToday: targetMsgs,
+    initialMsgsPerDay,
+    maxMsgsPerDay,
+    startHour,
+    endHour,
+  });
+
+  await queuePoolMessage(
+    { poolId: pool.id, isFirstMessageOfDay: true },
+    30000,
+    15000
+  );
+
+  return NextResponse.json(pool, { status: 201 });
+}
+
 export async function GET() {
   try {
-    const pools = await prisma.warmupPool.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: { select: { logs: true } },
-      },
-    });
+    const pools = await listWarmupPoolsWithCount();
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
 
     const enriched = await Promise.all(
       pools.map(async (pool) => {
-        // Última mensagem
-        const lastLog = await prisma.warmupPoolLog.findFirst({
-          where: { poolId: pool.id },
-          orderBy: { createdAt: 'desc' },
-        });
-
-        // Taxa de sucesso
+        const { lastLog, successLogs, msgsToday, typeStats } =
+          await getWarmupPoolLogMetrics(pool.id, todayStart);
         const totalLogs = pool._count.logs;
-        const successLogs = await prisma.warmupPoolLog.count({
-          where: { poolId: pool.id, status: 'SENT' },
-        });
         const successRate = totalLogs > 0 ? successLogs / totalLogs : 1;
-
-        // Trocadas hoje
-        const todayStart = new Date();
-        todayStart.setHours(0, 0, 0, 0);
-        const msgsToday = await prisma.warmupPoolLog.count({
-          where: {
-            poolId: pool.id,
-            createdAt: { gte: todayStart },
-          },
-        });
-
-        // Breakdown de tipos
-        const typeStats = await prisma.warmupPoolLog.groupBy({
-          by: ['messageType'],
-          where: { poolId: pool.id },
-          _count: { id: true },
-        });
-
-        const messageTypeBreakdown = Object.fromEntries(
-          typeStats.map(t => [t.messageType, t._count.id])
-        );
 
         return {
           ...pool,
@@ -64,79 +102,27 @@ export async function GET() {
                   type: lastLog.messageType,
                 }
               : null,
-            messageTypeBreakdown,
+            messageTypeBreakdown: Object.fromEntries(
+              typeStats.map((t) => [t.messageType, t._count.id])
+            ),
           },
         };
       })
     );
 
     return NextResponse.json(enriched);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const {
-      name,
-      instanceNames, // Array de strings
-      totalDays = 30,
-      startHour = 8,
-      endHour = 22,
-      initialMsgsPerDay = 5,
-      maxMsgsPerDay = 150,
-      continuousMode = true,
-    } = body;
-
-    if (!name || !instanceNames || !Array.isArray(instanceNames) || instanceNames.length < 2) {
-      return NextResponse.json(
-        { error: 'Nome e no mínimo 2 instâncias participantes são obrigatórios.' },
-        { status: 400 }
-      );
-    }
-
-    // Valida se as instâncias existem
-    const instancesInDb = await prisma.whatsAppInstance.findMany({
-      where: { name: { in: instanceNames } },
-    });
-
-    if (instancesInDb.length !== instanceNames.length) {
-      return NextResponse.json(
-        { error: 'Uma ou mais instâncias fornecidas não existem no banco de dados.' },
-        { status: 400 }
-      );
-    }
-
-    const targetMsgs = getRampUpTarget(1, initialMsgsPerDay, maxMsgsPerDay);
-
-    const pool = await prisma.warmupPool.create({
-      data: {
-        name,
-        instanceNames,
-        continuousMode: Boolean(continuousMode),
-        totalDays,
-        targetMsgsToday: targetMsgs,
-        initialMsgsPerDay,
-        maxMsgsPerDay,
-        startHour,
-        endHour,
-      },
-    });
-
-    // Agenda o primeiro job na fila de pools com jitter de 15s-60s
-    await queuePoolMessage(
-      {
-        poolId: pool.id,
-        isFirstMessageOfDay: true,
-      },
-      30000,
-      15000
-    );
-
-    return NextResponse.json(pool, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const body = (await req.json()) as CreatePoolBody;
+    return await createAndSchedulePool(body);
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

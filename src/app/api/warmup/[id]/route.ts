@@ -1,33 +1,209 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
-import { cancelCampaignWarmupJobs, queueWarmupMessage } from '@/lib/warmup-queue';
+import {
+  deleteWarmupCampaignRecord,
+  findWarmupCampaignById,
+  findWarmupCampaignDetails,
+  updateWarmupCampaignRecord,
+} from '@/lib/repositories/warmup-repository';
+import {
+  cancelCampaignWarmupJobs,
+  queueWarmupMessage,
+} from '@/lib/warmup-queue';
 import { allocateDailyQuota } from '@/lib/warmup-schedule';
 
 type Params = { params: Promise<{ id: string }> };
+type CampaignRecord = NonNullable<
+  Awaited<ReturnType<typeof findWarmupCampaignById>>
+>;
+
+async function handlePauseCampaign(id: string, campaign: CampaignRecord) {
+  if (campaign.status !== 'RUNNING') {
+    return NextResponse.json(
+      { error: 'Campanha não está em execução' },
+      { status: 400 }
+    );
+  }
+  await cancelCampaignWarmupJobs(id);
+  await updateWarmupCampaignRecord(id, {
+    status: 'PAUSED',
+    restPeriodUntil: null,
+  });
+  return NextResponse.json({
+    success: true,
+    message: 'Campanha pausada. Jobs removidos da fila.',
+  });
+}
+
+async function handleResumeCampaign(
+  id: string,
+  campaign: CampaignRecord,
+  continuousMode?: boolean
+) {
+  const resumable = ['PAUSED', 'COMPLETED', 'STOPPED'];
+  if (!resumable.includes(campaign.status)) {
+    return NextResponse.json(
+      { error: 'Campanha já está em execução' },
+      { status: 400 }
+    );
+  }
+
+  const isReactivating =
+    campaign.status === 'COMPLETED' ||
+    campaign.currentDay >= campaign.totalDays;
+  const nextContinuous = isReactivating
+    ? true
+    : continuousMode !== undefined
+      ? Boolean(continuousMode)
+      : campaign.continuousMode;
+
+  const updated = await updateWarmupCampaignRecord(id, {
+    status: 'RUNNING',
+    continuousMode: nextContinuous,
+    restPeriodUntil: null,
+    currentDay: isReactivating ? campaign.totalDays : campaign.currentDay,
+    msgsSentToday: isReactivating ? 0 : campaign.msgsSentToday,
+    targetMsgsToday: isReactivating
+      ? campaign.maxMsgsPerDay
+      : campaign.targetMsgsToday,
+    heatScore: isReactivating ? 100 : campaign.heatScore,
+  });
+
+  await cancelCampaignWarmupJobs(id);
+  await queueWarmupMessage(
+    {
+      campaignId: id,
+      sourceInstance: updated.sourceInstance,
+      targetPhone: updated.targetPhone,
+      isFirstMessageOfDay: isReactivating,
+    },
+    15000,
+    10000
+  );
+
+  return NextResponse.json({
+    success: true,
+    message: isReactivating
+      ? 'Campanha reativada em Modo Contínuo com sucesso!'
+      : 'Campanha retomada.',
+  });
+}
+
+function resolveUpdatedTargetMsgs(
+  body: Record<string, unknown>,
+  campaign: CampaignRecord,
+  nextCurrentDay: number,
+  nextTotalDays: number
+): number {
+  if (body.targetMsgsToday !== undefined) {
+    return Number(body.targetMsgsToday);
+  }
+  const isContinuousEnd =
+    Boolean(body.continuousMode) &&
+    nextCurrentDay >= nextTotalDays &&
+    body.maxMsgsPerDay !== undefined;
+  return isContinuousEnd
+    ? Number(body.maxMsgsPerDay)
+    : campaign.targetMsgsToday;
+}
+
+function buildScheduleAndStatusFields(
+  body: Record<string, unknown>,
+  campaign: CampaignRecord
+) {
+  const numOrDefault = (val: unknown, fallback: number) =>
+    val !== undefined ? Number(val) : fallback;
+  const boolOrDefault = (val: unknown, fallback: boolean) =>
+    val !== undefined ? Boolean(val) : fallback;
+
+  return {
+    startHour: numOrDefault(body.startHour, campaign.startHour),
+    endHour: numOrDefault(body.endHour, campaign.endHour),
+    customContext:
+      body.customContext !== undefined
+        ? (body.customContext as string | null)
+        : campaign.customContext,
+    initialMsgsPerDay: numOrDefault(
+      body.initialMsgsPerDay,
+      campaign.initialMsgsPerDay
+    ),
+    maxMsgsPerDay: numOrDefault(body.maxMsgsPerDay, campaign.maxMsgsPerDay),
+    enableStatus: boolOrDefault(body.enableStatus, campaign.enableStatus),
+    statusFrequency: numOrDefault(
+      body.statusFrequency,
+      campaign.statusFrequency
+    ),
+    statusType:
+      body.statusType !== undefined
+        ? String(body.statusType)
+        : campaign.statusType,
+    continuousMode: boolOrDefault(body.continuousMode, campaign.continuousMode),
+  };
+}
+
+function buildCampaignPutUpdate(
+  body: Record<string, unknown>,
+  campaign: CampaignRecord
+) {
+  const nextCurrentDay =
+    body.currentDay !== undefined
+      ? Number(body.currentDay)
+      : campaign.currentDay;
+  const nextTotalDays =
+    body.totalDays !== undefined ? Number(body.totalDays) : campaign.totalDays;
+  const resolvedTargetMsgs = resolveUpdatedTargetMsgs(
+    body,
+    campaign,
+    nextCurrentDay,
+    nextTotalDays
+  );
+  const shiftQuota =
+    resolvedTargetMsgs !== campaign.targetMsgsToday
+      ? allocateDailyQuota(resolvedTargetMsgs)
+      : null;
+
+  const targetPhone =
+    body.targetPhone !== undefined
+      ? String(body.targetPhone)
+      : campaign.targetPhone;
+
+  return {
+    name: body.name !== undefined ? String(body.name) : campaign.name,
+    targetPhone,
+    targetPhones:
+      body.targetPhone !== undefined ? targetPhone : campaign.targetPhones,
+    currentDay: nextCurrentDay,
+    msgsSentToday:
+      body.msgsSentToday !== undefined
+        ? Number(body.msgsSentToday)
+        : campaign.msgsSentToday,
+    targetMsgsToday: resolvedTargetMsgs,
+    totalDays: nextTotalDays,
+    ...buildScheduleAndStatusFields(body, campaign),
+    ...(shiftQuota
+      ? {
+          morningQuota: shiftQuota.morning,
+          afternoonQuota: shiftQuota.afternoon,
+          eveningQuota: shiftQuota.evening,
+        }
+      : {}),
+  };
+}
 
 // GET /api/warmup/[id] — Detalhes de uma campanha específica
 export async function GET(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-
-    const campaign = await prisma.warmupCampaign.findUnique({
-      where: { id },
-      include: {
-        logs: {
-          orderBy: { createdAt: 'asc' },
-          take: 100, // Últimas 100 mensagens
-        },
-        _count: { select: { logs: true } },
-      },
-    });
-
+    const campaign = await findWarmupCampaignDetails(id);
     if (!campaign) {
-      return NextResponse.json({ error: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
-
     return NextResponse.json(campaign);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -35,88 +211,47 @@ export async function GET(_req: Request, { params }: Params) {
 export async function PATCH(req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    const body = await req.json();
-    const { action, continuousMode } = body; // 'pause' | 'resume' | 'stop'
+    const { action, continuousMode } = await req.json();
 
-    const campaign = await prisma.warmupCampaign.findUnique({ where: { id } });
+    const campaign = await findWarmupCampaignById(id);
     if (!campaign) {
-      return NextResponse.json({ error: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
     if (continuousMode !== undefined && !action) {
-      const updated = await prisma.warmupCampaign.update({
-        where: { id },
-        data: { continuousMode: Boolean(continuousMode) },
+      const updated = await updateWarmupCampaignRecord(id, {
+        continuousMode: Boolean(continuousMode),
       });
-      return NextResponse.json({ success: true, message: 'Modo contínuo atualizado.', campaign: updated });
-    }
-
-    if (action === 'pause') {
-      if (campaign.status !== 'RUNNING') {
-        return NextResponse.json({ error: 'Campanha não está em execução' }, { status: 400 });
-      }
-      // Cancela jobs pendentes e pausa
-      await cancelCampaignWarmupJobs(id);
-      await prisma.warmupCampaign.update({
-        where: { id },
-        data: { status: 'PAUSED', restPeriodUntil: null },
-      });
-      return NextResponse.json({ success: true, message: 'Campanha pausada. Jobs removidos da fila.' });
-    }
-
-    if (action === 'resume') {
-      if (campaign.status !== 'PAUSED' && campaign.status !== 'COMPLETED' && campaign.status !== 'STOPPED') {
-        return NextResponse.json({ error: 'Campanha já está em execução' }, { status: 400 });
-      }
-
-      const isReactivating = campaign.status === 'COMPLETED' || campaign.currentDay >= campaign.totalDays;
-
-      // Retoma e agenda o próximo job
-      const updated = await prisma.warmupCampaign.update({
-        where: { id },
-        data: {
-          status: 'RUNNING',
-          continuousMode: isReactivating ? true : (continuousMode !== undefined ? Boolean(continuousMode) : campaign.continuousMode),
-          restPeriodUntil: null,
-          currentDay: isReactivating ? campaign.totalDays : campaign.currentDay,
-          msgsSentToday: isReactivating ? 0 : campaign.msgsSentToday,
-          targetMsgsToday: isReactivating ? campaign.maxMsgsPerDay : campaign.targetMsgsToday,
-          heatScore: isReactivating ? 100 : campaign.heatScore,
-        },
-      });
-
-      await cancelCampaignWarmupJobs(id);
-      await queueWarmupMessage(
-        {
-          campaignId: id,
-          sourceInstance: updated.sourceInstance,
-          targetPhone: updated.targetPhone,
-          isFirstMessageOfDay: isReactivating,
-        },
-        15000,
-        10000
-      );
       return NextResponse.json({
         success: true,
-        message: isReactivating
-          ? 'Campanha reativada em Modo Contínuo com sucesso!'
-          : 'Campanha retomada.',
+        message: 'Modo contínuo atualizado.',
+        campaign: updated,
       });
     }
 
+    if (action === 'pause') return await handlePauseCampaign(id, campaign);
+    if (action === 'resume') {
+      return await handleResumeCampaign(id, campaign, continuousMode);
+    }
     if (action === 'stop') {
-      // Cancela todos os jobs e encerra definitivamente
       await cancelCampaignWarmupJobs(id);
-      await prisma.warmupCampaign.update({
-        where: { id },
-        data: { status: 'STOPPED' },
+      await updateWarmupCampaignRecord(id, { status: 'STOPPED' });
+      return NextResponse.json({
+        success: true,
+        message: 'Campanha encerrada.',
       });
-      return NextResponse.json({ success: true, message: 'Campanha encerrada.' });
     }
 
-    return NextResponse.json({ error: 'Ação inválida. Use: pause, resume, stop' }, { status: 400 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Ação inválida. Use: pause, resume, stop' },
+      { status: 400 }
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -124,21 +259,23 @@ export async function PATCH(req: Request, { params }: Params) {
 export async function DELETE(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-
-    const campaign = await prisma.warmupCampaign.findUnique({ where: { id } });
+    const campaign = await findWarmupCampaignById(id);
     if (!campaign) {
-      return NextResponse.json({ error: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
-    // Cancela jobs antes de deletar
     await cancelCampaignWarmupJobs(id);
-
-    // Prisma deleta os logs em cascade
-    await prisma.warmupCampaign.delete({ where: { id } });
-
-    return NextResponse.json({ success: true, message: 'Campanha removida com sucesso.' });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    await deleteWarmupCampaignRecord(id);
+    return NextResponse.json({
+      success: true,
+      message: 'Campanha removida com sucesso.',
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
@@ -146,76 +283,37 @@ export async function DELETE(_req: Request, { params }: Params) {
 export async function PUT(req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    const body = await req.json();
-
-    const campaign = await prisma.warmupCampaign.findUnique({ where: { id } });
+    const body = (await req.json()) as Record<string, unknown>;
+    const campaign = await findWarmupCampaignById(id);
     if (!campaign) {
-      return NextResponse.json({ error: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
-    const {
-      name,
-      targetPhone,
-      currentDay,
-      msgsSentToday,
-      targetMsgsToday,
-      totalDays,
-      startHour,
-      endHour,
-      customContext,
-      initialMsgsPerDay,
-      maxMsgsPerDay,
-      enableStatus,
-      statusFrequency,
-      statusType,
-      continuousMode,
-    } = body;
-
-    if (startHour !== undefined && endHour !== undefined) {
-      if (startHour < 0 || startHour > 23 || endHour < 1 || endHour > 23 || startHour >= endHour) {
-        return NextResponse.json({ error: 'Horários inválidos' }, { status: 400 });
-      }
+    const startHour = body.startHour as number | undefined;
+    const endHour = body.endHour as number | undefined;
+    if (
+      startHour !== undefined &&
+      endHour !== undefined &&
+      (startHour < 0 ||
+        startHour > 23 ||
+        endHour < 1 ||
+        endHour > 23 ||
+        startHour >= endHour)
+    ) {
+      return NextResponse.json(
+        { error: 'Horários inválidos' },
+        { status: 400 }
+      );
     }
 
-    const resolvedTargetMsgs = targetMsgsToday !== undefined 
-      ? Number(targetMsgsToday) 
-      : (continuousMode && (currentDay !== undefined ? Number(currentDay) : campaign.currentDay) >= (totalDays !== undefined ? Number(totalDays) : campaign.totalDays) && maxMsgsPerDay !== undefined
-          ? Number(maxMsgsPerDay)
-          : campaign.targetMsgsToday);
+    const updated = await updateWarmupCampaignRecord(
+      id,
+      buildCampaignPutUpdate(body, campaign)
+    );
 
-    const shiftQuotaUpdate = resolvedTargetMsgs !== campaign.targetMsgsToday
-      ? allocateDailyQuota(resolvedTargetMsgs)
-      : null;
-
-    // Atualiza campanha no banco
-    const updated = await prisma.warmupCampaign.update({
-      where: { id },
-      data: {
-        name: name !== undefined ? name : campaign.name,
-        targetPhone: targetPhone !== undefined ? targetPhone : campaign.targetPhone,
-        targetPhones: targetPhone !== undefined ? targetPhone : campaign.targetPhones,
-        currentDay: currentDay !== undefined ? Number(currentDay) : campaign.currentDay,
-        msgsSentToday: msgsSentToday !== undefined ? Number(msgsSentToday) : campaign.msgsSentToday,
-        targetMsgsToday: resolvedTargetMsgs,
-        totalDays: totalDays !== undefined ? Number(totalDays) : campaign.totalDays,
-        startHour: startHour !== undefined ? Number(startHour) : campaign.startHour,
-        endHour: endHour !== undefined ? Number(endHour) : campaign.endHour,
-        customContext: customContext !== undefined ? customContext : campaign.customContext,
-        initialMsgsPerDay: initialMsgsPerDay !== undefined ? Number(initialMsgsPerDay) : campaign.initialMsgsPerDay,
-        maxMsgsPerDay: maxMsgsPerDay !== undefined ? Number(maxMsgsPerDay) : campaign.maxMsgsPerDay,
-        enableStatus: enableStatus !== undefined ? Boolean(enableStatus) : campaign.enableStatus,
-        statusFrequency: statusFrequency !== undefined ? Number(statusFrequency) : campaign.statusFrequency,
-        statusType: statusType !== undefined ? statusType : campaign.statusType,
-        continuousMode: continuousMode !== undefined ? Boolean(continuousMode) : campaign.continuousMode,
-        ...(shiftQuotaUpdate ? {
-          morningQuota: shiftQuotaUpdate.morning,
-          afternoonQuota: shiftQuotaUpdate.afternoon,
-          eveningQuota: shiftQuotaUpdate.evening,
-        } : {}),
-      },
-    });
-
-    // Se a campanha estiver ativa (RUNNING), cancela jobs anteriores e reagenda com novas configs
     if (updated.status === 'RUNNING') {
       await cancelCampaignWarmupJobs(id);
       await queueWarmupMessage(
@@ -231,7 +329,8 @@ export async function PUT(req: Request, { params }: Params) {
     }
 
     return NextResponse.json(updated);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
+import { logger } from '@/lib/logger';
+import { updateInstanceSyncOnly } from '@/lib/repositories/whatsapp-repository';
 
 export async function POST(
-  request: Request,
+  _request: Request,
   { params }: { params: { name: string } }
 ) {
   try {
@@ -14,28 +15,20 @@ export async function POST(
     }
 
     const instanceName = params.name;
-
-    // Busca status real na Evolution API
     const status = await evolutionApi.getConnectionState(instanceName);
+    await updateInstanceSyncOnly(instanceName, status);
 
-    // Atualiza no banco
-    await prisma.whatsAppInstance.update({
-      where: { name: instanceName },
-      data: {
-        status,
-        updatedAt: new Date(),
-      },
-    });
-
-    console.log(`[Sync] Instância ${instanceName} sincronizada: ${status}`);
+    logger.info(`[Sync] Instância ${instanceName} sincronizada: ${status}`);
 
     return NextResponse.json({
       success: true,
       status,
-      message: `Status atualizado para ${status}`
+      message: `Status atualizado para ${status}`,
     });
-  } catch (error: any) {
-    console.error('[Sync] Erro ao sincronizar instância:', error);
+  } catch (error: unknown) {
+    logger.error('[Sync] Erro ao sincronizar instância', {
+      message: error instanceof Error ? error.message : String(error),
+    });
     return NextResponse.json(
       { message: 'Erro ao sincronizar status da instância' },
       { status: 500 }

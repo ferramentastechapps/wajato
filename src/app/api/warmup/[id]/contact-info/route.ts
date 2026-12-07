@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
+import { findWarmupCampaignSourceInstance } from '@/lib/repositories/warmup-repository';
 
-// Cache em memória simples: key = `${instanceName}:${phone}` -> { data, expiresAt }
-const contactCache = new Map<string, { data: any; expiresAt: number }>();
-const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
+type CachedContactInfo = Awaited<
+  ReturnType<typeof evolutionApi.fetchContactInfo>
+>;
+
+const contactCache = new Map<
+  string,
+  { data: CachedContactInfo; expiresAt: number }
+>();
+const CACHE_TTL_MS = 5 * 60 * 1000;
 
 export async function GET(
   req: Request,
@@ -12,21 +18,20 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const url = new URL(req.url);
-    const phone = url.searchParams.get('phone');
-
+    const phone = new URL(req.url).searchParams.get('phone');
     if (!phone) {
-      return NextResponse.json({ error: 'phone é obrigatório' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'phone é obrigatório' },
+        { status: 400 }
+      );
     }
 
-    // Busca campanha para saber qual instância usar
-    const campaign = await prisma.warmupCampaign.findUnique({
-      where: { id },
-      select: { sourceInstance: true, isGroup: true },
-    });
-
+    const campaign = await findWarmupCampaignSourceInstance(id);
     if (!campaign) {
-      return NextResponse.json({ error: 'Campanha não encontrada' }, { status: 404 });
+      return NextResponse.json(
+        { error: 'Campanha não encontrada' },
+        { status: 404 }
+      );
     }
 
     const cacheKey = `${campaign.sourceInstance}:${phone}`;
@@ -35,14 +40,17 @@ export async function GET(
       return NextResponse.json(cached.data);
     }
 
-    // Busca info do contato na Evolution API
-    const info = await evolutionApi.fetchContactInfo(campaign.sourceInstance, phone);
-
-    // Armazena no cache
-    contactCache.set(cacheKey, { data: info, expiresAt: Date.now() + CACHE_TTL_MS });
-
+    const info = await evolutionApi.fetchContactInfo(
+      campaign.sourceInstance,
+      phone
+    );
+    contactCache.set(cacheKey, {
+      data: info,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
     return NextResponse.json(info);
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
