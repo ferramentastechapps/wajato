@@ -196,8 +196,16 @@ function extractMediaAssets(actions: RegExpMatchArray[]): string[] {
   return [
     ...new Set(
       actions
-        .filter((a) => a[1].toUpperCase() === 'SEND_MEDIA')
-        .map((a) => (a[2] || '').trim().toLowerCase())
+        .filter((a) => {
+          const actionType = a[1].toUpperCase();
+          return actionType === 'SEND_MEDIA' || actionType === 'SEND_ZUXO_IMAGE' || actionType === 'SEND_MSX_TUTORIAL';
+        })
+        .map((a) => {
+          const actionType = a[1].toUpperCase();
+          if (actionType === 'SEND_ZUXO_IMAGE') return 'zuxo';
+          if (actionType === 'SEND_MSX_TUTORIAL') return 'msx';
+          return (a[2] || '').trim().toLowerCase();
+        })
         .filter(Boolean)
     ),
   ];
