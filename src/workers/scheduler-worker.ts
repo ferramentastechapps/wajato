@@ -13,6 +13,7 @@ import {
   healStuckWarmupCampaigns,
   scheduleDailyUtcTask,
   syncWhatsAppInstancesWithEvolution,
+  monitorUnhealthyChips,
 } from './scheduler-healers';
 
 logger.info('Worker de agendamento de campanhas (Scheduler) iniciado.');
@@ -62,6 +63,16 @@ syncWhatsAppInstancesWithEvolution().catch((err) =>
   logger.error('[Scheduler] Erro na sincronização inicial de instâncias:', err)
 );
 setInterval(syncWhatsAppInstancesWithEvolution, 60_000);
+
+// Monitora chips com saúde crítica a cada 30 minutos
+monitorUnhealthyChips().catch((err) =>
+  logger.error('[Scheduler] Erro no monitoramento inicial de chips:', err)
+);
+setInterval(() => {
+  monitorUnhealthyChips().catch((err) =>
+    logger.error('[Scheduler] Erro no monitoramento de chips:', err)
+  );
+}, 30 * 60 * 1000);
 
 runProxySelfHealer().catch((err) =>
   logger.error('[Scheduler] Erro na verificação inicial de proxies:', err)

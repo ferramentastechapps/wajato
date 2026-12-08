@@ -5,6 +5,7 @@
 import { prisma } from '../lib/prisma';
 import { evolutionApi } from '../lib/evolution';
 import { logger } from '../lib/logger';
+import { sendSystemAlert } from '../lib/system-alert';
 
 const RENEWAL_URL = process.env.RENEWAL_URL || 'https://wajato.ftech-apps.com.br/subscriptions';
 
@@ -72,12 +73,13 @@ O que está achando? Está gostando do conteúdo? 😊`;
       const instanceName = await getAvailableInstance();
       if (!instanceName) continue;
 
+      const renewalLink = sub.payUrl || RENEWAL_URL;
       const message = `⏰ *Seu teste CineON encerrou!*
 
 Mas não se preocupe, você pode renovar agora mesmo e continuar assistindo! 🍿
 
 👇 *Renove aqui:*
-${RENEWAL_URL}`;
+${renewalLink}`;
 
       await evolutionApi.sendTextMessage(instanceName, sub.contact.phone, message);
       await prisma.subscription.update({
@@ -93,6 +95,16 @@ ${RENEWAL_URL}`;
       logger.info(
         `[TrialAlerts] Alertas enviados: ${expiringSoon.length} expirando, ${justExpired.length} expirados`
       );
+
+      // Alerta ao dono
+      const summary = [];
+      if (expiringSoon.length > 0) {
+        summary.push(`${expiringSoon.length} teste(s) expirando em 1h`);
+      }
+      if (justExpired.length > 0) {
+        summary.push(`${justExpired.length} teste(s) expirado(s)`);
+      }
+      await sendSystemAlert(`🔔 *Alertas de Testes CineON*\n\n${summary.join('\n')}`);
     }
   } catch (error: unknown) {
     logger.error('[TrialAlerts] Erro ao enviar alertas:', error);

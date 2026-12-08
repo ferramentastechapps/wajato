@@ -1,6 +1,7 @@
 import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import { sendSystemAlert } from '../lib/system-alert';
 import {
   allocateDailyQuota,
   getCurrentShift,
@@ -233,6 +234,12 @@ async function syncSingleInstanceStatus(apiInst: {
       where: { name: dbInst.name },
       data: { status: 'DISCONNECTED', allowCampaigns: false },
     });
+    await sendSystemAlert(
+      `📵 *Chip Desconectado*\n\n` +
+      `📱 Chip: ${dbInst.name}\n` +
+      `❌ Status: DISCONNECTED\n\n` +
+      `Reconecte o chip para voltar a receber/enviar mensagens.`
+    );
   }
 }
 
@@ -254,3 +261,40 @@ export async function syncWhatsAppInstancesWithEvolution(): Promise<void> {
     });
   }
 }
+
+/**
+ * Monitora chips com saúde crítica e envia alertas ao dono.
+ */
+export async function monitorUnhealthyChips(): Promise<void> {
+  try {
+    const degradedChips = await prisma.whatsAppInstance.findMany({
+      where: {
+        status: 'CONNECTED',
+        healthScore: { lt: 40 },
+      },
+      select: { name: true, healthScore: true, allowCampaigns: true },
+    });
+
+    if (degradedChips.length === 0) return;
+
+    const critical = degradedChips.filter((c) => c.allowCampaigns);
+    if (critical.length === 0) return;
+
+    const chipList = critical
+      .map((c) => `• ${c.name}: ${c.healthScore}% saúde`)
+      .join('\n');
+
+    await sendSystemAlert(
+      `⚠️ *Chips com Saúde Crítica*\n\n` +
+      `${chipList}\n\n` +
+      `Recomendação: pausar envios por 24h para recuperação.`
+    );
+
+    logger.info(`[ChipMonitor] Alerta de saúde crítica enviado: ${critical.length} chips`);
+  } catch (err: unknown) {
+    logger.error('[ChipMonitor] Erro ao monitorar chips degradados:', {
+      error: err instanceof Error ? err.message : undefined,
+    });
+  }
+}
+

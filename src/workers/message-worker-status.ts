@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma';
 import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
+import { sendSystemAlert } from '../lib/system-alert';
 
 /**
  * Gera número aleatório entre min e max (inclusivo).
@@ -197,6 +198,10 @@ export async function checkCampaignDegradation(
       ).length;
       const failureRate = totalFailed / totalProcessed;
       if (failureRate > 0.35 && totalFailed >= 4) {
+        const campaign = await prisma.campaign.findUnique({
+          where: { id: campaignId },
+          select: { name: true },
+        });
         await prisma.campaign.update({
           where: { id: campaignId },
           data: { status: 'PAUSED' },
@@ -209,6 +214,13 @@ export async function checkCampaignDegradation(
             totalProcessed,
             failureRate: Math.round(failureRate * 100) + '%',
           }
+        );
+        await sendSystemAlert(
+          `⚠️ *Campanha Pausada Automaticamente*\n\n` +
+          `📣 Campanha: ${campaign?.name || campaignId}\n` +
+          `❌ Taxa de falha: ${Math.round(failureRate * 100)}%\n` +
+          `📊 ${totalFailed}/${totalProcessed} mensagens falharam\n\n` +
+          `Sistema pausou envios por segurança.`
         );
       }
     }

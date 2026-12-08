@@ -1,6 +1,7 @@
 import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { logger } from '../../lib/logger';
+import { sendSystemAlert } from '../../lib/system-alert';
 import { queueWarmupMessage } from '../../lib/warmup-queue';
 import { getCurrentShift, type DayShift } from '../../lib/warmup-schedule';
 import {
@@ -208,6 +209,10 @@ export async function handlePostSendFailure({
     logger.warn(
       `[Warmup Worker] Chip ${sourceInstance} com sinal de desconexão. Pausando campanha e marcando instância.`
     );
+    const campaign = await prisma.warmupCampaign.findUnique({
+      where: { id: campaignId },
+      select: { id: true },
+    });
     await prisma.warmupCampaign.update({
       where: { id: campaignId },
       data: { status: 'PAUSED', restPeriodUntil: null },
@@ -216,6 +221,13 @@ export async function handlePostSendFailure({
       where: { name: sourceInstance },
       data: { status: 'DISCONNECTED' },
     });
+    await sendSystemAlert(
+      `⚠️ *Aquecimento Pausado*\n\n` +
+      `📱 Chip: ${sourceInstance}\n` +
+      `🔥 Campanha: ${campaign?.id || campaignId}\n` +
+      `❌ Motivo: Chip desconectado\n\n` +
+      `Reconecte o chip e retome o aquecimento.`
+    );
     return;
   }
 
@@ -223,10 +235,20 @@ export async function handlePostSendFailure({
     logger.info(
       `[Warmup Worker] Campanha ${campaignId} atingiu ${consecutiveFailures} falhas consecutivas. Pausando automaticamente para evitar loops de envio.`
     );
+    const campaign = await prisma.warmupCampaign.findUnique({
+      where: { id: campaignId },
+      select: { id: true },
+    });
     await prisma.warmupCampaign.update({
       where: { id: campaignId },
       data: { status: 'PAUSED', restPeriodUntil: null },
     });
+    await sendSystemAlert(
+      `⚠️ *Aquecimento Pausado*\n\n` +
+      `🔥 Campanha: ${campaign?.id || campaignId}\n` +
+      `❌ Motivo: 5+ falhas consecutivas\n\n` +
+      `Verifique o chip e retome manualmente.`
+    );
     return;
   }
 
