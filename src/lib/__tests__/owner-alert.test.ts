@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   decideOwnerAlert,
   resolveOwnerAlertPhone,
+  resolveOwnerAlertPhoneChain,
   buildOwnerAlertMessage,
   OWNER_ALERT_REPLY_PREVIEW_LIMIT,
 } from '../owner-alert';
@@ -86,6 +87,35 @@ describe('resolveOwnerAlertPhone', () => {
     expect(resolveOwnerAlertPhone(null, null)).toBeNull();
     expect(resolveOwnerAlertPhone('', '')).toBeNull();
     expect(resolveOwnerAlertPhone('abc', undefined)).toBeNull();
+  });
+});
+
+describe('resolveOwnerAlertPhoneChain', () => {
+  it('o cadastro da empresa vence a config do chatbot e a env', () => {
+    expect(
+      resolveOwnerAlertPhoneChain(['+55 (16) 99420-1706', '5516111111111'], '5516222222222')
+    ).toBe('5516994201706');
+  });
+
+  it('sem número no cadastro da empresa, usa a config do chatbot', () => {
+    expect(resolveOwnerAlertPhoneChain([null, '5516994201706'], '5516000000000')).toBe(
+      '5516994201706'
+    );
+    expect(resolveOwnerAlertPhoneChain(['', '5516994201706'], null)).toBe('5516994201706');
+  });
+
+  it('candidato inválido (curto demais) é pulado para o próximo da cadeia', () => {
+    expect(resolveOwnerAlertPhoneChain(['123', '5516994201706'], null)).toBe('5516994201706');
+  });
+
+  it('sem nenhum candidato válido, cai para a variável de ambiente', () => {
+    expect(resolveOwnerAlertPhoneChain([null, undefined], '5516994201706')).toBe('5516994201706');
+    expect(resolveOwnerAlertPhoneChain([], '5516994201706')).toBe('5516994201706');
+  });
+
+  it('sem candidatos e sem env, retorna null', () => {
+    expect(resolveOwnerAlertPhoneChain([null, ''], null)).toBeNull();
+    expect(resolveOwnerAlertPhoneChain([], undefined)).toBeNull();
   });
 });
 

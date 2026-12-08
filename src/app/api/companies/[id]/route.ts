@@ -1,11 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
-import { logger } from '@/lib/logger';
-import {
-  deleteCompanyEnsureFallback,
-  findCompanyWithCounts,
-  updateCompanyRecord,
-} from '@/lib/repositories/company-repository';
+import { prisma } from '@/lib/prisma';
 import { companySchema } from '@/lib/validation';
 
 export async function GET(
@@ -19,20 +14,25 @@ export async function GET(
     }
 
     const { id } = await params;
-    const company = await findCompanyWithCounts(id);
+    const company = await prisma.company.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            campaigns: true,
+            contacts: true,
+          },
+        },
+      },
+    });
+
     if (!company) {
-      return NextResponse.json(
-        { message: 'Empresa não encontrada' },
-        { status: 404 }
-      );
+      return NextResponse.json({ message: 'Empresa não encontrada' }, { status: 404 });
     }
 
     return NextResponse.json({ success: true, company });
-  } catch (error: unknown) {
-    logger.error(
-      'Erro ao buscar empresa:',
-      error instanceof Error ? error : { error: String(error) }
-    );
+  } catch (error: any) {
+    console.error('Erro ao buscar empresa:', error);
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -51,8 +51,9 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const body = (await request.json()) as Record<string, unknown>;
+    const body = await request.json();
     const result = companySchema.safeParse({ ...body, id });
+
     if (!result.success) {
       return NextResponse.json(
         { message: result.error.issues[0].message },
@@ -60,13 +61,36 @@ export async function PUT(
       );
     }
 
-    const company = await updateCompanyRecord(id, result.data);
+    const data = result.data;
+
+    // Se marcar como default, desmarca as outras
+    if (data.isDefault) {
+      await prisma.company.updateMany({
+        where: { id: { not: id }, isDefault: true },
+        data: { isDefault: false },
+      });
+    }
+
+    const company = await prisma.company.update({
+      where: { id },
+      data: {
+        name: data.name,
+        segment: data.segment || null,
+        description: data.description,
+        productsServices: data.productsServices,
+        faq: data.faq || null,
+        policies: data.policies || null,
+        contactInfo: data.contactInfo || null,
+        toneOfVoice: data.toneOfVoice || null,
+        aiInstructions: data.aiInstructions || null,
+        ownerAlertPhone: data.ownerAlertPhone || null,
+        isDefault: data.isDefault,
+      },
+    });
+
     return NextResponse.json({ success: true, company });
-  } catch (error: unknown) {
-    logger.error(
-      'Erro ao atualizar empresa:',
-      error instanceof Error ? error : { error: String(error) }
-    );
+  } catch (error: any) {
+    console.error('Erro ao atualizar empresa:', error);
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }
@@ -85,29 +109,40 @@ export async function DELETE(
     }
 
     const { id } = await params;
-    const outcome = await deleteCompanyEnsureFallback(id);
-    if (outcome === 'last_company') {
+    const totalCompanies = await prisma.company.count();
+    if (totalCompanies <= 1) {
       return NextResponse.json(
-        {
-          message:
-            'Você deve manter pelo menos uma empresa cadastrada no sistema.',
-        },
+        { message: 'Você deve manter pelo menos uma empresa cadastrada no sistema.' },
         { status: 400 }
       );
     }
-    if (outcome === 'not_found') {
-      return NextResponse.json(
-        { message: 'Empresa não encontrada' },
-        { status: 404 }
-      );
+
+    const companyToDelete = await prisma.company.findUnique({
+      where: { id },
+    });
+
+    if (!companyToDelete) {
+      return NextResponse.json({ message: 'Empresa não encontrada' }, { status: 404 });
+    }
+
+    await prisma.company.delete({
+      where: { id },
+    });
+
+    // Se a excluída era a default, elege outra empresa como default
+    if (companyToDelete.isDefault) {
+      const remaining = await prisma.company.findFirst();
+      if (remaining) {
+        await prisma.company.update({
+          where: { id: remaining.id },
+          data: { isDefault: true },
+        });
+      }
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: unknown) {
-    logger.error(
-      'Erro ao excluir empresa:',
-      error instanceof Error ? error : { error: String(error) }
-    );
+  } catch (error: any) {
+    console.error('Erro ao excluir empresa:', error);
     return NextResponse.json(
       { message: 'Erro interno no servidor' },
       { status: 500 }

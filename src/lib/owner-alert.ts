@@ -8,9 +8,11 @@
  * conversa ou deixar o agente seguir (a resposta dele ainda não é
  * interpretada nesta v1; é só o aviso).
  *
- * O telefone do dono é por empresa (ChatbotConfig.ownerAlertPhone), com
- * fallback para a variável de ambiente OWNER_ALERT_PHONE. Sem telefone
- * configurado, nenhum alerta é enviado (silencioso, sem erro).
+ * O telefone do dono é resolvido nesta ordem: (1) cadastro da empresa
+ * (Company.ownerAlertPhone); (2) config do chatbot da empresa
+ * (ChatbotConfig.ownerAlertPhone); (3) config global do chatbot; (4)
+ * variável de ambiente OWNER_ALERT_PHONE. Sem telefone configurado,
+ * nenhum alerta é enviado (silencioso, sem erro).
  */
 
 /** Mantém só os dígitos do telefone. */
@@ -19,16 +21,19 @@ export function normalizeAlertPhone(raw: string | null | undefined): string {
 }
 
 /**
- * Resolve o telefone do dono: o campo da empresa tem prioridade; se estiver
- * vazio, cai para a variável de ambiente. Retorna null quando nada está
- * configurado (ou o valor não tem dígitos suficientes para ser um telefone).
+ * Resolve o telefone do dono a partir de uma cadeia de candidatos em
+ * ordem de prioridade: retorna o primeiro com dígitos suficientes para
+ * ser um telefone; se nenhum servir, cai para a variável de ambiente.
+ * Retorna null quando nada está configurado.
  */
-export function resolveOwnerAlertPhone(
-  configPhone: string | null | undefined,
+export function resolveOwnerAlertPhoneChain(
+  candidates: Array<string | null | undefined>,
   envPhone: string | null | undefined
 ): string | null {
-  const fromConfig = normalizeAlertPhone(configPhone);
-  if (fromConfig.length >= 10) return fromConfig;
+  for (const candidate of candidates) {
+    const normalized = normalizeAlertPhone(candidate);
+    if (normalized.length >= 10) return normalized;
+  }
 
   const fromEnv = normalizeAlertPhone(envPhone);
   if (fromEnv.length >= 10) return fromEnv;
@@ -41,6 +46,19 @@ function normalizeBrAlertSubscriber(clean: string): string {
   const num = clean.slice(2);
   const norm = num.length === 9 && num.startsWith('9') ? num.slice(1) : num;
   return `${ddd}:${norm}`;
+}
+
+/**
+ * Resolve o telefone do dono: o campo da config tem prioridade; se
+ * estiver vazio, cai para a variável de ambiente. Retorna null quando
+ * nada está configurado (ou o valor não tem dígitos suficientes para
+ * ser um telefone).
+ */
+export function resolveOwnerAlertPhone(
+  configPhone: string | null | undefined,
+  envPhone: string | null | undefined
+): string | null {
+  return resolveOwnerAlertPhoneChain([configPhone], envPhone);
 }
 
 /**
