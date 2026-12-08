@@ -150,9 +150,10 @@ async function createSigmaApiTrialOutcome(params: {
     message: `✅ *Seu Teste Grátis está liberado!*
 
 📱 *Aplicativo:* ${target.label}
+🔢 *Código:* \`slim\`
 👤 *Usuário:* \`${username}\`
 🔑 *Senha:* \`${password}\`
-${/zuxo/i.test(deviceInput) ? '' : `🌐 *URL / DNS:* \`${serverDns}\`\n`}
+
 Coloque esses dados no aplicativo que você abriu. Se tiver qualquer dúvida, é só me chamar aqui!`,
     data: {
       id: newCustomer.id,
