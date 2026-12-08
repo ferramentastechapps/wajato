@@ -5,6 +5,9 @@ export interface ProxyItem {
   id: string;
   url: string;
   name: string | null;
+  country: string | null;
+  city: string | null;
+  lastCheck: string | null;
   isActive: boolean;
   inUse: boolean;
   usedBy: string | null;

@@ -112,6 +112,19 @@ export function ProxyListCard({
                       ? proxy.url.split('@')[1]
                       : proxy.url}
                   </span>
+                  {(proxy.city || proxy.country) && (
+                    <span
+                      style={{
+                        fontSize: '0.75rem',
+                        color: 'rgba(255,255,255,0.5)',
+                        marginLeft: '0.5rem',
+                      }}
+                    >
+                      📍 {proxy.city && proxy.country
+                        ? `${proxy.city}, ${proxy.country}`
+                        : proxy.country || proxy.city}
+                    </span>
+                  )}
                 </div>
                 {proxy.usedBy && (
                   <div
