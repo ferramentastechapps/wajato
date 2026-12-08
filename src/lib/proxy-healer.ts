@@ -2,6 +2,7 @@ import http from 'http';
 import net from 'net';
 import { prisma } from './prisma';
 import { logger } from './logger';
+import { sendSystemAlert } from './system-alert';
 
 function parseProxyTarget(
   proxyUrlOrHost: string,
@@ -121,6 +122,68 @@ function getProxyKey(proxyUrl: string): string {
 }
 
 /**
+ * Busca próximo proxy disponível que não está em uso
+ */
+async function getNextAvailableProxy(
+  currentProxyUrl: string
+): Promise<string | null> {
+  const currentKey = getProxyKey(currentProxyUrl);
+  const availableProxies = await prisma.proxy.findMany({
+    where: {
+      isActive: true,
+      inUse: false,
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+
+  for (const proxy of availableProxies) {
+    const proxyKey = getProxyKey(proxy.url);
+    if (proxyKey === currentKey) continue;
+
+    const isAlive = await testProxyConnection(proxy.url);
+    if (isAlive) return proxy.url;
+  }
+
+  return null;
+}
+
+/**
+ * Rotaciona proxy de um chip automaticamente
+ */
+async function rotateChipProxy(
+  instanceName: string,
+  oldProxyUrl: string
+): Promise<boolean> {
+  const nextProxy = await getNextAvailableProxy(oldProxyUrl);
+  if (!nextProxy) {
+    logger.warn(
+      `[ProxyHealer] Nenhum proxy disponível para rotacionar chip ${instanceName}`
+    );
+    return false;
+  }
+
+  await prisma.whatsAppInstance.update({
+    where: { name: instanceName },
+    data: { proxy: nextProxy },
+  });
+
+  // Marcar proxies como inUse/não-inUse
+  await prisma.proxy.updateMany({
+    where: { url: oldProxyUrl },
+    data: { inUse: false },
+  });
+  await prisma.proxy.updateMany({
+    where: { url: nextProxy },
+    data: { inUse: true },
+  });
+
+  logger.info(
+    `[ProxyHealer] Proxy rotacionado para chip ${instanceName}: ${getProxyKey(oldProxyUrl)} → ${getProxyKey(nextProxy)}`
+  );
+  return true;
+}
+
+/**
  * Verificação periódica de proxies das instâncias (somente leitura).
  * Testa se o proxy configurado em cada instância responde e tunela para o
  * WhatsApp; se estiver offline, apenas registra no log — a troca é manual,
@@ -138,6 +201,8 @@ export async function runProxySelfHealer(): Promise<void> {
       `[ProxyHealer] Iniciando verificação de proxy para ${instances.length} instâncias...`
     );
 
+    const failedProxies: Array<{ chip: string; proxy: string }> = [];
+
     for (const inst of instances) {
       if (!inst.proxy) continue;
 
@@ -150,9 +215,37 @@ export async function runProxySelfHealer(): Promise<void> {
         );
       } else {
         logger.warn(
-          `[ProxyHealer] ⚠️ Proxy OFFLINE/407 detectado para a instância ${inst.name} (${currentKey}). Substituição manual é necessária.`
+          `[ProxyHealer] ⚠️ Proxy OFFLINE detectado para a instância ${inst.name} (${currentKey}). Tentando rotação automática...`
         );
+
+        const rotated = await rotateChipProxy(inst.name, inst.proxy);
+        if (rotated) {
+          const newProxy = await prisma.whatsAppInstance.findUnique({
+            where: { name: inst.name },
+            select: { proxy: true },
+          });
+          await sendSystemAlert(
+            `🔄 *Proxy Rotacionado Automaticamente*\n\n` +
+            `📱 Chip: ${inst.name}\n` +
+            `❌ Proxy anterior: ${currentKey}\n` +
+            `✅ Novo proxy: ${newProxy?.proxy ? getProxyKey(newProxy.proxy) : 'N/A'}\n\n` +
+            `Rotação automática bem-sucedida.`
+          );
+        } else {
+          failedProxies.push({ chip: inst.name, proxy: currentKey });
+        }
       }
+    }
+
+    if (failedProxies.length > 0) {
+      const chipList = failedProxies
+        .map((f) => `• ${f.chip}: ${f.proxy}`)
+        .join('\n');
+      await sendSystemAlert(
+        `⚠️ *Proxies Offline - Rotação Falhou*\n\n` +
+        `${chipList}\n\n` +
+        `Sem proxies disponíveis para rotação. Configure novos proxies na tela de Proxies.`
+      );
     }
   } catch (error: unknown) {
     logger.error('[ProxyHealer] Erro na verificação de proxies:', {

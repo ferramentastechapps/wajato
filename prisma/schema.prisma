@@ -360,6 +360,9 @@ model Proxy {
   id        String   @id @default(uuid())
   url       String   @unique
   name      String?
+  country   String?
+  city      String?
+  lastCheck DateTime?
   isActive  Boolean  @default(true)
   inUse     Boolean  @default(false)
   createdAt DateTime @default(now())
