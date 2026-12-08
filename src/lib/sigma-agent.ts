@@ -184,11 +184,13 @@ export async function createTrialForLead(
   trialPanelConfigRaw?: string | null
 ): Promise<SigmaActionOutcome> {
   const normPhone = phone.replace(/\D/g, '');
-  const deviceKey = detectDeviceType(deviceInput || '');
+  // Se não vier deviceInput, força Zuxo como padrão
+  const finalDeviceInput = deviceInput && deviceInput.trim() ? deviceInput : 'zuxo';
+  const deviceKey = detectDeviceType(finalDeviceInput);
   const target = APP_PACKAGE_MAP[deviceKey] || APP_PACKAGE_MAP.default;
 
   try {
-    const appKey = detectAppKey(deviceInput || '', deviceKey);
+    const appKey = detectAppKey(finalDeviceInput, deviceKey);
     if (await hasExistingAppTrial(normPhone, appKey)) {
       return {
         success: false,
@@ -200,7 +202,7 @@ export async function createTrialForLead(
     const linkOutcome = await createPanelLinkTrialOutcome({
       normPhone,
       appKey,
-      deviceInput: deviceInput || '',
+      deviceInput: finalDeviceInput,
       deviceKey,
       trialPanelConfigRaw,
     });
@@ -209,7 +211,7 @@ export async function createTrialForLead(
     return await createSigmaApiTrialOutcome({
       normPhone,
       appKey,
-      deviceInput: deviceInput || '',
+      deviceInput: finalDeviceInput,
       target,
     });
   } catch (error: unknown) {
