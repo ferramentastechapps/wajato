@@ -28,6 +28,82 @@ function getFormattedTime(offsetSeconds = 0) {
   return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+function HookPreviewSequence({
+  currentHookPreview,
+  hookMode,
+}: {
+  currentHookPreview: string;
+  hookMode: 'ON_REPLY' | 'DELAY';
+}) {
+  return (
+    <>
+      <div style={{ alignSelf: 'flex-end', width: '90%', maxWidth: '280px' }}>
+        <div
+          style={{
+            fontSize: '0.675rem',
+            color: '#3b82f6',
+            fontWeight: 600,
+            marginBottom: '0.2rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.25rem',
+          }}
+        >
+          <Shield size={10} /> 1ª Mensagem (Saudação Curta Anti-Ban)
+        </div>
+        <div
+          className="wa-message"
+          style={{ width: '100%', borderColor: 'rgba(59, 130, 246,0.3)' }}
+        >
+          <div style={{ wordBreak: 'break-word' }}>
+            {formatBodyPreview(currentHookPreview)}
+          </div>
+          <div className="wa-message-time">{getFormattedTime(0)}</div>
+        </div>
+      </div>
+
+      {hookMode === 'ON_REPLY' && (
+        <div
+          style={{ alignSelf: 'flex-start', width: '80%', maxWidth: '240px' }}
+        >
+          <div
+            style={{
+              fontSize: '0.675rem',
+              color: '#9ca3af',
+              marginBottom: '0.2rem',
+            }}
+          >
+            Resposta do Cliente ({PREVIEW_NAME}):
+          </div>
+          <div
+            style={{
+              background: '#202c33',
+              color: '#e9edef',
+              borderRadius: '8px 8px 8px 0',
+              padding: '0.5rem 0.75rem',
+              fontSize: '0.85rem',
+              position: 'relative',
+              boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+            }}
+          >
+            <div>Oi, pode sim! Tudo bem por aqui 👍</div>
+            <div
+              style={{
+                fontSize: '0.65rem',
+                color: '#8696a0',
+                textAlign: 'right',
+                marginTop: '0.2rem',
+              }}
+            >
+              {getFormattedTime(45)}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function TemplateWhatsAppPreview({
   body,
   bodyVariants,
@@ -98,77 +174,10 @@ export function TemplateWhatsAppPreview({
         }}
       >
         {enableHook && (
-          <>
-            <div
-              style={{ alignSelf: 'flex-end', width: '90%', maxWidth: '280px' }}
-            >
-              <div
-                style={{
-                  fontSize: '0.675rem',
-                  color: '#3b82f6',
-                  fontWeight: 600,
-                  marginBottom: '0.2rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                }}
-              >
-                <Shield size={10} /> 1ª Mensagem (Saudação Curta Anti-Ban)
-              </div>
-              <div
-                className="wa-message"
-                style={{ width: '100%', borderColor: 'rgba(59, 130, 246,0.3)' }}
-              >
-                <div style={{ wordBreak: 'break-word' }}>
-                  {formatBodyPreview(currentHookPreview)}
-                </div>
-                <div className="wa-message-time">{getFormattedTime(0)}</div>
-              </div>
-            </div>
-
-            {hookMode === 'ON_REPLY' && (
-              <div
-                style={{
-                  alignSelf: 'flex-start',
-                  width: '80%',
-                  maxWidth: '240px',
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: '0.675rem',
-                    color: '#9ca3af',
-                    marginBottom: '0.2rem',
-                  }}
-                >
-                  Resposta do Cliente ({PREVIEW_NAME}):
-                </div>
-                <div
-                  style={{
-                    background: '#202c33',
-                    color: '#e9edef',
-                    borderRadius: '8px 8px 8px 0',
-                    padding: '0.5rem 0.75rem',
-                    fontSize: '0.85rem',
-                    position: 'relative',
-                    boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
-                  }}
-                >
-                  <div>Oi, pode sim! Tudo bem por aqui 👍</div>
-                  <div
-                    style={{
-                      fontSize: '0.65rem',
-                      color: '#8696a0',
-                      textAlign: 'right',
-                      marginTop: '0.2rem',
-                    }}
-                  >
-                    {getFormattedTime(45)}
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
+          <HookPreviewSequence
+            currentHookPreview={currentHookPreview}
+            hookMode={hookMode}
+          />
         )}
 
         <div style={{ alignSelf: 'flex-end', width: '90%', maxWidth: '280px' }}>
@@ -205,7 +214,6 @@ export function TemplateWhatsAppPreview({
           <div className="wa-message" style={{ width: '100%' }}>
             {imageUrl && (
               <div className="wa-message-media">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={imageUrl}
                   alt="Preview Media"

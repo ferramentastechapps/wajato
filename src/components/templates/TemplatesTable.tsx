@@ -4,6 +4,134 @@ import React from 'react';
 import { Edit3, FileText, ShieldCheck, Shuffle, Trash2 } from 'lucide-react';
 import type { Template } from './template-types';
 
+function TemplateProtectionBadges({ tmpl }: { tmpl: Template }) {
+  const hookModeLabel =
+    tmpl.hookMode === 'ON_REPLY' ? 'Ao Responder' : `Após ${tmpl.hookDelay}s`;
+  const hookVariantsCount = tmpl.hookVariants?.length
+    ? `${tmpl.hookVariants.length + 1} variações de saudação`
+    : '1 variação';
+  const bodyVariantsCount = tmpl.bodyVariants?.length ?? 0;
+
+  return (
+    <td>
+      {tmpl.enableHook ? (
+        <span
+          className="badge badge-success"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.3rem',
+            fontSize: '0.725rem',
+          }}
+          title={`Modo: ${hookModeLabel} | ${hookVariantsCount}`}
+        >
+          <ShieldCheck size={12} />2 Etapas (
+          {tmpl.hookMode === 'ON_REPLY' ? 'Ao Responder' : `${tmpl.hookDelay}s`}
+          )
+        </span>
+      ) : (
+        <span style={{ color: '#6b7280', fontSize: '0.8rem' }}>
+          1 Etapa Direta
+        </span>
+      )}
+      {bodyVariantsCount > 0 && (
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.25rem',
+            fontSize: '0.68rem',
+            color: '#34d399',
+            background: 'rgba(52,211,153,0.08)',
+            border: '1px solid rgba(52,211,153,0.2)',
+            borderRadius: '99px',
+            padding: '0.1rem 0.4rem',
+            marginTop: '0.3rem',
+          }}
+          title={`${bodyVariantsCount + 1} versões do texto principal`}
+        >
+          <Shuffle size={10} />
+          {bodyVariantsCount + 1} textos
+        </span>
+      )}
+    </td>
+  );
+}
+
+function TemplateTableRow({
+  tmpl,
+  onEditTemplate,
+  onDeleteTemplate,
+}: {
+  tmpl: Template;
+  onEditTemplate: (tmpl: Template) => void;
+  onDeleteTemplate: (id: string) => void;
+}) {
+  return (
+    <tr>
+      <td style={{ fontWeight: 600 }}>{tmpl.name}</td>
+      <td
+        style={{
+          color: '#9ca3af',
+          maxWidth: '300px',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {tmpl.body}
+      </td>
+      <TemplateProtectionBadges tmpl={tmpl} />
+      <td>
+        {tmpl.imageUrl ? (
+          <span className="badge badge-info">Imagem</span>
+        ) : (
+          <span style={{ color: '#6b7280', fontSize: '0.8rem' }}>Texto</span>
+        )}
+      </td>
+      <td style={{ fontSize: '0.8125rem', color: '#9ca3af' }}>
+        {new Date(tmpl.createdAt).toLocaleDateString('pt-BR')}
+      </td>
+      <td style={{ textAlign: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.5rem',
+            justifyContent: 'center',
+          }}
+        >
+          <button
+            onClick={() => onEditTemplate(tmpl)}
+            style={{
+              color: '#3b82f6',
+              cursor: 'pointer',
+              padding: '0.25rem',
+              background: 'none',
+              border: 'none',
+            }}
+            title="Editar Template"
+          >
+            <Edit3 size={16} />
+          </button>
+          <button
+            onClick={() => onDeleteTemplate(tmpl.id)}
+            style={{
+              color: '#ef4444',
+              cursor: 'pointer',
+              padding: '0.25rem',
+              background: 'none',
+              border: 'none',
+            }}
+            title="Excluir Template"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 export function TemplatesTable({
   templates,
   loading,
@@ -67,112 +195,12 @@ export function TemplatesTable({
             </thead>
             <tbody>
               {templates.map((tmpl) => (
-                <tr key={tmpl.id}>
-                  <td style={{ fontWeight: 600 }}>{tmpl.name}</td>
-                  <td
-                    style={{
-                      color: '#9ca3af',
-                      maxWidth: '300px',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {tmpl.body}
-                  </td>
-                  <td>
-                    {tmpl.enableHook ? (
-                      <span
-                        className="badge badge-success"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.3rem',
-                          fontSize: '0.725rem',
-                        }}
-                        title={`Modo: ${tmpl.hookMode === 'ON_REPLY' ? 'Ao Responder' : `Após ${tmpl.hookDelay}s`} | ${tmpl.hookVariants?.length ? `${tmpl.hookVariants.length + 1} variações de saudação` : '1 variação'}`}
-                      >
-                        <ShieldCheck size={12} />2 Etapas (
-                        {tmpl.hookMode === 'ON_REPLY'
-                          ? 'Ao Responder'
-                          : `${tmpl.hookDelay}s`}
-                        )
-                      </span>
-                    ) : (
-                      <span style={{ color: '#6b7280', fontSize: '0.8rem' }}>
-                        1 Etapa Direta
-                      </span>
-                    )}
-                    {(tmpl.bodyVariants?.length ?? 0) > 0 && (
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.25rem',
-                          fontSize: '0.68rem',
-                          color: '#34d399',
-                          background: 'rgba(52,211,153,0.08)',
-                          border: '1px solid rgba(52,211,153,0.2)',
-                          borderRadius: '99px',
-                          padding: '0.1rem 0.4rem',
-                          marginTop: '0.3rem',
-                        }}
-                        title={`${(tmpl.bodyVariants?.length ?? 0) + 1} versões do texto principal`}
-                      >
-                        <Shuffle size={10} />
-                        {(tmpl.bodyVariants?.length ?? 0) + 1} textos
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    {tmpl.imageUrl ? (
-                      <span className="badge badge-info">Imagem</span>
-                    ) : (
-                      <span style={{ color: '#6b7280', fontSize: '0.8rem' }}>
-                        Texto
-                      </span>
-                    )}
-                  </td>
-                  <td style={{ fontSize: '0.8125rem', color: '#9ca3af' }}>
-                    {new Date(tmpl.createdAt).toLocaleDateString('pt-BR')}
-                  </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: '0.5rem',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <button
-                        onClick={() => onEditTemplate(tmpl)}
-                        style={{
-                          color: '#3b82f6',
-                          cursor: 'pointer',
-                          padding: '0.25rem',
-                          background: 'none',
-                          border: 'none',
-                        }}
-                        title="Editar Template"
-                      >
-                        <Edit3 size={16} />
-                      </button>
-                      <button
-                        onClick={() => onDeleteTemplate(tmpl.id)}
-                        style={{
-                          color: '#ef4444',
-                          cursor: 'pointer',
-                          padding: '0.25rem',
-                          background: 'none',
-                          border: 'none',
-                        }}
-                        title="Excluir Template"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                <TemplateTableRow
+                  key={tmpl.id}
+                  tmpl={tmpl}
+                  onEditTemplate={onEditTemplate}
+                  onDeleteTemplate={onDeleteTemplate}
+                />
               ))}
             </tbody>
           </table>

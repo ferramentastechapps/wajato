@@ -37,7 +37,84 @@ const MATCH_LABELS: Record<string, string> = {
   REGEX: 'Regex',
 };
 
-export function ChatbotRuleRow({
+const MATCH_STYLES: Record<string, { bg: string; color: string }> = {
+  REGEX: { bg: 'rgba(251,146,60,0.1)', color: '#fb923c' },
+  EXACT: { bg: 'rgba(255,255,255,0.05)', color: '#d1d5db' },
+};
+
+const DEFAULT_MATCH_STYLE = { bg: 'rgba(167,139,250,0.1)', color: '#c084fc' };
+
+function RuleResponseTagsCell({ rule }: { rule: ChatbotRule }) {
+  const tags = rule.autoTags || [];
+  return (
+    <td
+      style={{
+        padding: '0.75rem 1rem',
+        fontSize: '0.82rem',
+        color: '#d1d5db',
+        maxWidth: '220px',
+      }}
+    >
+      {rule.action === 'TAG_ONLY' ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+          {tags.map((t) => (
+            <span
+              key={t}
+              style={{
+                padding: '0.1rem 0.4rem',
+                borderRadius: '10px',
+                fontSize: '0.68rem',
+                backgroundColor: 'rgba(167,139,250,0.12)',
+                color: '#c084fc',
+              }}
+            >
+              🏷 {t}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {rule.response || <span style={{ color: '#6b7280' }}>—</span>}
+          </div>
+          {tags.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.2rem',
+                marginTop: '0.3rem',
+              }}
+            >
+              {tags.map((t) => (
+                <span
+                  key={t}
+                  style={{
+                    padding: '0.1rem 0.35rem',
+                    borderRadius: '10px',
+                    fontSize: '0.65rem',
+                    backgroundColor: 'rgba(167,139,250,0.1)',
+                    color: '#c084fc',
+                  }}
+                >
+                  🏷 {t}
+                </span>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </td>
+  );
+}
+
+function RuleRowActionsCell({
   rule,
   onEdit,
   onDelete,
@@ -48,145 +125,8 @@ export function ChatbotRuleRow({
   onDelete: (id: string) => void;
   onToggleActive: (rule: ChatbotRule) => void;
 }) {
-  const ac = ACTION_COLORS[rule.action || 'REPLY'] || ACTION_COLORS.REPLY;
   return (
-    <tr
-      style={{
-        borderBottom: '1px solid var(--border)',
-        opacity: rule.isActive ? 1 : 0.5,
-      }}
-    >
-      <td
-        style={{
-          padding: '0.75rem 0.5rem',
-          fontSize: '0.8rem',
-          color: '#6b7280',
-          textAlign: 'center',
-          fontWeight: 700,
-        }}
-      >
-        {rule.priority ?? 0}
-      </td>
-      <td
-        style={{
-          padding: '0.75rem 1rem',
-          fontSize: '0.9rem',
-          fontWeight: 600,
-        }}
-      >
-        <code
-          style={{
-            backgroundColor: 'rgba(255,255,255,0.05)',
-            padding: '0.15rem 0.4rem',
-            borderRadius: '4px',
-            fontSize: '0.82rem',
-          }}
-        >
-          {rule.trigger}
-        </code>
-      </td>
-      <td style={{ padding: '0.75rem 0.5rem' }}>
-        <span
-          style={{
-            padding: '0.15rem 0.45rem',
-            borderRadius: '20px',
-            fontSize: '0.68rem',
-            fontWeight: 600,
-            backgroundColor:
-              rule.matchType === 'REGEX'
-                ? 'rgba(251,146,60,0.1)'
-                : rule.matchType === 'EXACT'
-                  ? 'rgba(255,255,255,0.05)'
-                  : 'rgba(167,139,250,0.1)',
-            color:
-              rule.matchType === 'REGEX'
-                ? '#fb923c'
-                : rule.matchType === 'EXACT'
-                  ? '#d1d5db'
-                  : '#c084fc',
-          }}
-        >
-          {MATCH_LABELS[rule.matchType] || rule.matchType}
-        </span>
-      </td>
-      <td style={{ padding: '0.75rem 0.5rem' }}>
-        <span
-          style={{
-            padding: '0.15rem 0.5rem',
-            borderRadius: '20px',
-            fontSize: '0.68rem',
-            fontWeight: 600,
-            backgroundColor: ac.bg,
-            color: ac.text,
-          }}
-        >
-          {ac.label}
-        </span>
-      </td>
-      <td
-        style={{
-          padding: '0.75rem 1rem',
-          fontSize: '0.82rem',
-          color: '#d1d5db',
-          maxWidth: '220px',
-        }}
-      >
-        {rule.action === 'TAG_ONLY' ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-            {(rule.autoTags || []).map((t) => (
-              <span
-                key={t}
-                style={{
-                  padding: '0.1rem 0.4rem',
-                  borderRadius: '10px',
-                  fontSize: '0.68rem',
-                  backgroundColor: 'rgba(167,139,250,0.12)',
-                  color: '#c084fc',
-                }}
-              >
-                🏷 {t}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <>
-            <div
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {rule.response || <span style={{ color: '#6b7280' }}>—</span>}
-            </div>
-            {(rule.autoTags || []).length > 0 && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '0.2rem',
-                  marginTop: '0.3rem',
-                }}
-              >
-                {rule.autoTags.map((t) => (
-                  <span
-                    key={t}
-                    style={{
-                      padding: '0.1rem 0.35rem',
-                      borderRadius: '10px',
-                      fontSize: '0.65rem',
-                      backgroundColor: 'rgba(167,139,250,0.1)',
-                      color: '#c084fc',
-                    }}
-                  >
-                    🏷 {t}
-                  </span>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </td>
+    <>
       <td
         style={{
           padding: '0.75rem 0.5rem',
@@ -257,6 +197,94 @@ export function ChatbotRuleRow({
           </button>
         </div>
       </td>
+    </>
+  );
+}
+
+export function ChatbotRuleRow({
+  rule,
+  onEdit,
+  onDelete,
+  onToggleActive,
+}: {
+  rule: ChatbotRule;
+  onEdit: (rule: ChatbotRule) => void;
+  onDelete: (id: string) => void;
+  onToggleActive: (rule: ChatbotRule) => void;
+}) {
+  const ac = ACTION_COLORS[rule.action || 'REPLY'] || ACTION_COLORS.REPLY;
+  const ms = MATCH_STYLES[rule.matchType] || DEFAULT_MATCH_STYLE;
+  return (
+    <tr
+      style={{
+        borderBottom: '1px solid var(--border)',
+        opacity: rule.isActive ? 1 : 0.5,
+      }}
+    >
+      <td
+        style={{
+          padding: '0.75rem 0.5rem',
+          fontSize: '0.8rem',
+          color: '#6b7280',
+          textAlign: 'center',
+          fontWeight: 700,
+        }}
+      >
+        {rule.priority ?? 0}
+      </td>
+      <td
+        style={{
+          padding: '0.75rem 1rem',
+          fontSize: '0.9rem',
+          fontWeight: 600,
+        }}
+      >
+        <code
+          style={{
+            backgroundColor: 'rgba(255,255,255,0.05)',
+            padding: '0.15rem 0.4rem',
+            borderRadius: '4px',
+            fontSize: '0.82rem',
+          }}
+        >
+          {rule.trigger}
+        </code>
+      </td>
+      <td style={{ padding: '0.75rem 0.5rem' }}>
+        <span
+          style={{
+            padding: '0.15rem 0.45rem',
+            borderRadius: '20px',
+            fontSize: '0.68rem',
+            fontWeight: 600,
+            backgroundColor: ms.bg,
+            color: ms.color,
+          }}
+        >
+          {MATCH_LABELS[rule.matchType] || rule.matchType}
+        </span>
+      </td>
+      <td style={{ padding: '0.75rem 0.5rem' }}>
+        <span
+          style={{
+            padding: '0.15rem 0.5rem',
+            borderRadius: '20px',
+            fontSize: '0.68rem',
+            fontWeight: 600,
+            backgroundColor: ac.bg,
+            color: ac.text,
+          }}
+        >
+          {ac.label}
+        </span>
+      </td>
+      <RuleResponseTagsCell rule={rule} />
+      <RuleRowActionsCell
+        rule={rule}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onToggleActive={onToggleActive}
+      />
     </tr>
   );
 }

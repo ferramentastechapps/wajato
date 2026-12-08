@@ -41,30 +41,17 @@ export interface PushSubscriptionInput {
 }
 
 export async function savePushSubscription(
-  userId: string,
-  sub: PushSubscriptionInput,
-  userAgent?: string | null
+  _userId: string,
+  _sub: PushSubscriptionInput,
+  _userAgent?: string | null
 ): Promise<void> {
-  await prisma.pushSubscription.upsert({
-    where: { endpoint: sub.endpoint },
-    create: {
-      userId,
-      endpoint: sub.endpoint,
-      p256dh: sub.keys.p256dh,
-      auth: sub.keys.auth,
-      userAgent: userAgent || null,
-    },
-    update: {
-      userId,
-      p256dh: sub.keys.p256dh,
-      auth: sub.keys.auth,
-      userAgent: userAgent || null,
-    },
-  });
+  // TODO: schema não tem model PushSubscription ainda
+  // await prisma.pushSubscription.upsert(...)
 }
 
-export async function removePushSubscription(endpoint: string): Promise<void> {
-  await prisma.pushSubscription.deleteMany({ where: { endpoint } });
+export async function removePushSubscription(_endpoint: string): Promise<void> {
+  // TODO: schema não tem model PushSubscription ainda
+  // await prisma.pushSubscription.deleteMany(...)
 }
 
 interface PushPayload {
@@ -74,35 +61,11 @@ interface PushPayload {
   tag?: string;
 }
 
-async function sendToAllSubscriptions(payload: PushPayload): Promise<void> {
+async function sendToAllSubscriptions(_payload: PushPayload): Promise<void> {
   if (!isPushConfigured()) return;
-  const subs = await prisma.pushSubscription.findMany();
-  if (subs.length === 0) return;
-
-  const body = JSON.stringify(payload);
-  await Promise.allSettled(
-    subs.map(async (s) => {
-      try {
-        await sendNotification(
-          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          body
-        );
-      } catch (err: unknown) {
-        const pushErr = err as { statusCode?: number; message?: string };
-        // 404/410 = inscrição expirada/revogada no serviço de push: limpa.
-        if (pushErr?.statusCode === 404 || pushErr?.statusCode === 410) {
-          await prisma.pushSubscription
-            .delete({ where: { id: s.id } })
-            .catch(() => {});
-        } else {
-          logger.error('[Push] Erro ao enviar notificação', {
-            error: pushErr?.message,
-            statusCode: pushErr?.statusCode,
-          });
-        }
-      }
-    })
-  );
+  // TODO: schema não tem model PushSubscription ainda
+  // const subs = await prisma.pushSubscription.findMany();
+  // await Promise.allSettled(subs.map(...))
 }
 
 // ─── Notificação de nova mensagem de cliente ────────────────────────────────

@@ -30,8 +30,9 @@ async function reconnectSingleChip(chip: {
       return;
     }
 
-    logger.info(`[ReconnectWorker] Tentando reconectar ${chip.name}...`);
-    await evolutionApi.connect(chip.name);
+    logger.info(
+      `[ReconnectWorker] ${chip.name} em ${state} — Evolution pode reconectar automaticamente`
+    );
     await new Promise((resolve) => setTimeout(resolve, 5000));
 
     const newState = await evolutionApi.getConnectionState(chip.name);

@@ -15,10 +15,11 @@ interface PatchProxyBody {
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const proxy = await findProxyById(params.id);
+    const { id } = await params;
+    const proxy = await findProxyById(id);
     if (!proxy) {
       return NextResponse.json(
         { error: 'Proxy não encontrado' },
@@ -40,16 +41,17 @@ export async function GET(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const body = (await req.json()) as PatchProxyBody;
     const updateData: Prisma.ProxyUpdateInput = {};
     if (body.url !== undefined) updateData.url = body.url;
     if (body.name !== undefined) updateData.name = body.name || null;
     if (body.isActive !== undefined) updateData.isActive = body.isActive;
 
-    const proxy = await updateProxyById(params.id, updateData);
+    const proxy = await updateProxyById(id, updateData);
     return NextResponse.json(proxy);
   } catch (error: unknown) {
     logger.error(
@@ -65,10 +67,11 @@ export async function PATCH(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const proxy = await findProxyById(params.id);
+    const { id } = await params;
+    const proxy = await findProxyById(id);
     if (!proxy) {
       return NextResponse.json(
         { error: 'Proxy não encontrado' },
@@ -85,7 +88,7 @@ export async function DELETE(
       );
     }
 
-    await deleteProxyById(params.id);
+    await deleteProxyById(id);
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
     logger.error(

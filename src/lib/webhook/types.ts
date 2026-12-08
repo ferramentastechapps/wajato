@@ -82,6 +82,9 @@ export interface WebhookPayloadData extends WebhookMessageData {
   [key: string]: unknown;
 }
 
+// Alias para compatibilidade com código existente
+export type EvolutionWebhookPayload = WebhookPayload;
+
 export function firstNonEmpty(
   candidates: Array<string | null | undefined>
 ): string | null {

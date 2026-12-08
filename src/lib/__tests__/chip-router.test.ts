@@ -38,7 +38,7 @@ type WhatsAppInstanceRow = NonNullable<
 
 // Helper para criar fixture de instância completa (com todos campos do schema atual)
 const makeInstance = (
-  overrides: Partial<Omit<WhatsAppInstanceRow, 'isOfficial'>> = {}
+  overrides: Partial<WhatsAppInstanceRow> = {}
 ) => ({
   id: '1',
   name: 'chip-1',
@@ -58,6 +58,7 @@ const makeInstance = (
   dailyLimitToday: 200, // limite dinâmico sorteado para hoje (schema atual)
   warmupStage: 'FOUNDATION', // fase de aquecimento (schema atual)
   companyId: null, // empresa vinculada à instância (schema atual)
+  isOfficial: false, // campo adicionado no schema
   updatedAt: new Date(),
   ...overrides,
 });

@@ -2,6 +2,102 @@
 
 import React, { useState } from 'react';
 
+function RuleAutoTagsField({
+  ruleAutoTags,
+  onAutoTagsChange,
+}: {
+  ruleAutoTags: string[];
+  onAutoTagsChange: (tags: string[]) => void;
+}) {
+  const [ruleTagInput, setRuleTagInput] = useState('');
+
+  const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      const tag = ruleTagInput.trim().toLowerCase().replace(/\s+/g, '-');
+      if (tag && !ruleAutoTags.includes(tag)) {
+        onAutoTagsChange([...ruleAutoTags, tag]);
+      }
+      setRuleTagInput('');
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+      <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
+        Etiquetas Automáticas:{' '}
+        <span style={{ color: '#6b7280' }}>
+          (pressione Enter ou vírgula para adicionar)
+        </span>
+      </label>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.4rem',
+          padding: '0.5rem',
+          border: '1px solid var(--border)',
+          borderRadius: '8px',
+          minHeight: '42px',
+          alignItems: 'center',
+        }}
+      >
+        {ruleAutoTags.map((tag) => (
+          <span
+            key={tag}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.25rem',
+              padding: '0.15rem 0.5rem',
+              borderRadius: '20px',
+              backgroundColor: 'rgba(167,139,250,0.12)',
+              color: '#c084fc',
+              fontSize: '0.8rem',
+            }}
+          >
+            {tag}
+            <button
+              type="button"
+              onClick={() =>
+                onAutoTagsChange(ruleAutoTags.filter((t) => t !== tag))
+              }
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: '#c084fc',
+                padding: '0',
+                lineHeight: 1,
+              }}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          type="text"
+          value={ruleTagInput}
+          onChange={(e) => setRuleTagInput(e.target.value)}
+          onKeyDown={handleAddTag}
+          placeholder={
+            ruleAutoTags.length === 0 ? 'interessado, vip, premium...' : ''
+          }
+          style={{
+            border: 'none',
+            background: 'transparent',
+            outline: 'none',
+            color: '#fff',
+            fontSize: '0.82rem',
+            flexGrow: 1,
+            minWidth: '120px',
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function RuleMatchAndActionFields({
   ruleMatchType,
   onMatchTypeChange,
@@ -21,19 +117,6 @@ export function RuleMatchAndActionFields({
   ruleAutoTags: string[];
   onAutoTagsChange: (tags: string[]) => void;
 }) {
-  const [ruleTagInput, setRuleTagInput] = useState('');
-
-  const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' || e.key === ',') {
-      e.preventDefault();
-      const tag = ruleTagInput.trim().toLowerCase().replace(/\s+/g, '-');
-      if (tag && !ruleAutoTags.includes(tag)) {
-        onAutoTagsChange([...ruleAutoTags, tag]);
-      }
-      setRuleTagInput('');
-    }
-  };
-
   return (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -139,80 +222,10 @@ export function RuleMatchAndActionFields({
       </div>
 
       {(ruleAction === 'TAG_AND_REPLY' || ruleAction === 'TAG_ONLY') && (
-        <div
-          style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}
-        >
-          <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
-            Etiquetas Automáticas:{' '}
-            <span style={{ color: '#6b7280' }}>
-              (pressione Enter ou vírgula para adicionar)
-            </span>
-          </label>
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.4rem',
-              padding: '0.5rem',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              minHeight: '42px',
-              alignItems: 'center',
-            }}
-          >
-            {ruleAutoTags.map((tag) => (
-              <span
-                key={tag}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                  padding: '0.15rem 0.5rem',
-                  borderRadius: '20px',
-                  backgroundColor: 'rgba(167,139,250,0.12)',
-                  color: '#c084fc',
-                  fontSize: '0.8rem',
-                }}
-              >
-                {tag}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAutoTagsChange(ruleAutoTags.filter((t) => t !== tag))
-                  }
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    cursor: 'pointer',
-                    color: '#c084fc',
-                    padding: '0',
-                    lineHeight: 1,
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-            <input
-              type="text"
-              value={ruleTagInput}
-              onChange={(e) => setRuleTagInput(e.target.value)}
-              onKeyDown={handleAddTag}
-              placeholder={
-                ruleAutoTags.length === 0 ? 'interessado, vip, premium...' : ''
-              }
-              style={{
-                border: 'none',
-                background: 'transparent',
-                outline: 'none',
-                color: '#fff',
-                fontSize: '0.82rem',
-                flexGrow: 1,
-                minWidth: '120px',
-              }}
-            />
-          </div>
-        </div>
+        <RuleAutoTagsField
+          ruleAutoTags={ruleAutoTags}
+          onAutoTagsChange={onAutoTagsChange}
+        />
       )}
     </>
   );

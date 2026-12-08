@@ -2,8 +2,141 @@
 
 import React, { useState } from 'react';
 import { AlertCircle, Save, X } from 'lucide-react';
+import { logger } from '@/lib/logger';
 import type { ChatbotRule } from './chatbot-types';
 import { RuleMatchAndActionFields } from './RuleMatchAndActionFields';
+
+interface RuleFormState {
+  trigger: string;
+  matchType: 'EXACT' | 'CONTAINS' | 'STARTS_WITH' | 'REGEX';
+  response: string;
+  imageUrl: string;
+  isActive: boolean;
+  priority: number;
+  category: string;
+  action: 'REPLY' | 'TAG_AND_REPLY' | 'OPTOUT_AND_REPLY' | 'TAG_ONLY';
+  autoTags: string[];
+}
+
+function createRuleFormState(rule: ChatbotRule | null): RuleFormState {
+  return {
+    trigger: rule?.trigger || '',
+    matchType: rule?.matchType || 'EXACT',
+    response: rule?.response || '',
+    imageUrl: rule?.imageUrl || '',
+    isActive: rule ? rule.isActive : true,
+    priority: rule?.priority ?? 0,
+    category: rule?.category || '',
+    action: rule?.action || 'REPLY',
+    autoTags: rule?.autoTags || [],
+  };
+}
+
+function RulePriorityCategoryFields({
+  priority,
+  category,
+  onPriorityChange,
+  onCategoryChange,
+}: {
+  priority: number;
+  category: string;
+  onPriorityChange: (val: number) => void;
+  onCategoryChange: (val: string) => void;
+}) {
+  return (
+    <div
+      style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '1rem' }}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
+          Prioridade{' '}
+          <span style={{ color: '#6b7280' }}>(menor = primeiro)</span>
+        </label>
+        <input
+          type="number"
+          min={0}
+          max={999}
+          value={priority}
+          onChange={(e) => onPriorityChange(Number(e.target.value))}
+          className="form-control"
+          style={{ fontSize: '0.85rem' }}
+        />
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
+          Categoria <span style={{ color: '#6b7280' }}>(opcional)</span>
+        </label>
+        <select
+          value={category}
+          onChange={(e) => onCategoryChange(e.target.value)}
+          className="form-control"
+          style={{ fontSize: '0.85rem' }}
+        >
+          <option value="">Sem categoria</option>
+          <option value="vendas">Vendas</option>
+          <option value="suporte">Suporte</option>
+          <option value="horário">Horário</option>
+          <option value="produto">Produto</option>
+          <option value="pagamento">Pagamento</option>
+          <option value="faq">FAQ</option>
+          <option value="outros">Outros</option>
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function RuleResponseFields({
+  action,
+  response,
+  imageUrl,
+  onResponseChange,
+  onImageUrlChange,
+}: {
+  action: RuleFormState['action'];
+  response: string;
+  imageUrl: string;
+  onResponseChange: (val: string) => void;
+  onImageUrlChange: (val: string) => void;
+}) {
+  if (action === 'TAG_ONLY') return null;
+
+  return (
+    <>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
+          Mensagem de Resposta:
+          {action === 'OPTOUT_AND_REPLY' && (
+            <span style={{ color: '#f87171', marginLeft: '0.4rem' }}>
+              (confirmação de opt-out)
+            </span>
+          )}
+        </label>
+        <textarea
+          value={response}
+          onChange={(e) => onResponseChange(e.target.value)}
+          className="form-control"
+          style={{ minHeight: '90px', fontSize: '0.85rem', resize: 'vertical' }}
+          placeholder="Digite o texto que será enviado automaticamente."
+        />
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+        <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
+          URL da Imagem Opcional:
+        </label>
+        <input
+          type="text"
+          value={imageUrl}
+          onChange={(e) => onImageUrlChange(e.target.value)}
+          className="form-control"
+          style={{ fontSize: '0.85rem' }}
+          placeholder="https://exemplo.com/imagem.png"
+        />
+      </div>
+    </>
+  );
+}
 
 export function ChatbotRuleModal({
   editingRule,
@@ -14,56 +147,39 @@ export function ChatbotRuleModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [ruleTrigger, setRuleTrigger] = useState(editingRule?.trigger || '');
-  const [ruleMatchType, setRuleMatchType] = useState<
-    'EXACT' | 'CONTAINS' | 'STARTS_WITH' | 'REGEX'
-  >(editingRule?.matchType || 'EXACT');
-  const [ruleResponse, setRuleResponse] = useState(editingRule?.response || '');
-  const [ruleImageUrl, setRuleImageUrl] = useState(editingRule?.imageUrl || '');
-  const [ruleIsActive, setRuleIsActive] = useState(
-    editingRule ? editingRule.isActive : true
-  );
-  const [rulePriority, setRulePriority] = useState(editingRule?.priority ?? 0);
-  const [ruleCategory, setRuleCategory] = useState(editingRule?.category || '');
-  const [ruleAction, setRuleAction] = useState<
-    'REPLY' | 'TAG_AND_REPLY' | 'OPTOUT_AND_REPLY' | 'TAG_ONLY'
-  >(editingRule?.action || 'REPLY');
-  const [ruleAutoTags, setRuleAutoTags] = useState<string[]>(
-    editingRule?.autoTags || []
+  const [form, setForm] = useState<RuleFormState>(() =>
+    createRuleFormState(editingRule)
   );
   const [errorMsg, setErrorMsg] = useState('');
+
+  const updateField = <K extends keyof RuleFormState>(
+    key: K,
+    value: RuleFormState[K]
+  ) => setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSaveRule = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
-    if (!ruleTrigger.trim()) {
+    if (!form.trigger.trim()) {
       setErrorMsg('A palavra-chave é obrigatória');
       return;
     }
-    if (ruleAction !== 'TAG_ONLY' && !ruleResponse.trim()) {
+    if (form.action !== 'TAG_ONLY' && !form.response.trim()) {
       setErrorMsg('A mensagem de resposta é obrigatória para esta ação');
       return;
     }
 
     try {
-      const payload = {
-        id: editingRule?.id || undefined,
-        trigger: ruleTrigger,
-        matchType: ruleMatchType,
-        response: ruleResponse,
-        imageUrl: ruleImageUrl || null,
-        isActive: ruleIsActive,
-        priority: rulePriority,
-        category: ruleCategory || null,
-        action: ruleAction,
-        autoTags: ruleAutoTags,
-      };
-
       const response = await fetch('/api/chatbot/rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          id: editingRule?.id || undefined,
+          ...form,
+          imageUrl: form.imageUrl || null,
+          category: form.category || null,
+        }),
       });
 
       if (response.ok) {
@@ -73,7 +189,7 @@ export function ChatbotRuleModal({
         setErrorMsg(err.message || 'Erro ao salvar regra');
       }
     } catch (err) {
-      console.error('Erro ao salvar regra:', err);
+      logger.error('Erro ao salvar regra', { err });
       setErrorMsg('Erro interno no servidor');
     }
   };
@@ -133,76 +249,23 @@ export function ChatbotRuleModal({
           onSubmit={handleSaveRule}
           style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}
         >
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 2fr',
-              gap: '1rem',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem',
-              }}
-            >
-              <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
-                Prioridade{' '}
-                <span style={{ color: '#6b7280' }}>(menor = primeiro)</span>
-              </label>
-              <input
-                type="number"
-                min={0}
-                max={999}
-                value={rulePriority}
-                onChange={(e) => setRulePriority(Number(e.target.value))}
-                className="form-control"
-                style={{ fontSize: '0.85rem' }}
-              />
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem',
-              }}
-            >
-              <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
-                Categoria <span style={{ color: '#6b7280' }}>(opcional)</span>
-              </label>
-              <select
-                value={ruleCategory}
-                onChange={(e) => setRuleCategory(e.target.value)}
-                className="form-control"
-                style={{ fontSize: '0.85rem' }}
-              >
-                <option value="">Sem categoria</option>
-                <option value="vendas">Vendas</option>
-                <option value="suporte">Suporte</option>
-                <option value="horário">Horário</option>
-                <option value="produto">Produto</option>
-                <option value="pagamento">Pagamento</option>
-                <option value="faq">FAQ</option>
-                <option value="outros">Outros</option>
-              </select>
-            </div>
-          </div>
+          <RulePriorityCategoryFields
+            priority={form.priority}
+            category={form.category}
+            onPriorityChange={(v) => updateField('priority', v)}
+            onCategoryChange={(v) => updateField('category', v)}
+          />
 
           <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.25rem',
-            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}
           >
             <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
               Palavra-Chave / Gatilho:
             </label>
             <input
               type="text"
-              value={ruleTrigger}
-              onChange={(e) => setRuleTrigger(e.target.value)}
+              value={form.trigger}
+              onChange={(e) => updateField('trigger', e.target.value)}
               className="form-control"
               style={{ fontSize: '0.85rem' }}
               placeholder="Ex: preco, ola, menu, ^olá.*, \\bpreço\\b"
@@ -210,65 +273,21 @@ export function ChatbotRuleModal({
           </div>
 
           <RuleMatchAndActionFields
-            ruleMatchType={ruleMatchType}
-            onMatchTypeChange={setRuleMatchType}
-            ruleAction={ruleAction}
-            onActionChange={setRuleAction}
-            ruleAutoTags={ruleAutoTags}
-            onAutoTagsChange={setRuleAutoTags}
+            ruleMatchType={form.matchType}
+            onMatchTypeChange={(v) => updateField('matchType', v)}
+            ruleAction={form.action}
+            onActionChange={(v) => updateField('action', v)}
+            ruleAutoTags={form.autoTags}
+            onAutoTagsChange={(v) => updateField('autoTags', v)}
           />
 
-          {ruleAction !== 'TAG_ONLY' && (
-            <>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.25rem',
-                }}
-              >
-                <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
-                  Mensagem de Resposta:
-                  {ruleAction === 'OPTOUT_AND_REPLY' && (
-                    <span style={{ color: '#f87171', marginLeft: '0.4rem' }}>
-                      (confirmação de opt-out)
-                    </span>
-                  )}
-                </label>
-                <textarea
-                  value={ruleResponse}
-                  onChange={(e) => setRuleResponse(e.target.value)}
-                  className="form-control"
-                  style={{
-                    minHeight: '90px',
-                    fontSize: '0.85rem',
-                    resize: 'vertical',
-                  }}
-                  placeholder="Digite o texto que será enviado automaticamente."
-                />
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.25rem',
-                }}
-              >
-                <label style={{ fontSize: '0.82rem', color: '#9ca3af' }}>
-                  URL da Imagem Opcional:
-                </label>
-                <input
-                  type="text"
-                  value={ruleImageUrl}
-                  onChange={(e) => setRuleImageUrl(e.target.value)}
-                  className="form-control"
-                  style={{ fontSize: '0.85rem' }}
-                  placeholder="https://exemplo.com/imagem.png"
-                />
-              </div>
-            </>
-          )}
+          <RuleResponseFields
+            action={form.action}
+            response={form.response}
+            imageUrl={form.imageUrl}
+            onResponseChange={(v) => updateField('response', v)}
+            onImageUrlChange={(v) => updateField('imageUrl', v)}
+          />
 
           <div
             style={{
@@ -281,8 +300,8 @@ export function ChatbotRuleModal({
             <input
               type="checkbox"
               id="ruleIsActive"
-              checked={ruleIsActive}
-              onChange={(e) => setRuleIsActive(e.target.checked)}
+              checked={form.isActive}
+              onChange={(e) => updateField('isActive', e.target.checked)}
             />
             <label htmlFor="ruleIsActive" style={{ cursor: 'pointer' }}>
               Regra ativa e respondendo imediatamente

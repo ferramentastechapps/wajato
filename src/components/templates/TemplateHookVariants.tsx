@@ -3,6 +3,58 @@
 import React from 'react';
 import { Plus, Shuffle, Trash2, User } from 'lucide-react';
 
+function HookBaseMessageField({
+  hookMessage,
+  onHookMessageChange,
+  hookTextareaRef,
+  onInjectVariable,
+}: {
+  hookMessage: string;
+  onHookMessageChange: (val: string) => void;
+  hookTextareaRef: React.RefObject<HTMLTextAreaElement | null>;
+  onInjectVariable: (variable: string) => void;
+}) {
+  return (
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '0.35rem',
+        }}
+      >
+        <label className="form-label" style={{ margin: 0 }}>
+          Mensagem Curta Principal (Saudação Base):
+        </label>
+        <button
+          type="button"
+          onClick={() => onInjectVariable('{{nome}}')}
+          className="btn btn-secondary"
+          style={{
+            fontSize: '0.7rem',
+            padding: '0.2rem 0.45rem',
+            display: 'flex',
+            gap: '0.25rem',
+          }}
+        >
+          <User size={11} /> + Nome
+        </button>
+      </div>
+
+      <textarea
+        ref={hookTextareaRef}
+        className="input-control"
+        rows={2}
+        placeholder="Ex: Olá {{nome}}, tudo bem? Posso te passar uma informação rápida?"
+        value={hookMessage}
+        onChange={(e) => onHookMessageChange(e.target.value)}
+        style={{ fontSize: '0.875rem', resize: 'vertical' }}
+      />
+    </div>
+  );
+}
+
 export function TemplateHookVariants({
   hookMessage,
   onHookMessageChange,
@@ -24,43 +76,12 @@ export function TemplateHookVariants({
 }) {
   return (
     <>
-      <div>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '0.35rem',
-          }}
-        >
-          <label className="form-label" style={{ margin: 0 }}>
-            Mensagem Curta Principal (Saudação Base):
-          </label>
-          <button
-            type="button"
-            onClick={() => onInjectVariable('{{nome}}')}
-            className="btn btn-secondary"
-            style={{
-              fontSize: '0.7rem',
-              padding: '0.2rem 0.45rem',
-              display: 'flex',
-              gap: '0.25rem',
-            }}
-          >
-            <User size={11} /> + Nome
-          </button>
-        </div>
-
-        <textarea
-          ref={hookTextareaRef}
-          className="input-control"
-          rows={2}
-          placeholder="Ex: Olá {{nome}}, tudo bem? Posso te passar uma informação rápida?"
-          value={hookMessage}
-          onChange={(e) => onHookMessageChange(e.target.value)}
-          style={{ fontSize: '0.875rem', resize: 'vertical' }}
-        />
-      </div>
+      <HookBaseMessageField
+        hookMessage={hookMessage}
+        onHookMessageChange={onHookMessageChange}
+        hookTextareaRef={hookTextareaRef}
+        onInjectVariable={onInjectVariable}
+      />
 
       <div>
         <div

@@ -5,6 +5,75 @@ import { Eye, EyeOff } from 'lucide-react';
 import type { ChatbotConfig } from './chatbot-types';
 import { AgentMediaFields } from './AgentMediaFields';
 
+function GeminiApiKeyField({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+}) {
+  const [showApiKey, setShowApiKey] = useState(false);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <label
+        style={{
+          fontSize: '0.85rem',
+          color: '#9ca3af',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+        }}
+      >
+        <span>Chave da IA (Luna via teamsoclo):</span>
+        <span
+          style={{
+            fontSize: '0.7rem',
+            color: 'var(--primary)',
+            opacity: 0.85,
+          }}
+        >
+          Opcional (usa a global do servidor se vazia)
+        </span>
+      </label>
+      <div
+        style={{
+          position: 'relative',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <input
+          type={showApiKey ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="form-control"
+          style={{ paddingRight: '2.5rem', fontSize: '0.85rem' }}
+          placeholder="Cole sua chave da IA (Luna via teamsoclo)"
+        />
+        <button
+          type="button"
+          onClick={() => setShowApiKey(!showApiKey)}
+          style={{
+            position: 'absolute',
+            right: '0.75rem',
+            background: 'none',
+            border: 'none',
+            color: '#9ca3af',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 0,
+          }}
+        >
+          {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function ChatbotAiSettingsFields({
   config,
   onConfigChange,
@@ -12,8 +81,6 @@ export function ChatbotAiSettingsFields({
   config: ChatbotConfig;
   onConfigChange: (config: ChatbotConfig) => void;
 }) {
-  const [showApiKey, setShowApiKey] = useState(false);
-
   return (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -100,64 +167,10 @@ export function ChatbotAiSettingsFields({
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <label
-          style={{
-            fontSize: '0.85rem',
-            color: '#9ca3af',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <span>Chave da IA (Luna via teamsoclo):</span>
-          <span
-            style={{
-              fontSize: '0.7rem',
-              color: 'var(--primary)',
-              opacity: 0.85,
-            }}
-          >
-            Opcional (usa a global do servidor se vazia)
-          </span>
-        </label>
-        <div
-          style={{
-            position: 'relative',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <input
-            type={showApiKey ? 'text' : 'password'}
-            value={config.geminiApiKey || ''}
-            onChange={(e) =>
-              onConfigChange({ ...config, geminiApiKey: e.target.value })
-            }
-            className="form-control"
-            style={{ paddingRight: '2.5rem', fontSize: '0.85rem' }}
-            placeholder="Cole sua chave da IA (Luna via teamsoclo)"
-          />
-          <button
-            type="button"
-            onClick={() => setShowApiKey(!showApiKey)}
-            style={{
-              position: 'absolute',
-              right: '0.75rem',
-              background: 'none',
-              border: 'none',
-              color: '#9ca3af',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 0,
-            }}
-          >
-            {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-      </div>
+      <GeminiApiKeyField
+        value={config.geminiApiKey || ''}
+        onChange={(geminiApiKey) => onConfigChange({ ...config, geminiApiKey })}
+      />
     </>
   );
 }

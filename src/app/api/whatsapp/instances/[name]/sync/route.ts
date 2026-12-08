@@ -6,7 +6,7 @@ import { updateInstanceSyncOnly } from '@/lib/repositories/whatsapp-repository';
 
 export async function POST(
   _request: Request,
-  { params }: { params: { name: string } }
+  { params }: { params: Promise<{ name: string }> }
 ) {
   try {
     const user = await getSessionUser();
@@ -14,7 +14,7 @@ export async function POST(
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const instanceName = params.name;
+    const { name: instanceName } = await params;
     const status = await evolutionApi.getConnectionState(instanceName);
     await updateInstanceSyncOnly(instanceName, status);
 

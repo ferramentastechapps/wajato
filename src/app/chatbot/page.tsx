@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import AppLayout from '@/components/layout/AppLayout';
+import { logger } from '@/lib/logger';
 import type {
   ChatbotConfig,
   ChatbotLog,
@@ -12,24 +13,49 @@ import { ChatbotLogsPanel } from '@/components/chatbot/ChatbotLogsPanel';
 import { ChatbotRulesTable } from '@/components/chatbot/ChatbotRulesTable';
 import { ChatbotRuleModal } from '@/components/chatbot/ChatbotRuleModal';
 
-export default function ChatbotPage() {
+const DEFAULT_CHATBOT_CONFIG: ChatbotConfig = {
+  aiEnabled: false,
+  aiContext:
+    'Você é um assistente de atendimento virtual prestativo e educado.',
+  flowScript: '',
+  trialPanelConfig: '',
+  agentMedia: '',
+  ownerAlertPhone: '',
+  aiModel: '',
+  geminiApiKey: '',
+  businessHoursOnly: false,
+  startHour: 8,
+  endHour: 18,
+};
+
+function ChatbotLoadingView() {
+  return (
+    <AppLayout title="Auto-Responder & Chatbot IA">
+      <div
+        className="card-glass"
+        style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
+      >
+        <div
+          style={{
+            width: '32px',
+            height: '32px',
+            border: '3px solid rgba(59, 130, 246,0.1)',
+            borderTopColor: '#3b82f6',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+            margin: '0 auto 1rem',
+          }}
+        />
+        <span>Carregando módulo de chatbot...</span>
+      </div>
+    </AppLayout>
+  );
+}
+
+function useChatbotPage() {
   const [rules, setRules] = useState<ChatbotRule[]>([]);
   const [logs, setLogs] = useState<ChatbotLog[]>([]);
-  const [config, setConfig] = useState<ChatbotConfig>({
-    aiEnabled: false,
-    aiContext:
-      'Você é um assistente de atendimento virtual prestativo e educado.',
-    flowScript: '',
-    trialPanelConfig: '',
-    agentMedia: '',
-    ownerAlertPhone: '',
-    aiModel: '',
-    geminiApiKey: '',
-    businessHoursOnly: false,
-    startHour: 8,
-    endHour: 18,
-  });
-
+  const [config, setConfig] = useState<ChatbotConfig>(DEFAULT_CHATBOT_CONFIG);
   const [loading, setLoading] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -55,7 +81,7 @@ export default function ChatbotPage() {
     try {
       await fetchConfig(companyId);
     } catch (err) {
-      console.error('Erro ao buscar configuração da empresa:', err);
+      logger.error('Erro ao buscar configuração da empresa', { err });
     }
   };
 
@@ -67,10 +93,9 @@ export default function ChatbotPage() {
       if (companiesRes.ok) {
         const companiesData = await companiesRes.json();
         setCompanies(
-          (companiesData.companies || []).map((c: any) => ({
-            id: c.id,
-            name: c.name,
-          }))
+          (companiesData.companies || []).map(
+            (c: { id: string; name: string }) => ({ id: c.id, name: c.name })
+          )
         );
       }
 
@@ -81,7 +106,7 @@ export default function ChatbotPage() {
         setLogs(rulesData.logs || []);
       }
     } catch (err) {
-      console.error('Erro ao buscar dados do chatbot:', err);
+      logger.error('Erro ao buscar dados do chatbot', { err });
     } finally {
       setLoading(false);
     }
@@ -111,7 +136,7 @@ export default function ChatbotPage() {
         alert(`Erro: ${err.message}`);
       }
     } catch (err) {
-      console.error('Erro ao salvar configuração:', err);
+      logger.error('Erro ao salvar configuração', { err });
     } finally {
       setSavingConfig(false);
     }
@@ -129,7 +154,7 @@ export default function ChatbotPage() {
         alert(`Erro: ${err.message}`);
       }
     } catch (err) {
-      console.error('Erro ao excluir regra:', err);
+      logger.error('Erro ao excluir regra', { err });
     }
   };
 
@@ -138,40 +163,39 @@ export default function ChatbotPage() {
       const response = await fetch('/api/chatbot/rules', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...rule,
-          isActive: !rule.isActive,
-        }),
+        body: JSON.stringify({ ...rule, isActive: !rule.isActive }),
       });
       if (response.ok) fetchData();
     } catch (err) {
-      console.error('Erro ao alternar status da regra:', err);
+      logger.error('Erro ao alternar status da regra', { err });
     }
   };
 
-  if (loading) {
-    return (
-      <AppLayout title="Auto-Responder & Chatbot IA">
-        <div
-          className="card-glass"
-          style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
-        >
-          <div
-            style={{
-              width: '32px',
-              height: '32px',
-              border: '3px solid rgba(59, 130, 246,0.1)',
-              borderTopColor: '#3b82f6',
-              borderRadius: '50%',
-              animation: 'spin 1s linear infinite',
-              margin: '0 auto 1rem',
-            }}
-          />
-          <span>Carregando módulo de chatbot...</span>
-        </div>
-      </AppLayout>
-    );
-  }
+  return {
+    rules,
+    logs,
+    config,
+    setConfig,
+    loading,
+    savingConfig,
+    isModalOpen,
+    setIsModalOpen,
+    editingRule,
+    setEditingRule,
+    companies,
+    selectedCompanyId,
+    fetchData,
+    handleSelectCompany,
+    handleSaveConfig,
+    handleDeleteRule,
+    handleToggleRuleActive,
+  };
+}
+
+export default function ChatbotPage() {
+  const c = useChatbotPage();
+
+  if (c.loading) return <ChatbotLoadingView />;
 
   return (
     <AppLayout title="Auto-Responder & Chatbot IA">
@@ -185,40 +209,40 @@ export default function ChatbotPage() {
         }}
       >
         <ChatbotConfigPanel
-          config={config}
-          onConfigChange={setConfig}
-          companies={companies}
-          selectedCompanyId={selectedCompanyId}
-          onSelectCompany={handleSelectCompany}
-          savingConfig={savingConfig}
-          onSaveConfig={handleSaveConfig}
+          config={c.config}
+          onConfigChange={c.setConfig}
+          companies={c.companies}
+          selectedCompanyId={c.selectedCompanyId}
+          onSelectCompany={c.handleSelectCompany}
+          savingConfig={c.savingConfig}
+          onSaveConfig={c.handleSaveConfig}
         />
 
-        <ChatbotLogsPanel logs={logs} />
+        <ChatbotLogsPanel logs={c.logs} />
       </div>
 
       <ChatbotRulesTable
-        rules={rules}
+        rules={c.rules}
         onNewRule={() => {
-          setEditingRule(null);
-          setIsModalOpen(true);
+          c.setEditingRule(null);
+          c.setIsModalOpen(true);
         }}
         onEditRule={(rule) => {
-          setEditingRule(rule);
-          setIsModalOpen(true);
+          c.setEditingRule(rule);
+          c.setIsModalOpen(true);
         }}
-        onDeleteRule={handleDeleteRule}
-        onToggleRuleActive={handleToggleRuleActive}
+        onDeleteRule={c.handleDeleteRule}
+        onToggleRuleActive={c.handleToggleRuleActive}
       />
 
-      {isModalOpen && (
+      {c.isModalOpen && (
         <ChatbotRuleModal
-          key={editingRule?.id || 'new'}
-          editingRule={editingRule}
-          onClose={() => setIsModalOpen(false)}
+          key={c.editingRule?.id || 'new'}
+          editingRule={c.editingRule}
+          onClose={() => c.setIsModalOpen(false)}
           onSaved={() => {
-            setIsModalOpen(false);
-            fetchData();
+            c.setIsModalOpen(false);
+            c.fetchData();
           }}
         />
       )}

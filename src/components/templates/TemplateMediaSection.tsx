@@ -12,7 +12,110 @@ import {
   formatBytes,
   type CompressionResult,
 } from '@/lib/image-compressor';
+import { logger } from '@/lib/logger';
 import { TemplateMediaUploadBox } from './TemplateMediaUploadBox';
+
+function MediaSectionHeader({
+  imageUploadMode,
+  onImageUploadModeChange,
+}: {
+  imageUploadMode: 'upload' | 'url';
+  onImageUploadModeChange: (mode: 'upload' | 'url') => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: '0.75rem',
+      }}
+    >
+      <div>
+        <label
+          className="form-label"
+          style={{
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.4rem',
+            fontWeight: 600,
+          }}
+        >
+          <ImageIcon size={16} style={{ color: '#38bdf8' }} />
+          Imagem do Template Principal (Mídia WhatsApp)
+        </label>
+        <p
+          style={{
+            fontSize: '0.725rem',
+            color: '#9ca3af',
+            margin: '0.15rem 0 0 0',
+          }}
+        >
+          Opcional. Imagens enviadas são convertidas automaticamente para{' '}
+          <strong>WebP ultra-leve</strong> para disparos rápidos.
+        </p>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          background: 'rgba(0,0,0,0.3)',
+          borderRadius: '8px',
+          padding: '2px',
+          border: '1px solid var(--border)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => onImageUploadModeChange('upload')}
+          style={{
+            padding: '0.25rem 0.6rem',
+            fontSize: '0.75rem',
+            fontWeight: imageUploadMode === 'upload' ? 600 : 400,
+            background:
+              imageUploadMode === 'upload'
+                ? 'rgba(56,189,248,0.2)'
+                : 'transparent',
+            color: imageUploadMode === 'upload' ? '#38bdf8' : '#9ca3af',
+            border: 'none',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.25rem',
+          }}
+        >
+          <Upload size={12} />
+          Upload / WebP
+        </button>
+        <button
+          type="button"
+          onClick={() => onImageUploadModeChange('url')}
+          style={{
+            padding: '0.25rem 0.6rem',
+            fontSize: '0.75rem',
+            fontWeight: imageUploadMode === 'url' ? 600 : 400,
+            background:
+              imageUploadMode === 'url'
+                ? 'rgba(56,189,248,0.2)'
+                : 'transparent',
+            color: imageUploadMode === 'url' ? '#38bdf8' : '#9ca3af',
+            border: 'none',
+            borderRadius: '6px',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.25rem',
+          }}
+        >
+          <LinkIcon size={12} />
+          URL Externa
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function TemplateMediaSection({
   imageUrl,
@@ -69,9 +172,11 @@ export function TemplateMediaSection({
       if (!res.ok) throw new Error(data.message || 'Falha no upload da imagem');
 
       onImageUrlChange(data.url);
-    } catch (err: any) {
-      console.error('Erro ao processar imagem:', err);
-      setImageUploadError(err.message || 'Erro ao converter/enviar imagem');
+    } catch (err: unknown) {
+      logger.error('Erro ao processar imagem', { err });
+      setImageUploadError(
+        err instanceof Error ? err.message : 'Erro ao converter/enviar imagem'
+      );
     } finally {
       setUploadingImage(false);
       setUploadProgress('');
@@ -107,97 +212,10 @@ export function TemplateMediaSection({
         padding: '1rem',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: '0.75rem',
-        }}
-      >
-        <div>
-          <label
-            className="form-label"
-            style={{
-              margin: 0,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.4rem',
-              fontWeight: 600,
-            }}
-          >
-            <ImageIcon size={16} style={{ color: '#38bdf8' }} />
-            Imagem do Template Principal (Mídia WhatsApp)
-          </label>
-          <p
-            style={{
-              fontSize: '0.725rem',
-              color: '#9ca3af',
-              margin: '0.15rem 0 0 0',
-            }}
-          >
-            Opcional. Imagens enviadas são convertidas automaticamente para{' '}
-            <strong>WebP ultra-leve</strong> para disparos rápidos.
-          </p>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            background: 'rgba(0,0,0,0.3)',
-            borderRadius: '8px',
-            padding: '2px',
-            border: '1px solid var(--border)',
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => onImageUploadModeChange('upload')}
-            style={{
-              padding: '0.25rem 0.6rem',
-              fontSize: '0.75rem',
-              fontWeight: imageUploadMode === 'upload' ? 600 : 400,
-              background:
-                imageUploadMode === 'upload'
-                  ? 'rgba(56,189,248,0.2)'
-                  : 'transparent',
-              color: imageUploadMode === 'upload' ? '#38bdf8' : '#9ca3af',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.25rem',
-            }}
-          >
-            <Upload size={12} />
-            Upload / WebP
-          </button>
-          <button
-            type="button"
-            onClick={() => onImageUploadModeChange('url')}
-            style={{
-              padding: '0.25rem 0.6rem',
-              fontSize: '0.75rem',
-              fontWeight: imageUploadMode === 'url' ? 600 : 400,
-              background:
-                imageUploadMode === 'url'
-                  ? 'rgba(56,189,248,0.2)'
-                  : 'transparent',
-              color: imageUploadMode === 'url' ? '#38bdf8' : '#9ca3af',
-              border: 'none',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.25rem',
-            }}
-          >
-            <LinkIcon size={12} />
-            URL Externa
-          </button>
-        </div>
-      </div>
+      <MediaSectionHeader
+        imageUploadMode={imageUploadMode}
+        onImageUploadModeChange={onImageUploadModeChange}
+      />
 
       {imageUploadError && (
         <div

@@ -164,7 +164,11 @@ export function useCompanyForm(
     description: fields.description,
     setDescription: (v: string) => patchField('description', v),
     productsServices: fields.productsServices,
-    setProductsServices: (v: string) => patchField('productsServices', v),
+    setProductsServices: (updater: string | ((prev: string) => string)) =>
+      patchField(
+        'productsServices',
+        typeof updater === 'function' ? updater(fields.productsServices) : updater
+      ),
     faq: fields.faq,
     setFaq: (v: string) => patchField('faq', v),
     policies: fields.policies,

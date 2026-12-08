@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { logger } from '@/lib/logger';
 import type { Template } from './template-types';
 
 const DEFAULT_BODY =
@@ -12,35 +13,124 @@ const DEFAULT_HOOK_VARIANTS = [
   'Opa {{nome}}, como vai? Tudo bem?',
 ];
 
+interface TemplateEditorState {
+  showEditor: boolean;
+  editingTemplateId: string | null;
+  name: string;
+  body: string;
+  bodyVariants: string[];
+  imageUrl: string;
+  imageUploadMode: 'upload' | 'url';
+  enableHook: boolean;
+  hookMessage: string;
+  hookVariants: string[];
+  hookMode: 'ON_REPLY' | 'DELAY';
+  hookDelay: number;
+  previewHookIdx: number;
+  previewBodyIdx: number;
+}
+
+function createInitialEditorState(): TemplateEditorState {
+  return {
+    showEditor: false,
+    editingTemplateId: null,
+    name: '',
+    body: '',
+    bodyVariants: [],
+    imageUrl: '',
+    imageUploadMode: 'upload',
+    enableHook: false,
+    hookMessage: DEFAULT_HOOK_MSG,
+    hookVariants: DEFAULT_HOOK_VARIANTS,
+    hookMode: 'ON_REPLY',
+    hookDelay: 15,
+    previewHookIdx: 0,
+    previewBodyIdx: 0,
+  };
+}
+
+function createNewEditorState(): TemplateEditorState {
+  return {
+    ...createInitialEditorState(),
+    body: DEFAULT_BODY,
+    showEditor: true,
+  };
+}
+
+function createEditEditorState(tmpl: Template): TemplateEditorState {
+  const isExternalUrl = Boolean(
+    tmpl.imageUrl && !tmpl.imageUrl.includes('/uploads/')
+  );
+  const hookVariants =
+    Array.isArray(tmpl.hookVariants) && tmpl.hookVariants.length > 0
+      ? tmpl.hookVariants
+      : [];
+
+  return {
+    showEditor: true,
+    editingTemplateId: tmpl.id,
+    name: tmpl.name,
+    body: tmpl.body,
+    bodyVariants: Array.isArray(tmpl.bodyVariants) ? tmpl.bodyVariants : [],
+    imageUrl: tmpl.imageUrl || '',
+    imageUploadMode: isExternalUrl ? 'url' : 'upload',
+    enableHook: Boolean(tmpl.enableHook),
+    hookMessage: tmpl.hookMessage || DEFAULT_HOOK_MSG,
+    hookVariants,
+    hookMode: tmpl.hookMode === 'DELAY' ? 'DELAY' : 'ON_REPLY',
+    hookDelay: tmpl.hookDelay || 15,
+    previewHookIdx: 0,
+    previewBodyIdx: 0,
+  };
+}
+
+function buildTemplatePayload(editor: TemplateEditorState) {
+  const cleanHookVariants = editor.hookVariants
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+  const cleanBodyVariants = editor.bodyVariants
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+
+  return {
+    id: editor.editingTemplateId,
+    name: editor.name,
+    body: editor.body,
+    bodyVariants: cleanBodyVariants,
+    imageUrl: editor.imageUrl || null,
+    enableHook: editor.enableHook,
+    hookMessage: editor.enableHook ? editor.hookMessage.trim() : null,
+    hookVariants: editor.enableHook ? cleanHookVariants : [],
+    hookMode: editor.enableHook ? editor.hookMode : 'ON_REPLY',
+    hookDelay: editor.enableHook ? Number(editor.hookDelay) : 15,
+  };
+}
+
 export function useTemplateForm() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [showEditor, setShowEditor] = useState(false);
-  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
-    null
+  const [editor, setEditor] = useState<TemplateEditorState>(
+    createInitialEditorState
   );
-  const [name, setName] = useState('');
-  const [body, setBody] = useState('');
-  const [bodyVariants, setBodyVariants] = useState<string[]>([]);
-  const [imageUrl, setImageUrl] = useState('');
-  const [imageUploadMode, setImageUploadMode] = useState<'upload' | 'url'>(
-    'upload'
-  );
-
-  const [enableHook, setEnableHook] = useState(false);
-  const [hookMessage, setHookMessage] = useState(DEFAULT_HOOK_MSG);
-  const [hookVariants, setHookVariants] = useState<string[]>(
-    DEFAULT_HOOK_VARIANTS
-  );
-  const [hookMode, setHookMode] = useState<'ON_REPLY' | 'DELAY'>('ON_REPLY');
-  const [hookDelay, setHookDelay] = useState(15);
-  const [previewHookIdx, setPreviewHookIdx] = useState(0);
-  const [previewBodyIdx, setPreviewBodyIdx] = useState(0);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const hookTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const setField = <K extends keyof TemplateEditorState>(
+    key: K,
+    value: React.SetStateAction<TemplateEditorState[K]>
+  ) => {
+    setEditor((prev) => ({
+      ...prev,
+      [key]:
+        typeof value === 'function'
+          ? (value as (curr: TemplateEditorState[K]) => TemplateEditorState[K])(
+              prev[key]
+            )
+          : value,
+    }));
+  };
 
   const fetchTemplates = async () => {
     setLoading(true);
@@ -51,7 +141,7 @@ export function useTemplateForm() {
         setTemplates(data.templates || []);
       }
     } catch (err) {
-      console.error('Erro ao carregar templates:', err);
+      logger.error('Erro ao carregar templates', { err });
     } finally {
       setLoading(false);
     }
@@ -61,46 +151,6 @@ export function useTemplateForm() {
     fetchTemplates();
   }, []);
 
-  const handleNewTemplate = () => {
-    setEditingTemplateId(null);
-    setName('');
-    setBody(DEFAULT_BODY);
-    setBodyVariants([]);
-    setImageUrl('');
-    setImageUploadMode('upload');
-    setEnableHook(false);
-    setHookMessage(DEFAULT_HOOK_MSG);
-    setHookVariants(DEFAULT_HOOK_VARIANTS);
-    setHookMode('ON_REPLY');
-    setHookDelay(15);
-    setPreviewHookIdx(0);
-    setPreviewBodyIdx(0);
-    setShowEditor(true);
-  };
-
-  const handleEditTemplate = (tmpl: Template) => {
-    setEditingTemplateId(tmpl.id);
-    setName(tmpl.name);
-    setBody(tmpl.body);
-    setBodyVariants(Array.isArray(tmpl.bodyVariants) ? tmpl.bodyVariants : []);
-    setImageUrl(tmpl.imageUrl || '');
-    setImageUploadMode(
-      tmpl.imageUrl && !tmpl.imageUrl.includes('/uploads/') ? 'url' : 'upload'
-    );
-    setEnableHook(Boolean(tmpl.enableHook));
-    setHookMessage(tmpl.hookMessage || DEFAULT_HOOK_MSG);
-    setHookVariants(
-      Array.isArray(tmpl.hookVariants) && tmpl.hookVariants.length > 0
-        ? tmpl.hookVariants
-        : []
-    );
-    setHookMode(tmpl.hookMode === 'DELAY' ? 'DELAY' : 'ON_REPLY');
-    setHookDelay(tmpl.hookDelay || 15);
-    setPreviewHookIdx(0);
-    setPreviewBodyIdx(0);
-    setShowEditor(true);
-  };
-
   const handleDeleteTemplate = async (id: string) => {
     if (!confirm('Deseja realmente excluir este template?')) return;
     try {
@@ -109,47 +159,29 @@ export function useTemplateForm() {
       });
       if (response.ok) {
         fetchTemplates();
-        if (editingTemplateId === id) setShowEditor(false);
+        if (editor.editingTemplateId === id) setField('showEditor', false);
       }
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao excluir template', { err });
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !body) return;
+    if (!editor.name || !editor.body) return;
     setIsSubmitting(true);
     try {
-      const cleanHookVariants = hookVariants
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0);
-      const cleanBodyVariants = bodyVariants
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0);
-
       const response = await fetch('/api/templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingTemplateId,
-          name,
-          body,
-          bodyVariants: cleanBodyVariants,
-          imageUrl: imageUrl || null,
-          enableHook,
-          hookMessage: enableHook ? hookMessage.trim() : null,
-          hookVariants: enableHook ? cleanHookVariants : [],
-          hookMode: enableHook ? hookMode : 'ON_REPLY',
-          hookDelay: enableHook ? Number(hookDelay) : 15,
-        }),
+        body: JSON.stringify(buildTemplatePayload(editor)),
       });
       if (response.ok) {
-        setShowEditor(false);
+        setField('showEditor', false);
         fetchTemplates();
       }
     } catch (err) {
-      console.error(err);
+      logger.error('Erro ao salvar template', { err });
     } finally {
       setIsSubmitting(false);
     }
@@ -164,8 +196,7 @@ export function useTemplateForm() {
     const text = textarea.value;
     const newText =
       text.substring(0, start) + variable + text.substring(end, text.length);
-    if (target === 'main') setBody(newText);
-    else setHookMessage(newText);
+    setField(target === 'main' ? 'body' : 'hookMessage', newText);
 
     setTimeout(() => {
       textarea.focus();
@@ -180,37 +211,34 @@ export function useTemplateForm() {
     templates,
     loading,
     isSubmitting,
-    showEditor,
-    setShowEditor,
-    editingTemplateId,
-    name,
-    setName,
-    body,
-    setBody,
-    bodyVariants,
-    setBodyVariants,
-    imageUrl,
-    setImageUrl,
-    imageUploadMode,
-    setImageUploadMode,
-    enableHook,
-    setEnableHook,
-    hookMessage,
-    setHookMessage,
-    hookVariants,
-    setHookVariants,
-    hookMode,
-    setHookMode,
-    hookDelay,
-    setHookDelay,
-    previewHookIdx,
-    setPreviewHookIdx,
-    previewBodyIdx,
-    setPreviewBodyIdx,
+    ...editor,
+    setShowEditor: (v: React.SetStateAction<boolean>) =>
+      setField('showEditor', v),
+    setName: (v: React.SetStateAction<string>) => setField('name', v),
+    setBody: (v: React.SetStateAction<string>) => setField('body', v),
+    setBodyVariants: (v: React.SetStateAction<string[]>) =>
+      setField('bodyVariants', v),
+    setImageUrl: (v: React.SetStateAction<string>) => setField('imageUrl', v),
+    setImageUploadMode: (v: React.SetStateAction<'upload' | 'url'>) =>
+      setField('imageUploadMode', v),
+    setEnableHook: (v: React.SetStateAction<boolean>) =>
+      setField('enableHook', v),
+    setHookMessage: (v: React.SetStateAction<string>) =>
+      setField('hookMessage', v),
+    setHookVariants: (v: React.SetStateAction<string[]>) =>
+      setField('hookVariants', v),
+    setHookMode: (v: React.SetStateAction<'ON_REPLY' | 'DELAY'>) =>
+      setField('hookMode', v),
+    setHookDelay: (v: React.SetStateAction<number>) => setField('hookDelay', v),
+    setPreviewHookIdx: (v: React.SetStateAction<number>) =>
+      setField('previewHookIdx', v),
+    setPreviewBodyIdx: (v: React.SetStateAction<number>) =>
+      setField('previewBodyIdx', v),
     textareaRef,
     hookTextareaRef,
-    handleNewTemplate,
-    handleEditTemplate,
+    handleNewTemplate: () => setEditor(createNewEditorState()),
+    handleEditTemplate: (tmpl: Template) =>
+      setEditor(createEditEditorState(tmpl)),
     handleDeleteTemplate,
     handleSubmit,
     injectVariable,
