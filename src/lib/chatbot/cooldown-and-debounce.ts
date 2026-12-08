@@ -16,7 +16,7 @@ const REDIS_COOLDOWN_PREFIX = 'wajato:hook_cooldown:';
 const WAIT_POLL_MS = 500;
 const WAIT_TIMEOUT_MS = 45_000;
 
-const DEBOUNCE_DEFAULT_MS = 45_000;
+const DEBOUNCE_DEFAULT_MS = 15_000;
 let debounceMs = DEBOUNCE_DEFAULT_MS;
 const debouncePending = new Map<
   string,
