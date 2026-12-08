@@ -3,6 +3,7 @@ import net from 'net';
 import { prisma } from './prisma';
 import { logger } from './logger';
 import { sendSystemAlert } from './system-alert';
+import { getProxyLocation } from './proxy-geolocation';
 
 function parseProxyTarget(
   proxyUrlOrHost: string,
@@ -141,7 +142,21 @@ async function getNextAvailableProxy(
     if (proxyKey === currentKey) continue;
 
     const isAlive = await testProxyConnection(proxy.url);
-    if (isAlive) return proxy.url;
+    if (isAlive) {
+      // Atualizar localização se ainda não tem
+      if (!proxy.country || !proxy.city) {
+        const location = await getProxyLocation(proxy.url);
+        await prisma.proxy.update({
+          where: { id: proxy.id },
+          data: {
+            country: location.country,
+            city: location.city,
+            lastCheck: new Date(),
+          },
+        });
+      }
+      return proxy.url;
+    }
   }
 
   return null;

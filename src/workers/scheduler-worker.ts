@@ -44,6 +44,14 @@ scheduleDailyUtcTask(12, 5, 'Avisos de vencimento', async () => {
   logger.info('[Scheduler] ✅ Avisos de vencimento concluídos.');
 });
 
+// Cron diário 09:30 BRT (12:30 UTC): atualizar localização de proxies
+scheduleDailyUtcTask(12, 30, 'Atualização de localização de proxies', async () => {
+  const { updateProxiesLocation } = await import('../lib/proxy-location-updater');
+  logger.info('[Scheduler] Iniciando atualização de localização de proxies...');
+  await updateProxiesLocation();
+  logger.info('[Scheduler] ✅ Localização de proxies atualizada.');
+});
+
 healStuckWarmupCampaigns().catch((err) =>
   logger.error(
     '[Scheduler] Erro na verificação inicial de auto-healing do warmup:',
