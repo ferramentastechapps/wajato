@@ -254,9 +254,12 @@ async function buildChatbotPrompt(params: {
     aiModel: config.aiModel || undefined,
   });
 
+  const baseInstruction = company?.aiInstructions?.trim() ||
+    'Você é um atendente humano da nossa equipe de suporte. Seu objetivo é ajudar o cliente de forma prestativa, educada e natural.';
+
   const flowScript = (config.flowScript || '').trim();
   const flowSection = flowScript ? `\n${flowScript}\n` : '';
-  return `${config.aiContext}
+  return `${baseInstruction}
 ${HUMAN_EMULATION_RULES}
 ${flowSection}
 ${companyKnowledgeSection}
