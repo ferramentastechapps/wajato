@@ -134,8 +134,23 @@ export async function importContactsBatch(
     })
     .filter((item) => item.phone !== '');
 
+  // Busca contatos existentes para não sobrescrever grupo
+  const existingPhones = new Set(
+    (
+      await prisma.contact.findMany({
+        where: { phone: { in: formattedContacts.map((c) => c.phone) } },
+        select: { phone: true },
+      })
+    ).map((c) => c.phone)
+  );
+
+  // Só cria contatos novos (não existentes)
+  const newContacts = formattedContacts.filter(
+    (c) => !existingPhones.has(c.phone)
+  );
+
   return prisma.contact.createMany({
-    data: formattedContacts,
+    data: newContacts,
     skipDuplicates: true,
   });
 }
