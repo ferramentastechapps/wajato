@@ -141,9 +141,9 @@ model MessageLog {
   followUpStatus       String?
   hookMessageId        String?
   messageId            String?
+  repliedAt            DateTime?
   variantIndex         Int?
   variantText          String?
-  repliedAt            DateTime?
   campaign             Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   contact              Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
 }
@@ -163,12 +163,12 @@ model WhatsAppInstance {
   maxUnrepliedLimit     Int      @default(20)
   unrepliedBlockEnabled Boolean  @default(true)
   allowCampaigns        Boolean  @default(false)
-  isOfficial            Boolean  @default(false)
   maxDailyLimit         Int      @default(200)
   dailyLimitToday       Int      @default(200)
   warmupStage           String   @default("FOUNDATION")
   updatedAt             DateTime @updatedAt
   companyId             String?
+  isOfficial            Boolean  @default(false)
   company               Company? @relation(fields: [companyId], references: [id])
 }
 
@@ -292,8 +292,8 @@ model ChatbotConfig {
   flowScript        String?
   trialPanelConfig  String?
   agentMedia        String?
-  ownerAlertPhone   String?
   aiModel           String?
+  ownerAlertPhone   String?
   company           Company? @relation(fields: [companyId], references: [id])
 }
 
@@ -323,20 +323,22 @@ model ChatMessage {
 }
 
 model Subscription {
-  id          String    @id @default(uuid())
-  contactId   String?
-  phone       String
-  panel       String
-  username    String
-  planName    String?
-  connections Int?
-  expiresAt   DateTime
-  payUrl      String?
-  status      String    @default("trial")
-  warnedAt    DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  contact     Contact?  @relation(fields: [contactId], references: [id])
+  id                 String    @id @default(uuid())
+  contactId          String?
+  phone              String
+  panel              String
+  username           String
+  planName           String?
+  connections        Int?
+  expiresAt          DateTime
+  payUrl             String?
+  status             String    @default("trial")
+  warnedAt           DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  alertSentAt        DateTime? @db.Timestamp(6)
+  expiryNoticeSentAt DateTime? @db.Timestamp(6)
+  contact            Contact?  @relation(fields: [contactId], references: [id])
 
   @@index([expiresAt, status])
   @@index([phone])
@@ -375,7 +377,6 @@ model Company {
   contactInfo       String?
   toneOfVoice       String?
   aiInstructions    String?
-  ownerAlertPhone   String?
   isDefault         Boolean            @default(false)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
