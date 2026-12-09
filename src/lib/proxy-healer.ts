@@ -94,7 +94,7 @@ function testHttpConnectTunnel(
 export async function testProxyConnection(
   proxyUrlOrHost: string,
   port?: number,
-  timeout = 5000
+  timeout = 3000
 ): Promise<boolean> {
   try {
     const { host, targetPort, authHeader } = parseProxyTarget(
@@ -217,6 +217,7 @@ export async function runProxySelfHealer(): Promise<void> {
     );
 
     const failedProxies: Array<{ chip: string; proxy: string }> = [];
+    let successfulRotations = 0;
 
     for (const inst of instances) {
       if (!inst.proxy) continue;
@@ -235,31 +236,23 @@ export async function runProxySelfHealer(): Promise<void> {
 
         const rotated = await rotateChipProxy(inst.name, inst.proxy);
         if (rotated) {
-          const newProxy = await prisma.whatsAppInstance.findUnique({
-            where: { name: inst.name },
-            select: { proxy: true },
-          });
-          await sendSystemAlert(
-            `🔄 *Proxy Rotacionado Automaticamente*\n\n` +
-            `📱 Chip: ${inst.name}\n` +
-            `❌ Proxy anterior: ${currentKey}\n` +
-            `✅ Novo proxy: ${newProxy?.proxy ? getProxyKey(newProxy.proxy) : 'N/A'}\n\n` +
-            `Rotação automática bem-sucedida.`
-          );
+          successfulRotations++;
+          logger.info(`[ProxyHealer] Rotação bem-sucedida para ${inst.name}`);
         } else {
           failedProxies.push({ chip: inst.name, proxy: currentKey });
         }
       }
     }
 
-    if (failedProxies.length > 0) {
+    // Alerta apenas se 3+ chips falharam rotação (situação crítica)
+    if (failedProxies.length >= 3) {
       const chipList = failedProxies
         .map((f) => `• ${f.chip}: ${f.proxy}`)
         .join('\n');
       await sendSystemAlert(
-        `⚠️ *Proxies Offline - Rotação Falhou*\n\n` +
-        `${chipList}\n\n` +
-        `Sem proxies disponíveis para rotação. Configure novos proxies na tela de Proxies.`
+        `🚨 *CRÍTICO: Múltiplos Proxies Offline*\n\n` +
+        `${failedProxies.length} chips sem proxy disponível:\n${chipList}\n\n` +
+        `Configure novos proxies urgente na tela de Proxies.`
       );
     }
   } catch (error: unknown) {
