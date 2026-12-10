@@ -1,8 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, Upload, X } from 'lucide-react';
 import type { TemplateBodyVariantMedia } from './template-types';
+import { convertImageToWebP } from '@/lib/image-compressor';
 
 export function TemplateBodyVariantCard({
   index,
@@ -17,17 +18,31 @@ export function TemplateBodyVariantCard({
   onRemoveVariant: (index: number) => void;
   onVariantFocus: (idx: number) => void;
 }) {
+  const [uploading, setUploading] = useState(false);
+
   const handleImageUpload = async (file: File) => {
-    const formData = new FormData();
-    formData.append('file', file);
+    if (!file.type.startsWith('image/')) return;
+
+    setUploading(true);
     try {
+      const result = await convertImageToWebP(file, {
+        maxWidth: 1600,
+        maxHeight: 1600,
+        quality: 0.85,
+      });
+
+      const formData = new FormData();
+      formData.append('file', result.file);
       const res = await fetch('/api/uploads', { method: 'POST', body: formData });
+
       if (res.ok) {
         const data = await res.json();
         onVariantChange(index, { ...variant, imageUrl: data.url });
       }
     } catch (err) {
       console.error('Upload failed', err);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -88,7 +103,7 @@ export function TemplateBodyVariantCard({
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
-            cursor: 'pointer',
+            cursor: uploading ? 'wait' : 'pointer',
             fontSize: '0.7rem',
             color: '#9ca3af',
             padding: '0.5rem',
@@ -107,11 +122,17 @@ export function TemplateBodyVariantCard({
               if (file) handleImageUpload(file);
             }}
             style={{ display: 'none' }}
+            disabled={uploading}
           />
-          {variant.imageUrl ? (
+          {uploading ? (
+            <>
+              <Upload size={14} className="spin" style={{ color: '#38bdf8' }} />
+              <span style={{ color: '#38bdf8' }}>Convertendo WebP...</span>
+            </>
+          ) : variant.imageUrl ? (
             <>
               <Image size={14} style={{ color: '#34d399' }} />
-              <span style={{ color: '#34d399' }}>Imagem anexada</span>
+              <span style={{ color: '#34d399' }}>Imagem WebP anexada</span>
               <button
                 type="button"
                 onClick={(e) => {
