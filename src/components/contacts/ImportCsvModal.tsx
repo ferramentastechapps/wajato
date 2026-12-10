@@ -90,13 +90,13 @@ export function ImportCsvModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content">
+      <div className="modal-content" style={{ maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
         <div className="modal-header">
           <h3 className="modal-title">Importar Contatos via CSV</h3>
           <X className="modal-close" onClick={onClose} />
         </div>
-        <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div className="modal-body" style={{ overflowY: 'auto', flex: 1 }}>
             {csvError && (
               <div
                 style={{
