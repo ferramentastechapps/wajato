@@ -134,13 +134,20 @@ export async function recordSentChatMessage(
   data: unknown
 ) {
   const first = Array.isArray(data) ? data[0] : data;
+  const messageId = extractSentMessageId(first);
+  logger.info('[recordSentChatMessage] Gravando mensagem enviada', {
+    instanceName,
+    phone: formattedPhone,
+    messageId,
+    textLength: text.length,
+  });
   await recordChatMessage({
     instanceName,
     remoteJid: `${formattedPhone}@s.whatsapp.net`,
     phone: formattedPhone,
     fromMe: true,
     body: text,
-    messageId: extractSentMessageId(first),
+    messageId,
   });
 }
 
