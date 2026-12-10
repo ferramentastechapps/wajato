@@ -90,7 +90,7 @@ export function EditContactDetailModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: 540 }}>
+      <div className="modal-content" style={{ maxWidth: 540, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
         <div className="modal-header">
           <div
             style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
@@ -167,8 +167,8 @@ export function EditContactDetailModal({
         </div>
 
         {tab === 'info' && (
-          <form onSubmit={handleSubmit}>
-            <div className="modal-body">
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            <div className="modal-body" style={{ overflowY: 'auto', flex: 1 }}>
               <div className="form-group">
                 <label className="form-label">Nome (Opcional)</label>
                 <input
