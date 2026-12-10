@@ -123,7 +123,7 @@ export function ImportWhatsAppModal({
     <div className="modal-overlay" onClick={() => !waLoading && onClose()}>
       <div
         className="modal-content"
-        style={{ maxWidth: 580, width: '95%' }}
+        style={{ maxWidth: 580, width: '95%', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -189,7 +189,7 @@ export function ImportWhatsAppModal({
           ))}
         </div>
 
-        <div style={{ padding: '0 1.5rem' }}>
+        <div style={{ padding: '0 1.5rem', overflowY: 'auto', flex: 1, minHeight: 0 }}>
           {waError && (
             <div
               style={{
