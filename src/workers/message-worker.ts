@@ -150,14 +150,21 @@ async function dispatchAndFinalizeTemplateMessage(params: {
   } = params;
 
   const template = log.campaign.template;
-  const allVariants = [
-    template.body,
-    ...(template.bodyVariants || []),
-    ...(log.campaign.messageVariants || []),
+
+  // Build all variants with their images
+  const bodyVariantsMedia = Array.isArray(template.bodyVariantsMedia)
+    ? (template.bodyVariantsMedia as Array<{ text: string; imageUrl: string | null }>)
+    : [];
+
+  const allVariantsWithImages = [
+    { text: template.body, imageUrl: template.imageUrl },
+    ...bodyVariantsMedia,
+    ...(log.campaign.messageVariants || []).map(text => ({ text, imageUrl: null })),
   ];
-  const chosenVariantIndex = Math.floor(Math.random() * allVariants.length);
-  const chosenVariant = allVariants[chosenVariantIndex];
-  const messageText = formatMessageText(chosenVariant, {
+
+  const chosenVariantIndex = Math.floor(Math.random() * allVariantsWithImages.length);
+  const chosenVariantData = allVariantsWithImages[chosenVariantIndex];
+  const messageText = formatMessageText(chosenVariantData.text, {
     name: contactName,
     link: groupLink,
   });
@@ -190,7 +197,7 @@ async function dispatchAndFinalizeTemplateMessage(params: {
   const delivery = await dispatchMainMessageWithFallback({
     initialInstanceName,
     phone,
-    imageUrl: template.imageUrl,
+    imageUrl: chosenVariantData.imageUrl,
     messageText,
     messageLogId,
     campaignAllowedInstances,
@@ -207,7 +214,7 @@ async function dispatchAndFinalizeTemplateMessage(params: {
       activeInstanceName: delivery.activeInstanceName,
       sentMessageId: delivery.sentMessageId,
       chosenVariantIndex,
-      chosenVariant,
+      chosenVariant: chosenVariantData.text,
     });
   } else {
     await handleFailedMessageDelivery({

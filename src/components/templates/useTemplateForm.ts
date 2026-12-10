@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { logger } from '@/lib/logger';
-import type { Template } from './template-types';
+import type { Template, TemplateBodyVariantMedia } from './template-types';
 
 const DEFAULT_BODY =
   'Olá {{nome}},\n\nTemos novas promoções imperdíveis hoje! Clique no link abaixo para entrar no nosso grupo oficial:\n\n👉 {{link}}\n\nTe espero lá!';
@@ -19,6 +19,7 @@ interface TemplateEditorState {
   name: string;
   body: string;
   bodyVariants: string[];
+  bodyVariantsMedia: TemplateBodyVariantMedia[];
   imageUrl: string;
   imageUploadMode: 'upload' | 'url';
   enableHook: boolean;
@@ -37,6 +38,7 @@ function createInitialEditorState(): TemplateEditorState {
     name: '',
     body: '',
     bodyVariants: [],
+    bodyVariantsMedia: [],
     imageUrl: '',
     imageUploadMode: 'upload',
     enableHook: false,
@@ -66,12 +68,18 @@ function createEditEditorState(tmpl: Template): TemplateEditorState {
       ? tmpl.hookVariants
       : [];
 
+  // Migrate old bodyVariants to bodyVariantsMedia if needed
+  const bodyVariantsMedia = Array.isArray(tmpl.bodyVariantsMedia) && tmpl.bodyVariantsMedia.length > 0
+    ? tmpl.bodyVariantsMedia
+    : (Array.isArray(tmpl.bodyVariants) ? tmpl.bodyVariants.map(text => ({ text, imageUrl: null })) : []);
+
   return {
     showEditor: true,
     editingTemplateId: tmpl.id,
     name: tmpl.name,
     body: tmpl.body,
     bodyVariants: Array.isArray(tmpl.bodyVariants) ? tmpl.bodyVariants : [],
+    bodyVariantsMedia,
     imageUrl: tmpl.imageUrl || '',
     imageUploadMode: isExternalUrl ? 'url' : 'upload',
     enableHook: Boolean(tmpl.enableHook),
@@ -88,15 +96,18 @@ function buildTemplatePayload(editor: TemplateEditorState) {
   const cleanHookVariants = editor.hookVariants
     .map((v) => v.trim())
     .filter((v) => v.length > 0);
-  const cleanBodyVariants = editor.bodyVariants
-    .map((v) => v.trim())
-    .filter((v) => v.length > 0);
+  const cleanBodyVariantsMedia = editor.bodyVariantsMedia
+    .map((v) => ({ text: v.text.trim(), imageUrl: v.imageUrl || null }))
+    .filter((v) => v.text.length > 0);
+  // Keep bodyVariants for backward compat (extract text only)
+  const cleanBodyVariants = cleanBodyVariantsMedia.map(v => v.text);
 
   return {
     id: editor.editingTemplateId,
     name: editor.name,
     body: editor.body,
     bodyVariants: cleanBodyVariants,
+    bodyVariantsMedia: cleanBodyVariantsMedia,
     imageUrl: editor.imageUrl || null,
     enableHook: editor.enableHook,
     hookMessage: editor.enableHook ? editor.hookMessage.trim() : null,
@@ -218,6 +229,8 @@ export function useTemplateForm() {
     setBody: (v: React.SetStateAction<string>) => setField('body', v),
     setBodyVariants: (v: React.SetStateAction<string[]>) =>
       setField('bodyVariants', v),
+    setBodyVariantsMedia: (v: React.SetStateAction<TemplateBodyVariantMedia[]>) =>
+      setField('bodyVariantsMedia', v),
     setImageUrl: (v: React.SetStateAction<string>) => setField('imageUrl', v),
     setImageUploadMode: (v: React.SetStateAction<'upload' | 'url'>) =>
       setField('imageUploadMode', v),

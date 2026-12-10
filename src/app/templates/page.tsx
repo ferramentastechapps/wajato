@@ -133,17 +133,17 @@ function TemplateEditorCard({ f }: { f: TemplateFormState }) {
         <TemplateBodyVariantsSection
           body={f.body}
           onBodyChange={f.setBody}
-          bodyVariants={f.bodyVariants}
-          onAddVariant={() => f.setBodyVariants((prev) => [...prev, ''])}
+          bodyVariantsMedia={f.bodyVariantsMedia}
+          onAddVariant={() => f.setBodyVariantsMedia((prev) => [...prev, { text: '', imageUrl: null }])}
           onVariantChange={(idx, val) =>
-            f.setBodyVariants((prev) => {
+            f.setBodyVariantsMedia((prev) => {
               const next = [...prev];
               next[idx] = val;
               return next;
             })
           }
           onRemoveVariant={(idx) => {
-            f.setBodyVariants((prev) => prev.filter((_, i) => i !== idx));
+            f.setBodyVariantsMedia((prev) => prev.filter((_, i) => i !== idx));
             f.setPreviewBodyIdx(0);
           }}
           onVariantFocus={f.setPreviewBodyIdx}
@@ -219,7 +219,7 @@ export default function TemplatesPage() {
         {f.showEditor && (
           <TemplateWhatsAppPreview
             body={f.body}
-            bodyVariants={f.bodyVariants}
+            bodyVariantsMedia={f.bodyVariantsMedia}
             imageUrl={f.imageUrl}
             enableHook={f.enableHook}
             hookMessage={f.hookMessage}

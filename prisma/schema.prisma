@@ -65,20 +65,21 @@ model ContactGroup {
 }
 
 model Template {
-  id                String     @id @default(uuid())
-  name              String
-  body              String
-  imageUrl          String?
-  enableHook        Boolean    @default(false)
-  hookMessage       String?
-  hookVariants      String[]   @default([])
-  hookMode          String     @default("ON_REPLY")
-  hookDelay         Int        @default(15)
-  bodyVariants      String[]   @default([])
-  createdAt         DateTime   @default(now())
-  updatedAt         DateTime   @updatedAt
-  followUpCampaigns Campaign[] @relation("CampaignFollowUpTemplate")
-  campaigns         Campaign[] @relation("CampaignMainTemplate")
+  id                 String     @id @default(uuid())
+  name               String
+  body               String
+  imageUrl           String?
+  enableHook         Boolean    @default(false)
+  hookMessage        String?
+  hookVariants       String[]   @default([])
+  hookMode           String     @default("ON_REPLY")
+  hookDelay          Int        @default(15)
+  bodyVariants       String[]   @default([])
+  bodyVariantsMedia  Json       @default("[]")
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+  followUpCampaigns  Campaign[] @relation("CampaignFollowUpTemplate")
+  campaigns          Campaign[] @relation("CampaignMainTemplate")
 }
 
 model Campaign {

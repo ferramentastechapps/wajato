@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { X } from 'lucide-react';
+import { Image, Upload, X } from 'lucide-react';
+import type { TemplateBodyVariantMedia } from './template-types';
 
 export function TemplateBodyVariantCard({
   index,
@@ -11,11 +12,25 @@ export function TemplateBodyVariantCard({
   onVariantFocus,
 }: {
   index: number;
-  variant: string;
-  onVariantChange: (index: number, val: string) => void;
+  variant: TemplateBodyVariantMedia;
+  onVariantChange: (index: number, val: TemplateBodyVariantMedia) => void;
   onRemoveVariant: (index: number) => void;
   onVariantFocus: (idx: number) => void;
 }) {
+  const handleImageUpload = async (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const res = await fetch('/api/uploads', { method: 'POST', body: formData });
+      if (res.ok) {
+        const data = await res.json();
+        onVariantChange(index, { ...variant, imageUrl: data.url });
+      }
+    } catch (err) {
+      console.error('Upload failed', err);
+    }
+  };
+
   return (
     <div
       style={{
@@ -65,13 +80,72 @@ export function TemplateBodyVariantCard({
           <X size={13} /> Remover
         </button>
       </div>
+
+      {/* Image upload */}
+      <div style={{ marginBottom: '0.5rem' }}>
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            cursor: 'pointer',
+            fontSize: '0.7rem',
+            color: '#9ca3af',
+            padding: '0.5rem',
+            border: '1px dashed rgba(52,211,153,0.2)',
+            borderRadius: '6px',
+            background: variant.imageUrl
+              ? 'rgba(52,211,153,0.05)'
+              : 'rgba(0,0,0,0.1)',
+          }}
+        >
+          <input
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) handleImageUpload(file);
+            }}
+            style={{ display: 'none' }}
+          />
+          {variant.imageUrl ? (
+            <>
+              <Image size={14} style={{ color: '#34d399' }} />
+              <span style={{ color: '#34d399' }}>Imagem anexada</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onVariantChange(index, { ...variant, imageUrl: null });
+                }}
+                style={{
+                  marginLeft: 'auto',
+                  background: 'none',
+                  border: 'none',
+                  color: '#ef4444',
+                  cursor: 'pointer',
+                  fontSize: '0.65rem',
+                }}
+              >
+                Remover
+              </button>
+            </>
+          ) : (
+            <>
+              <Upload size={14} />
+              <span>Anexar imagem (opcional)</span>
+            </>
+          )}
+        </label>
+      </div>
+
       <textarea
         className="input-control"
         rows={6}
         placeholder={`Versão alternativa ${index + 2} do texto...\n\nUse {{nome}}, {{link}} e Spintax {op1|op2} para personalizar.`}
-        value={variant}
+        value={variant.text}
         onChange={(e) => {
-          onVariantChange(index, e.target.value);
+          onVariantChange(index, { ...variant, text: e.target.value });
           onVariantFocus(index + 1);
         }}
         onFocus={() => onVariantFocus(index + 1)}

@@ -106,7 +106,7 @@ function HookPreviewSequence({
 
 export function TemplateWhatsAppPreview({
   body,
-  bodyVariants,
+  bodyVariantsMedia,
   imageUrl,
   enableHook,
   hookMessage,
@@ -119,7 +119,7 @@ export function TemplateWhatsAppPreview({
   onPreviewBodyIdxChange,
 }: {
   body: string;
-  bodyVariants: string[];
+  bodyVariantsMedia: { text: string; imageUrl: string | null }[];
   imageUrl: string;
   enableHook: boolean;
   hookMessage: string;
@@ -139,16 +139,17 @@ export function TemplateWhatsAppPreview({
   }, [hookMessage, hookVariants]);
 
   const allBodyOptions = useMemo(() => {
-    const list = [body, ...bodyVariants].filter((b) =>
-      Boolean(b && b.trim().length > 0)
-    );
-    return list.length > 0 ? list : [body || ''];
-  }, [body, bodyVariants]);
+    // First option is always main body + main imageUrl
+    const mainOption = { text: body, imageUrl };
+    // Then variants from bodyVariantsMedia
+    const variants = bodyVariantsMedia.filter((v) => v.text && v.text.trim().length > 0);
+    return [mainOption, ...variants];
+  }, [body, imageUrl, bodyVariantsMedia]);
 
   const currentHookPreview =
     allHookOptions[previewHookIdx % allHookOptions.length] || '';
-  const currentBodyPreview =
-    allBodyOptions[previewBodyIdx % Math.max(1, allBodyOptions.length)] || '';
+  const currentBodyOption =
+    allBodyOptions[previewBodyIdx % Math.max(1, allBodyOptions.length)] || { text: '', imageUrl: null };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -212,10 +213,10 @@ export function TemplateWhatsAppPreview({
           )}
 
           <div className="wa-message" style={{ width: '100%' }}>
-            {imageUrl && (
+            {currentBodyOption.imageUrl && (
               <div className="wa-message-media">
                 <img
-                  src={imageUrl}
+                  src={currentBodyOption.imageUrl}
                   alt="Preview Media"
                   className="wa-message-image"
                   onError={(e) => {
@@ -226,7 +227,7 @@ export function TemplateWhatsAppPreview({
             )}
 
             <div style={{ wordBreak: 'break-word' }}>
-              {formatBodyPreview(currentBodyPreview) || (
+              {formatBodyPreview(currentBodyOption.text) || (
                 <span style={{ color: '#8696a0', fontStyle: 'italic' }}>
                   Mensagem vazia...
                 </span>

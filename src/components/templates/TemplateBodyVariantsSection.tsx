@@ -3,6 +3,7 @@
 import React from 'react';
 import { Link as LinkIcon, Plus, Shuffle, User } from 'lucide-react';
 import { TemplateBodyVariantCard } from './TemplateBodyVariantCard';
+import type { TemplateBodyVariantMedia } from './template-types';
 
 function MainBodyField({
   body,
@@ -99,15 +100,15 @@ function MainBodyField({
 }
 
 function BodyVariantsPanel({
-  bodyVariants,
+  bodyVariantsMedia,
   onAddVariant,
   onVariantChange,
   onRemoveVariant,
   onVariantFocus,
 }: {
-  bodyVariants: string[];
+  bodyVariantsMedia: TemplateBodyVariantMedia[];
   onAddVariant: () => void;
-  onVariantChange: (index: number, val: string) => void;
+  onVariantChange: (index: number, val: TemplateBodyVariantMedia) => void;
   onRemoveVariant: (index: number) => void;
   onVariantFocus: (idx: number) => void;
 }) {
@@ -125,7 +126,7 @@ function BodyVariantsPanel({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
-          marginBottom: bodyVariants.length > 0 ? '1rem' : '0',
+          marginBottom: bodyVariantsMedia.length > 0 ? '1rem' : '0',
           gap: '1rem',
         }}
       >
@@ -153,7 +154,7 @@ function BodyVariantsPanel({
               }}
             >
               Variações do Texto Principal
-              {bodyVariants.length > 0 && (
+              {bodyVariantsMedia.length > 0 && (
                 <span
                   style={{
                     background: 'rgba(52,211,153,0.15)',
@@ -164,7 +165,7 @@ function BodyVariantsPanel({
                     fontWeight: 700,
                   }}
                 >
-                  {bodyVariants.length + 1} versões
+                  {bodyVariantsMedia.length + 1} versões
                 </span>
               )}
             </h4>
@@ -199,7 +200,7 @@ function BodyVariantsPanel({
         </button>
       </div>
 
-      {bodyVariants.length === 0 ? (
+      {bodyVariantsMedia.length === 0 ? (
         <div
           style={{
             textAlign: 'center',
@@ -223,7 +224,7 @@ function BodyVariantsPanel({
         <div
           style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
         >
-          {bodyVariants.map((variant, index) => (
+          {bodyVariantsMedia.map((variant, index) => (
             <TemplateBodyVariantCard
               key={index}
               index={index}
@@ -242,7 +243,7 @@ function BodyVariantsPanel({
 export function TemplateBodyVariantsSection({
   body,
   onBodyChange,
-  bodyVariants,
+  bodyVariantsMedia,
   onAddVariant,
   onVariantChange,
   onRemoveVariant,
@@ -254,9 +255,9 @@ export function TemplateBodyVariantsSection({
 }: {
   body: string;
   onBodyChange: (val: string) => void;
-  bodyVariants: string[];
+  bodyVariantsMedia: TemplateBodyVariantMedia[];
   onAddVariant: () => void;
-  onVariantChange: (index: number, val: string) => void;
+  onVariantChange: (index: number, val: TemplateBodyVariantMedia) => void;
   onRemoveVariant: (index: number) => void;
   onVariantFocus: (idx: number) => void;
   enableHook: boolean;
@@ -275,7 +276,7 @@ export function TemplateBodyVariantsSection({
         onInjectVariable={onInjectVariable}
       />
       <BodyVariantsPanel
-        bodyVariants={bodyVariants}
+        bodyVariantsMedia={bodyVariantsMedia}
         onAddVariant={onAddVariant}
         onVariantChange={onVariantChange}
         onRemoveVariant={onRemoveVariant}
