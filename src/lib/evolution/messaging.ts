@@ -137,6 +137,12 @@ export async function sendMediaMessage(
       { headers: { apikey: token } }
     );
     await registerSentMessage(goRes.data);
+    await recordSentChatMessage(
+      instanceName,
+      formattedPhone,
+      caption || '[Mídia]',
+      goRes.data
+    );
     return goRes.data;
   } catch (goErr: unknown) {
     throwNon404EvolutionError(goErr, 'Falha ao enviar mídia');
@@ -154,6 +160,12 @@ export async function sendMediaMessage(
       }
     );
     await registerSentMessage(response.data);
+    await recordSentChatMessage(
+      instanceName,
+      formattedPhone,
+      caption || '[Mídia]',
+      response.data
+    );
     return response.data;
   } catch (error: unknown) {
     logger.error(
