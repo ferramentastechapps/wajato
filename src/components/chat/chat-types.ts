@@ -21,6 +21,7 @@ export interface Chat {
   value?: number;
   optOut?: boolean;
   chatbotPausedUntil?: string | null;
+  hasReplied?: boolean;
 }
 
 export interface MessageContent {

@@ -65,6 +65,7 @@ export function ChatSidebar({
           (!c.chatbotPausedUntil || new Date(c.chatbotPausedUntil) < now)
       );
     }
+    if (filter === 'replied') list = list.filter((c) => c.hasReplied);
     return list;
   }, [chats, search, filter]);
 

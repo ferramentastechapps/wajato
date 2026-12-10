@@ -5,7 +5,7 @@ import { AlertCircle, CircleDot, Loader2, Search, X } from 'lucide-react';
 import { CHAT_COLORS } from './chat-styles';
 import type { WhatsAppInstance } from './chat-types';
 
-export type ChatFilter = 'all' | 'unread' | 'groups' | 'ai';
+export type ChatFilter = 'all' | 'unread' | 'groups' | 'ai' | 'replied';
 
 export function ChatSidebarHeader({
   instances,
@@ -260,6 +260,7 @@ export function ChatSidebarHeader({
             { id: 'unread', label: 'Não lidas', count: unreadCount },
             { id: 'groups', label: 'Grupos' },
             { id: 'ai', label: 'IA Ativa' },
+            { id: 'replied', label: 'Responderam' },
           ] as Array<{ id: ChatFilter; label: string; count?: number }>
         ).map((tab) => (
           <button

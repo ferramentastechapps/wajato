@@ -89,3 +89,16 @@ export async function createWhatsAppStatusRecord(data: {
 }) {
   return prisma.whatsAppStatus.create({ data });
 }
+
+export async function findPhonesWithReplies(
+  normalizedPhones: string[]
+): Promise<string[]> {
+  const contacts = await prisma.contact.findMany({
+    where: {
+      phone: { in: normalizedPhones },
+      logs: { some: { repliedAt: { not: null } } },
+    },
+    select: { phone: true },
+  });
+  return contacts.map((c) => c.phone);
+}

@@ -1,6 +1,7 @@
 import type { NormalizedChatItem } from '@/lib/chat-chats-helper';
 import {
   findContactsByPhonesForChat,
+  findPhonesWithReplies,
   upsertMissingContactNamesForChat,
 } from '@/lib/repositories/chat-repository';
 
@@ -73,6 +74,10 @@ export async function enrichAndSortChats(
     contactMap.set(c.phone, c);
   }
 
+  // Busca contatos que responderam (MessageLog.repliedAt != null)
+  const repliedPhones = await findPhonesWithReplies(normalizedPhones);
+  const repliedSet = new Set(repliedPhones);
+
   const contactsToUpsert = uniqueMappedChats
     .filter(
       (c) =>
@@ -114,6 +119,8 @@ export async function enrichAndSortChats(
         }
       : null;
 
+    const hasReplied = c.phoneNumber ? repliedSet.has(c.phoneNumber) : false;
+
     return {
       id: c.id,
       name: finalName,
@@ -126,6 +133,7 @@ export async function enrichAndSortChats(
         c.instanceName ||
         (requestedInstanceName !== 'all' ? requestedInstanceName : undefined),
       crm,
+      hasReplied,
     };
   });
 

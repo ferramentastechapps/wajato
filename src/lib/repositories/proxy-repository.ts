@@ -2,9 +2,25 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
 export async function listProxies() {
-  return prisma.proxy.findMany({
+  const proxies = await prisma.proxy.findMany({
     orderBy: [{ isActive: 'desc' }, { inUse: 'asc' }, { createdAt: 'asc' }],
   });
+
+  // Busca chips usando proxies
+  const instances = await prisma.whatsAppInstance.findMany({
+    where: { proxy: { not: null } },
+    select: { proxy: true },
+  });
+
+  const usedProxyUrls = new Set(
+    instances.map((i) => i.proxy).filter((p): p is string => Boolean(p))
+  );
+
+  // Recalcula inUse baseado no uso real
+  return proxies.map((p) => ({
+    ...p,
+    inUse: usedProxyUrls.has(p.url),
+  }));
 }
 
 export async function createProxiesBatch(urls: string[]) {
