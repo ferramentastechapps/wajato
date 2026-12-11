@@ -231,7 +231,16 @@ async function dispatchAndFinalizeTemplateMessage(params: {
 const worker = new Worker(
   'message-queue',
   async (job: Job<MessageJobData>) => {
-    await processCampaignSendJob(job.data);
+    try {
+      await processCampaignSendJob(job.data);
+    } catch (err: unknown) {
+      if (!(err instanceof Error) || err.name !== 'NoChipAvailableError') throw err;
+      // Chips bloqueados por falta de resposta: espera em vez de marcar FAILED
+      logger.warn('[Worker] Nenhum chip livre (limite sem resposta). Reagendando em 15 min.', {
+        messageLogId: job.data.messageLogId,
+      });
+      await queueMessage(job.data, 15 * 60_000);
+    }
   },
   {
     connection: redisConfiguration,

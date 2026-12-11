@@ -182,7 +182,8 @@ export async function checkCampaignDegradation(
       where: {
         campaignId,
         status: { in: ['SENT', 'FAILED', 'DELIVERED', 'READ'] },
-        error: { notIn: nonTechnicalErrors },
+        // NOT IN exclui error NULL no SQL; sem isso os envios bem-sucedidos somem da conta
+        OR: [{ error: null }, { error: { notIn: nonTechnicalErrors } }],
       },
       select: { status: true, error: true },
     });

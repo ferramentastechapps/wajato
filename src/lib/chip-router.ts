@@ -160,10 +160,12 @@ export async function getNextWhatsAppInstance(
     });
 
     if (activeInstances.length === 0) {
-      logger.warn(
-        `[ChipRouter] Todos os chips conectados atingiram o limite de mensagens sem resposta. Usando fallback padrão: ${DEFAULT_INSTANCE}`
+      // Não cair no DEFAULT_INSTANCE: ele não existe na Evolution e devolve "not authorized"
+      const err = new Error(
+        'Todos os chips conectados atingiram o limite de mensagens sem resposta.'
       );
-      return DEFAULT_INSTANCE;
+      err.name = 'NoChipAvailableError';
+      throw err;
     }
 
     const { selected, currentHourBRT } =
