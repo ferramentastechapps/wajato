@@ -17,6 +17,8 @@ const PANEL_TIMEOUT_MS = 20000;
 
 export interface TrialPanelConfig {
   plusUrl?: string;
+  /** Código do servidor exibido no lugar do DNS (apps tipo Zuxo). Padrão: slim */
+  serverCode?: string;
   smartplayBase?: string;
   smartplayServers?: Array<{
     name: string;
@@ -268,14 +270,16 @@ function composeTrialMessage(
     expiresAtFormatted?: string;
     payUrl?: string;
   },
-  hideDns = false
+  hideDns = false,
+  serverCode?: string
 ): string {
-  const lines = [
-    '✅ *Seu teste grátis está liberado!*',
-    '',
+  const lines = ['✅ *Seu teste grátis está liberado!*', ''];
+  // Apps sem DNS (Zuxo) logam pelo código do servidor
+  if (hideDns && serverCode) lines.push(`🔢 *Código:* \`${serverCode}\``);
+  lines.push(
     `👤 *Usuário:* \`${trial.username}\``,
-    `🔑 *Senha:* \`${trial.password}\``,
-  ];
+    `🔑 *Senha:* \`${trial.password}\``
+  );
   if (trial.dns && !hideDns) lines.push(`🌐 *URL / DNS:* \`${trial.dns}\``);
   const expiry = formatExpiry(trial);
   if (expiry) lines.push(`⏳ *Válido até:* ${expiry}`);
@@ -296,6 +300,7 @@ export async function createTrialViaPanelLinks(
   if (!panelConfig) return null;
 
   const hideDns = /zuxo/i.test(deviceInput);
+  const serverCode = panelConfig.serverCode || 'slim';
 
   if (isPlusRoute(deviceInput)) {
     if (!panelConfig.plusUrl) return null;
@@ -304,7 +309,7 @@ export async function createTrialViaPanelLinks(
       ? {
           ...trial,
           panel: 'Painel Plus',
-          reply: composeTrialMessage(trial, hideDns),
+          reply: composeTrialMessage(trial, hideDns, serverCode),
         }
       : null;
   }
@@ -326,7 +331,7 @@ export async function createTrialViaPanelLinks(
         ...trial,
         panel: 'SmartPlay',
         server: server.name,
-        reply: composeTrialMessage(trial, hideDns),
+        reply: composeTrialMessage(trial, hideDns, serverCode),
       };
     }
   }
