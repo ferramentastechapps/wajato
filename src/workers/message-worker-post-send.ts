@@ -201,6 +201,33 @@ export async function handleFailedMessageDelivery(params: {
     return;
   }
 
+  // Número sem WhatsApp: marca o contato como o pre-flight faz, sem contar como falha técnica
+  if (/not registered on whatsapp|not on whatsapp|no lid found/i.test(lastErrorMsg)) {
+    const contact = await prisma.contact.findUnique({
+      where: { id: contactId },
+      select: { tags: true },
+    });
+    const tags = contact?.tags || [];
+    await prisma.contact.update({
+      where: { id: contactId },
+      data: {
+        tags: tags.includes('sem-whatsapp') ? tags : [...tags, 'sem-whatsapp'],
+        optOut: true,
+        optOutAt: new Date(),
+      },
+    });
+    await prisma.messageLog.update({
+      where: { id: messageLogId },
+      data: {
+        status: 'FAILED',
+        error: 'Número de telefone não possui conta ativa no WhatsApp',
+      },
+    });
+    await checkAndUpdateCampaignStatus(campaignId);
+    await scheduleNextInCampaign(campaignId, 2000);
+    return;
+  }
+
   await prisma.messageLog.update({
     where: { id: messageLogId },
     data: { status: 'FAILED', error: lastErrorMsg },
