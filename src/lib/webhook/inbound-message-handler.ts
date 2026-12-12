@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { notifyNewInboundMessage } from '@/lib/push';
 import { prisma } from '@/lib/prisma';
 import { lidResolver } from '@/lib/lid-resolver';
 import {
@@ -118,6 +119,14 @@ async function dispatchVerifiedInboundMessage(params: {
 
   if ((isDirectMessage || isLidMessage) && phone) {
     await upsertInboundContact({ phone, pushName, instanceName });
+    if (!flags.isFromMe && messageText) {
+      await notifyNewInboundMessage({
+        instanceName: instanceName || 'unknown',
+        phone,
+        pushName,
+        body: messageText,
+      });
+    }
   }
   if (!messageText && !isGroupMessage) return;
 

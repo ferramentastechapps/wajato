@@ -41,17 +41,25 @@ export interface PushSubscriptionInput {
 }
 
 export async function savePushSubscription(
-  _userId: string,
-  _sub: PushSubscriptionInput,
-  _userAgent?: string | null
+  userId: string,
+  sub: PushSubscriptionInput,
+  userAgent?: string | null
 ): Promise<void> {
-  // TODO: schema não tem model PushSubscription ainda
-  // await prisma.pushSubscription.upsert(...)
+  const data = {
+    userId,
+    p256dh: sub.keys.p256dh,
+    auth: sub.keys.auth,
+    userAgent: userAgent || null,
+  };
+  await prisma.pushSubscription.upsert({
+    where: { endpoint: sub.endpoint },
+    update: data,
+    create: { endpoint: sub.endpoint, ...data },
+  });
 }
 
-export async function removePushSubscription(_endpoint: string): Promise<void> {
-  // TODO: schema não tem model PushSubscription ainda
-  // await prisma.pushSubscription.deleteMany(...)
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  await prisma.pushSubscription.deleteMany({ where: { endpoint } });
 }
 
 interface PushPayload {
@@ -61,11 +69,28 @@ interface PushPayload {
   tag?: string;
 }
 
-async function sendToAllSubscriptions(_payload: PushPayload): Promise<void> {
+async function sendToAllSubscriptions(payload: PushPayload): Promise<void> {
   if (!isPushConfigured()) return;
-  // TODO: schema não tem model PushSubscription ainda
-  // const subs = await prisma.pushSubscription.findMany();
-  // await Promise.allSettled(subs.map(...))
+  const subs = await prisma.pushSubscription.findMany();
+  const body = JSON.stringify(payload);
+  await Promise.allSettled(
+    subs.map(async (s) => {
+      try {
+        await sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          body
+        );
+      } catch (err: unknown) {
+        const status = (err as { statusCode?: number })?.statusCode;
+        // 404/410: aparelho desinstalou ou revogou a permissão
+        if (status === 404 || status === 410) {
+          await removePushSubscription(s.endpoint);
+          return;
+        }
+        logger.warn('[Push] Falha ao enviar push', { status });
+      }
+    })
+  );
 }
 
 // ─── Notificação de nova mensagem de cliente ────────────────────────────────
