@@ -22,6 +22,19 @@ import {
   buildCompanyKnowledgeSection,
 } from './company-and-rules';
 import { buildChatHistoryPrompt } from './history-prompt';
+import { sendSystemAlert } from '../system-alert';
+import { replaceCheckoutLinks } from './checkout-link';
+
+// A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
+async function fixCheckoutLinksForPhone(phone: string, text: string): Promise<string> {
+  if (!/painelplus\.site\/#\/checkout\//i.test(text)) return text;
+  const sub = await prisma.subscription.findFirst({
+    where: { phone: phone.replace(/\D/g, ''), payUrl: { not: null } },
+    orderBy: { createdAt: 'desc' },
+    select: { payUrl: true },
+  });
+  return sub?.payUrl ? replaceCheckoutLinks(text, sub.payUrl) : text;
+}
 
 const HUMAN_EMULATION_RULES = `
 [REGRAS CRÍTICAS DE COMPORTAMENTO - SIGA RIGOROSAMENTE]:
@@ -33,6 +46,9 @@ const HUMAN_EMULATION_RULES = `
    - Use emojis de forma moderada e natural (ex: 👍, 😊, 😉).
    - Não use listas numeradas formais ou bullet points a menos que o cliente peça. Fale como uma pessoa conversando no WhatsApp.
    - Evite respostas longas ou formais demais. Seja objetivo e prestativo.
+5. NUNCA passe número de telefone do dono ou de qualquer responsável para o cliente.
+   Se você não conseguir resolver (erro, link que não abre, pagamento recusado, dúvida que você não sabe) ou o cliente pedir para falar com uma pessoa/atendente, escreva uma frase curta dizendo que vai chamar um atendente da equipe e inclua no FINAL a tag [[SIGMA_ACTION:HUMAN_HANDOFF:<motivo curto>]]. O sistema avisa o atendente. Nunca mencione a tag.
+6. Links de pagamento/renovação: copie EXATAMENTE como apareceram antes na conversa, sem acrescentar nada.
 `;
 
 interface OpenAiCompatPayload {
@@ -167,13 +183,30 @@ async function sendRequestedMediaAssets(params: {
   }
 }
 
+async function notifyHumanHandoff(
+  phone: string,
+  contactName: string | null,
+  reason: string,
+  clientText: string
+): Promise<void> {
+  await sendSystemAlert(
+    `🙋 *Cliente precisa de atendente humano*\n\n` +
+      `👤 ${contactName || 'Sem nome'} — wa.me/${phone.replace(/\D/g, '')}\n` +
+      `📝 Motivo: ${reason || 'não informado'}\n` +
+      `💬 Última mensagem: "${clientText}"`
+  );
+}
+
 async function runSigmaActionFromMatches(
   actions: RegExpMatchArray[],
   phone: string,
-  trialPanelConfig?: string | null
+  trialPanelConfig: string | null | undefined,
+  handoff: { contactName: string | null; clientText: string; hasText: boolean }
 ): Promise<string> {
   const mainAction = actions.find((a) =>
-    ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC'].includes(a[1].toUpperCase())
+    ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC', 'HUMAN_HANDOFF'].includes(
+      a[1].toUpperCase()
+    )
   );
   if (!mainAction) return '';
 
@@ -188,6 +221,13 @@ async function runSigmaActionFromMatches(
   }
   if (actionType === 'RESYNC') {
     return (await resyncCustomer(phone)).message;
+  }
+  if (actionType === 'HUMAN_HANDOFF') {
+    await notifyHumanHandoff(phone, handoff.contactName, actionParam, handoff.clientText);
+    // A IA já escreveu o aviso ao cliente; só cobre o caso de vir só a tag.
+    return handoff.hasText
+      ? ''
+      : 'Vou chamar um atendente da equipe pra te ajudar, ele já te responde por aqui 😊';
   }
   return '';
 }
@@ -304,11 +344,14 @@ export async function runChatbotAiResponse(params: {
   );
   if (!aiResponse) return;
 
-  const { cleanResponse, actions } = parseAiReplyAndActions(aiResponse);
+  const parsed = parseAiReplyAndActions(aiResponse);
+  const actions = parsed.actions;
+  const cleanResponse = await fixCheckoutLinksForPhone(phone, parsed.cleanResponse);
   const actionResult = await runSigmaActionFromMatches(
     actions,
     phone,
-    config.trialPanelConfig
+    config.trialPanelConfig,
+    { contactName, clientText: text, hasText: Boolean(cleanResponse) }
   );
   const mediaAssets = extractMediaAssets(actions);
   const mediaBeforeResult =
