@@ -25,7 +25,7 @@ export default function ChatPage() {
 
   const [selChat, setSelChat] = useState<Chat | null>(null);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'ai'>(
+  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'ai' | 'replied'>(
     'all'
   );
   const [showEmoji, setShowEmoji] = useState(false);

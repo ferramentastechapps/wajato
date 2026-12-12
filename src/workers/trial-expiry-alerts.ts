@@ -107,7 +107,10 @@ ${renewalLink}`;
       await sendSystemAlert(`🔔 *Alertas de Testes CineON*\n\n${summary.join('\n')}`);
     }
   } catch (error: unknown) {
-    logger.error('[TrialAlerts] Erro ao enviar alertas:', error);
+    logger.error(
+      '[TrialAlerts] Erro ao enviar alertas:',
+      error instanceof Error ? error : { error: String(error) }
+    );
   }
 }
 

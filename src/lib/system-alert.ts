@@ -46,7 +46,10 @@ export async function sendSystemAlert(message: string): Promise<boolean> {
     logger.info('[SystemAlert] Alerta enviado ao dono', { ownerPhone, instance });
     return true;
   } catch (error: unknown) {
-    logger.error('[SystemAlert] Erro ao enviar alerta ao dono', error);
+    logger.error(
+      '[SystemAlert] Erro ao enviar alerta ao dono',
+      error instanceof Error ? error : { error: String(error) }
+    );
     return false;
   }
 }

@@ -395,6 +395,7 @@ model Company {
   toneOfVoice       String?
   aiInstructions    String?
   isDefault         Boolean            @default(false)
+  ownerAlertPhone   String?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   campaigns         Campaign[]

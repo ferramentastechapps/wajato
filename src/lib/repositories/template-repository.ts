@@ -11,7 +11,7 @@ export async function upsertTemplateRecord(input: {
   name: string;
   body: string;
   bodyVariants?: string[];
-  bodyVariantsMedia?: Array<{ text: string; imageUrl: string | null }>;
+  bodyVariantsMedia?: Array<{ text: string; imageUrl?: string | null }>;
   imageUrl?: string | null;
   enableHook?: boolean;
   hookMessage?: string | null;
