@@ -82,6 +82,8 @@ async function upsertTrialSubscriptionRecord(
         payUrl: input.payUrl ?? existing.payUrl,
         status: 'trial',
         warnedAt: null,
+        alertSentAt: null,
+        expiryNoticeSentAt: null,
       },
     });
     return;

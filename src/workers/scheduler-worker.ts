@@ -15,6 +15,7 @@ import {
   syncWhatsAppInstancesWithEvolution,
   monitorUnhealthyChips,
 } from './scheduler-healers';
+import { startTrialExpiryAlertsLoop } from './trial-expiry-alerts';
 
 logger.info('Worker de agendamento de campanhas (Scheduler) iniciado.');
 
@@ -45,12 +46,20 @@ scheduleDailyUtcTask(12, 5, 'Avisos de vencimento', async () => {
 });
 
 // Cron diário 09:30 BRT (12:30 UTC): atualizar localização de proxies
-scheduleDailyUtcTask(12, 30, 'Atualização de localização de proxies', async () => {
-  const { updateProxiesLocation } = await import('../lib/proxy-location-updater');
-  logger.info('[Scheduler] Iniciando atualização de localização de proxies...');
-  await updateProxiesLocation();
-  logger.info('[Scheduler] ✅ Localização de proxies atualizada.');
-});
+scheduleDailyUtcTask(
+  12,
+  30,
+  'Atualização de localização de proxies',
+  async () => {
+    const { updateProxiesLocation } =
+      await import('../lib/proxy-location-updater');
+    logger.info(
+      '[Scheduler] Iniciando atualização de localização de proxies...'
+    );
+    await updateProxiesLocation();
+    logger.info('[Scheduler] ✅ Localização de proxies atualizada.');
+  }
+);
 
 healStuckWarmupCampaigns().catch((err) =>
   logger.error(
@@ -76,11 +85,14 @@ setInterval(syncWhatsAppInstancesWithEvolution, 60_000);
 monitorUnhealthyChips().catch((err) =>
   logger.error('[Scheduler] Erro no monitoramento inicial de chips:', err)
 );
-setInterval(() => {
-  monitorUnhealthyChips().catch((err) =>
-    logger.error('[Scheduler] Erro no monitoramento de chips:', err)
-  );
-}, 30 * 60 * 1000);
+setInterval(
+  () => {
+    monitorUnhealthyChips().catch((err) =>
+      logger.error('[Scheduler] Erro no monitoramento de chips:', err)
+    );
+  },
+  30 * 60 * 1000
+);
 
 runProxySelfHealer().catch((err) =>
   logger.error('[Scheduler] Erro na verificação inicial de proxies:', err)
@@ -99,3 +111,5 @@ setInterval(
   },
   5 * 60 * 1000
 );
+
+startTrialExpiryAlertsLoop();

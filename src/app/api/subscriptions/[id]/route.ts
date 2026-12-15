@@ -77,6 +77,8 @@ function buildSubscriptionUpdateInput(
     data.expiresAt = expiresAt;
     if (expiresAt.getTime() !== existingExpiresAt.getTime()) {
       data.warnedAt = null;
+      data.alertSentAt = null;
+      data.expiryNoticeSentAt = null;
     }
   }
 
