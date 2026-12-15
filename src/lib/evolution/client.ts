@@ -4,6 +4,7 @@ import { sentMessagesCache } from '../sent-messages-cache';
 import { recordChatMessage } from '../chat-store';
 import {
   asEvolutionError,
+  readAxiosStatus,
   toEvolutionErrorMeta,
   type EvolutionErrorResponseData,
 } from './types';
@@ -258,5 +259,46 @@ export function parseProxyUrl(proxyUrl: string) {
       ...toEvolutionErrorMeta(error),
     });
     return null;
+  }
+}
+
+function isNotRegisteredError(err: unknown): boolean {
+  const status = readAxiosStatus(err);
+  if (status === 404) return false;
+  const msg = extractEvolutionError(err, '').toLowerCase();
+  return (
+    msg.includes('not registered on whatsapp') ||
+    msg.includes('not on whatsapp')
+  );
+}
+
+/**
+ * Envia POST ao Evolution Go preservando o número exato (`formatJid: false`)
+ * para não remover o 9º dígito de DDDs fora de SP, com fallback para
+ * `formatJid: true` caso a conta exista apenas no formato legado sem o 9.
+ */
+export async function postEvolutionGoWithJidFallback<T>(
+  endpoint: string,
+  payload: Record<string, unknown> & { number: string },
+  token: string
+): Promise<T> {
+  const headers = { apikey: token };
+  try {
+    const res = await evolutionClient.post<T>(
+      endpoint,
+      { ...payload, formatJid: false },
+      { headers }
+    );
+    return res.data;
+  } catch (err: unknown) {
+    if (!isNotRegisteredError(err)) {
+      throw err;
+    }
+    const fallbackRes = await evolutionClient.post<T>(
+      endpoint,
+      { ...payload, formatJid: true },
+      { headers }
+    );
+    return fallbackRes.data;
   }
 }

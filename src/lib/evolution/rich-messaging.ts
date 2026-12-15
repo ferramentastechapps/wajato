@@ -5,6 +5,7 @@ import {
   extractEvolutionError,
   formatPhone,
   getInstanceToken,
+  postEvolutionGoWithJidFallback,
   registerSentMessage,
   resolvePublicMediaUrl,
 } from './client';
@@ -52,13 +53,13 @@ export async function sendAudioUrl(
 
   try {
     try {
-      const goRes = await evolutionClient.post<EvolutionApiResponse>(
+      const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/media',
         { number: formattedPhone, url: finalAudioUrl, type: 'audio' },
-        { headers: { apikey: token } }
+        token
       );
-      await registerSentMessage(goRes.data);
-      return goRes.data;
+      await registerSentMessage(goData);
+      return goData;
     } catch {
       // Fallback
     }
@@ -123,13 +124,13 @@ export async function sendSticker(
 
   try {
     try {
-      const goRes = await evolutionClient.post<EvolutionApiResponse>(
+      const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/sticker',
         { number: formattedPhone, sticker: finalStickerUrl },
-        { headers: { apikey: token } }
+        token
       );
-      await registerSentMessage(goRes.data);
-      return goRes.data;
+      await registerSentMessage(goData);
+      return goData;
     } catch {
       // Fallback
     }

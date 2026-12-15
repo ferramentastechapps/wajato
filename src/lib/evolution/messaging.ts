@@ -5,6 +5,7 @@ import {
   extractEvolutionError,
   formatPhone,
   getInstanceToken,
+  postEvolutionGoWithJidFallback,
   recordSentChatMessage,
   registerSentMessage,
   resolvePublicMediaUrl,
@@ -52,7 +53,7 @@ export async function sendTextMessage(
 
   try {
     try {
-      const goRes = await evolutionClient.post<EvolutionApiResponse>(
+      const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/text',
         {
           number: formattedPhone,
@@ -60,16 +61,11 @@ export async function sendTextMessage(
           delay: typingDelay,
           ...(quoted ? { quoted } : {}),
         },
-        { headers: { apikey: token } }
+        token
       );
-      await registerSentMessage(goRes.data);
-      await recordSentChatMessage(
-        instanceName,
-        formattedPhone,
-        text,
-        goRes.data
-      );
-      return goRes.data;
+      await registerSentMessage(goData);
+      await recordSentChatMessage(instanceName, formattedPhone, text, goData);
+      return goData;
     } catch (goErr: unknown) {
       throwNon404EvolutionError(goErr, 'Falha ao enviar mensagem de texto');
     }
@@ -125,7 +121,7 @@ export async function sendMediaMessage(
 
   // No Evolution Go o campo do tipo é "type" (MediaStruct.Type), NÃO "mediaType"
   try {
-    const goRes = await evolutionClient.post<EvolutionApiResponse>(
+    const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
       '/send/media',
       {
         number: formattedPhone,
@@ -134,16 +130,16 @@ export async function sendMediaMessage(
         caption: caption || '',
         filename: fileName,
       },
-      { headers: { apikey: token } }
+      token
     );
-    await registerSentMessage(goRes.data);
+    await registerSentMessage(goData);
     await recordSentChatMessage(
       instanceName,
       formattedPhone,
       caption || '[Mídia]',
-      goRes.data
+      goData
     );
-    return goRes.data;
+    return goData;
   } catch (goErr: unknown) {
     throwNon404EvolutionError(goErr, 'Falha ao enviar mídia');
   }
