@@ -2,6 +2,7 @@ import type { WhatsAppInstance } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import {
+  getChipLastUsedAt,
   getInstanceDailyCount,
   getInstanceHourlyCount,
 } from '@/lib/warmup-rate-limiter';
@@ -165,33 +166,43 @@ export async function syncAndEnrichInstance(
   const { status, phone, profilePicUrl, profileName, qrCode } =
     await reconcileInstanceWithApi(dbInst, apiInstances);
 
-  const [userCampaigns, userPools, redisDailyCount, redisHourlyCount, lastLog] =
-    await Promise.all([
-      prisma.warmupCampaign.findMany({
-        where: {
-          OR: [
-            { sourceInstance: dbInst.name },
-            { targetInstance: dbInst.name },
-          ],
-        },
-        orderBy: { currentDay: 'desc' },
-      }),
-      prisma.warmupPool.findMany({
-        where: { instanceNames: { has: dbInst.name } },
-        orderBy: { currentDay: 'desc' },
-      }),
-      getInstanceDailyCount(dbInst.name).catch(() => 0),
-      getInstanceHourlyCount(dbInst.name).catch(() => 0),
-      prisma.warmupLog.findFirst({
-        where: { fromInstance: dbInst.name },
-        orderBy: { createdAt: 'desc' },
-        select: { createdAt: true },
-      }),
-    ]);
+  const [
+    userCampaigns,
+    userPools,
+    redisDailyCount,
+    redisHourlyCount,
+    lastLog,
+    lastSentMs,
+  ] = await Promise.all([
+    prisma.warmupCampaign.findMany({
+      where: {
+        OR: [{ sourceInstance: dbInst.name }, { targetInstance: dbInst.name }],
+      },
+      orderBy: { currentDay: 'desc' },
+    }),
+    prisma.warmupPool.findMany({
+      where: { instanceNames: { has: dbInst.name } },
+      orderBy: { currentDay: 'desc' },
+    }),
+    getInstanceDailyCount(dbInst.name).catch(() => 0),
+    getInstanceHourlyCount(dbInst.name).catch(() => 0),
+    prisma.warmupLog.findFirst({
+      where: { fromInstance: dbInst.name },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    }),
+    getChipLastUsedAt(dbInst.name).catch(() => 0),
+  ]);
 
   const warmup = computeWarmupProgress(userCampaigns, userPools);
   const dailyMsgCount = Math.max(dbInst.dailyMsgCount, redisDailyCount);
   const hourlyMsgCount = redisHourlyCount;
+  const warmupLastAt = lastLog?.createdAt
+    ? new Date(lastLog.createdAt).getTime()
+    : 0;
+  const latestActivityMs = Math.max(warmupLastAt, lastSentMs);
+  const lastMessageAt =
+    latestActivityMs > 0 ? new Date(latestActivityMs) : null;
   const activeCampaign = userCampaigns.find((c) => c.status === 'RUNNING');
   const isInCooldown = Boolean(
     activeCampaign?.restPeriodUntil &&
@@ -229,7 +240,7 @@ export async function syncAndEnrichInstance(
     dailyMsgCount,
     hourlyMsgCount,
     healthScore: dbInst.healthScore,
-    lastMessageAt: lastLog?.createdAt || null,
+    lastMessageAt,
     isInCooldown,
     protectionScore,
     alerts,

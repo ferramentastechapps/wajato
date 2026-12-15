@@ -29,11 +29,17 @@ import {
   isInstanceWithinHourlyLimit,
   recordInstanceHourlyMessage,
   getInstanceHourlyCount,
+  recordChipLastUsed,
+  getChipLastUsedAt,
+  recordOutboundTraffic,
 } from '../warmup-rate-limiter';
 import { redisConnection } from '../redis';
 
 // Alias tipado para facilitar o uso dos mocks
-const redisMock = (redisConnection as unknown) as Record<string, ReturnType<typeof vi.fn>>;
+const redisMock = redisConnection as unknown as Record<
+  string,
+  ReturnType<typeof vi.fn>
+>;
 
 describe('warmup-rate-limiter', () => {
   beforeEach(() => {
@@ -48,7 +54,10 @@ describe('warmup-rate-limiter', () => {
       expect(result).toBe(true);
       expect(redisMock.set).toHaveBeenCalledWith(
         'warmup:instance:lock:chip-test',
-        '1', 'EX', 120, 'NX'
+        '1',
+        'EX',
+        120,
+        'NX'
       );
     });
 
@@ -64,7 +73,9 @@ describe('warmup-rate-limiter', () => {
     it('deve deletar a chave de lock da instância', async () => {
       redisMock.del.mockResolvedValueOnce(1);
       await releaseInstanceSlot('chip-test');
-      expect(redisMock.del).toHaveBeenCalledWith('warmup:instance:lock:chip-test');
+      expect(redisMock.del).toHaveBeenCalledWith(
+        'warmup:instance:lock:chip-test'
+      );
     });
   });
 
@@ -79,7 +90,10 @@ describe('warmup-rate-limiter', () => {
       expect(count).toBe(1);
       expect(redisMock.incr).toHaveBeenCalled();
       // TTL de 25 horas para limpeza automática
-      expect(redisMock.expire).toHaveBeenCalledWith(expect.stringContaining('daily:chip-test'), 90000);
+      expect(redisMock.expire).toHaveBeenCalledWith(
+        expect.stringContaining('daily:chip-test'),
+        90000
+      );
     });
 
     it('NÃO deve configurar TTL em registros subsequentes (só no primeiro)', async () => {
@@ -160,7 +174,7 @@ describe('warmup-rate-limiter', () => {
       expect(redisMock.zadd).toHaveBeenCalledWith(
         'warmup:instance:sliding:chip-test',
         expect.any(Number), // score = timestamp
-        expect.any(String)  // member = unique id
+        expect.any(String) // member = unique id
       );
 
       // Verifica que o score é um timestamp atual
@@ -190,6 +204,56 @@ describe('warmup-rate-limiter', () => {
 
       const count = await getInstanceHourlyCount('chip-test');
       expect(count).toBe(15);
+    });
+  });
+
+  // ─── recordChipLastUsed / getChipLastUsedAt / recordOutboundTraffic ──────
+  describe('recordOutboundTraffic e controle LRU', () => {
+    it('deve registrar timestamp de último uso e recuperá-lo corretamente', async () => {
+      redisMock.set.mockResolvedValueOnce('OK');
+      await recordChipLastUsed('bernardo', 1700000123000);
+      expect(redisMock.set).toHaveBeenCalledWith(
+        'chip:rotation:last_used:bernardo',
+        '1700000123000',
+        'EX',
+        7 * 24 * 60 * 60
+      );
+
+      redisMock.get.mockResolvedValueOnce('1700000123000');
+      const ts = await getChipLastUsedAt('bernardo');
+      expect(ts).toBe(1700000123000);
+    });
+
+    it('deve registrar contadores diário, horário e último uso ao enviar qualquer mensagem', async () => {
+      redisMock.incr.mockResolvedValueOnce(1);
+      redisMock.expire.mockResolvedValue(1);
+      redisMock.zadd.mockResolvedValueOnce(1);
+      redisMock.set.mockResolvedValueOnce('OK');
+
+      await recordOutboundTraffic('bernardo');
+
+      expect(redisMock.incr).toHaveBeenCalledWith(
+        expect.stringContaining('warmup:instance:daily:bernardo:')
+      );
+      expect(redisMock.zadd).toHaveBeenCalledWith(
+        'warmup:instance:sliding:bernardo',
+        expect.any(Number),
+        expect.any(String)
+      );
+      expect(redisMock.set).toHaveBeenCalledWith(
+        'chip:rotation:last_used:bernardo',
+        expect.any(String),
+        'EX',
+        7 * 24 * 60 * 60
+      );
+    });
+
+    it('não deve lançar erro se o Redis falhar ao registrar tráfego', async () => {
+      redisMock.incr.mockRejectedValueOnce(new Error('Redis down'));
+      redisMock.zadd.mockRejectedValueOnce(new Error('Redis down'));
+      redisMock.set.mockRejectedValueOnce(new Error('Redis down'));
+
+      await expect(recordOutboundTraffic('bernardo')).resolves.toBeUndefined();
     });
   });
 });

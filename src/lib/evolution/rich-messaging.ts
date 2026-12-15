@@ -1,5 +1,6 @@
 import { logger } from '../logger';
 import { prisma } from '../prisma';
+import { recordOutboundTraffic } from '../warmup-rate-limiter';
 import {
   evolutionClient,
   extractEvolutionError,
@@ -59,6 +60,7 @@ export async function sendAudioUrl(
         token
       );
       await registerSentMessage(goData);
+      await recordOutboundTraffic(instanceName);
       return goData;
     } catch {
       // Fallback
@@ -82,6 +84,7 @@ export async function sendAudioUrl(
       }
     );
     await registerSentMessage(response.data);
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch {
     try {
@@ -97,6 +100,7 @@ export async function sendAudioUrl(
         }
       );
       await registerSentMessage(response.data);
+      await recordOutboundTraffic(instanceName);
       return response.data;
     } catch (fallbackError: unknown) {
       logger.error(
@@ -130,6 +134,7 @@ export async function sendSticker(
         token
       );
       await registerSentMessage(goData);
+      await recordOutboundTraffic(instanceName);
       return goData;
     } catch {
       // Fallback
@@ -143,6 +148,7 @@ export async function sendSticker(
       }
     );
     await registerSentMessage(response.data);
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(
@@ -237,6 +243,7 @@ export async function sendPollMessage(
       }
     );
     await registerSentMessage(response.data);
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(
@@ -267,6 +274,7 @@ export async function sendContactCard(
       }
     );
     await registerSentMessage(response.data);
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(
@@ -301,6 +309,7 @@ export async function sendLocationMessage(
       }
     );
     await registerSentMessage(response.data);
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(

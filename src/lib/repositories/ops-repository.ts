@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { getInstanceDailyCount } from '@/lib/warmup-rate-limiter';
 
 export interface DailyMetricPoint {
   date: string;
@@ -121,6 +122,17 @@ export async function fetchDashboardMetrics() {
     statusCounts[item.status as keyof typeof statusCounts] = item._count.id;
   }
 
+  const mergedChipPerformance = await Promise.all(
+    chipPerformance.map(async (chip) => {
+      const redisDaily = await getInstanceDailyCount(chip.name).catch(() => 0);
+      return {
+        ...chip,
+        dailyMsgCount: Math.max(chip.dailyMsgCount, redisDaily),
+      };
+    })
+  );
+  mergedChipPerformance.sort((a, b) => b.dailyMsgCount - a.dailyMsgCount);
+
   return {
     statusCounts,
     campaignsCount,
@@ -128,7 +140,7 @@ export async function fetchDashboardMetrics() {
     failedLogs,
     exportLogs,
     dailyHistory: buildDailyHistory(recentLogs),
-    chipPerformance,
+    chipPerformance: mergedChipPerformance,
   };
 }
 

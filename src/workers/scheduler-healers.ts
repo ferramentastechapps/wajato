@@ -226,19 +226,19 @@ async function syncSingleInstanceStatus(apiInst: {
     return;
   }
 
-  if (dbInst.status !== 'DISCONNECTED' || dbInst.allowCampaigns) {
+  if (dbInst.status !== 'DISCONNECTED') {
     logger.warn(
       `[InstanceHealer] Instância ${dbInst.name} fechada na Evolution API. Marcando DISCONNECTED.`
     );
     await prisma.whatsAppInstance.update({
       where: { name: dbInst.name },
-      data: { status: 'DISCONNECTED', allowCampaigns: false },
+      data: { status: 'DISCONNECTED' },
     });
     await sendSystemAlert(
       `📵 *Chip Desconectado*\n\n` +
-      `📱 Chip: ${dbInst.name}\n` +
-      `❌ Status: DISCONNECTED\n\n` +
-      `Reconecte o chip para voltar a receber/enviar mensagens.`
+        `📱 Chip: ${dbInst.name}\n` +
+        `❌ Status: DISCONNECTED\n\n` +
+        `Reconecte o chip para voltar a receber/enviar mensagens.`
     );
   }
 }
@@ -286,15 +286,16 @@ export async function monitorUnhealthyChips(): Promise<void> {
 
     await sendSystemAlert(
       `⚠️ *Chips com Saúde Crítica*\n\n` +
-      `${chipList}\n\n` +
-      `Recomendação: pausar envios por 24h para recuperação.`
+        `${chipList}\n\n` +
+        `Recomendação: pausar envios por 24h para recuperação.`
     );
 
-    logger.info(`[ChipMonitor] Alerta de saúde crítica enviado: ${critical.length} chips`);
+    logger.info(
+      `[ChipMonitor] Alerta de saúde crítica enviado: ${critical.length} chips`
+    );
   } catch (err: unknown) {
     logger.error('[ChipMonitor] Erro ao monitorar chips degradados:', {
       error: err instanceof Error ? err.message : undefined,
     });
   }
 }
-

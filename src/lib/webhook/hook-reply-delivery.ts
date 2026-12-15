@@ -1,5 +1,6 @@
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
+import { reportChipSuccess } from '@/lib/chip-router';
 import {
   handleChatbotIncomingDebounced,
   isPhoneInCampaignCooldown,
@@ -69,6 +70,8 @@ async function dispatchMainHookTemplate(params: {
       ...(mainMessageId ? { messageId: mainMessageId } : {}),
     },
   });
+
+  await reportChipSuccess(instanceName);
 }
 
 async function tryDeliverPendingHook(

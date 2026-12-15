@@ -43,7 +43,8 @@ export async function handlePreflightWhatsAppCheck(params: {
     const probeInstance = await getNextWhatsAppInstance(
       [],
       campaignAllowedInstances,
-      isOnlyMature
+      isOnlyMature,
+      { markUsed: false }
     );
     if (!probeInstance) return false;
 

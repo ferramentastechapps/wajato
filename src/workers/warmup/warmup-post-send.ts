@@ -4,10 +4,6 @@ import { logger } from '../../lib/logger';
 import { sendSystemAlert } from '../../lib/system-alert';
 import { queueWarmupMessage } from '../../lib/warmup-queue';
 import { getCurrentShift, type DayShift } from '../../lib/warmup-schedule';
-import {
-  recordInstanceHourlyMessage,
-  recordInstanceMessage,
-} from '../../lib/warmup-rate-limiter';
 import { reportChipFailure, reportChipSuccess } from '../../lib/chip-router';
 
 async function rotateTargetPhone(
@@ -119,8 +115,6 @@ export async function handlePostSendSuccess({
   logs: Array<{ fromInstance: string }>;
 }) {
   const campaignId = campaign.id;
-  await recordInstanceMessage(sourceInstance);
-  await recordInstanceHourlyMessage(sourceInstance);
   await reportChipSuccess(sourceInstance);
 
   const shiftNow = getCurrentShift(campaign.startHour, campaign.endHour);
@@ -223,10 +217,10 @@ export async function handlePostSendFailure({
     });
     await sendSystemAlert(
       `⚠️ *Aquecimento Pausado*\n\n` +
-      `📱 Chip: ${sourceInstance}\n` +
-      `🔥 Campanha: ${campaign?.id || campaignId}\n` +
-      `❌ Motivo: Chip desconectado\n\n` +
-      `Reconecte o chip e retome o aquecimento.`
+        `📱 Chip: ${sourceInstance}\n` +
+        `🔥 Campanha: ${campaign?.id || campaignId}\n` +
+        `❌ Motivo: Chip desconectado\n\n` +
+        `Reconecte o chip e retome o aquecimento.`
     );
     return;
   }
@@ -245,9 +239,9 @@ export async function handlePostSendFailure({
     });
     await sendSystemAlert(
       `⚠️ *Aquecimento Pausado*\n\n` +
-      `🔥 Campanha: ${campaign?.id || campaignId}\n` +
-      `❌ Motivo: 5+ falhas consecutivas\n\n` +
-      `Verifique o chip e retome manualmente.`
+        `🔥 Campanha: ${campaign?.id || campaignId}\n` +
+        `❌ Motivo: 5+ falhas consecutivas\n\n` +
+        `Verifique o chip e retome manualmente.`
     );
     return;
   }

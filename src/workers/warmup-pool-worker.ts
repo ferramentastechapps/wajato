@@ -14,11 +14,7 @@ import {
   getRestPeriodDurationMs,
   shouldTakeRestPeriod,
 } from '../lib/warmup-schedule';
-import {
-  recordInstanceHourlyMessage,
-  recordInstanceMessage,
-  releaseInstanceSlot,
-} from '../lib/warmup-rate-limiter';
+import { releaseInstanceSlot } from '../lib/warmup-rate-limiter';
 import { reportChipFailure, reportChipSuccess } from '../lib/chip-router';
 import {
   advancePoolCalendarDayIfNeeded,
@@ -120,8 +116,6 @@ async function runLockedPoolDispatch(params: {
   });
 
   if (outcome.status === 'SENT') {
-    await recordInstanceMessage(finalSender);
-    await recordInstanceHourlyMessage(finalSender);
     await reportChipSuccess(finalSender);
     await prisma.warmupPool.update({
       where: { id: poolId },

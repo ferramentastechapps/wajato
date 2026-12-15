@@ -4,7 +4,7 @@ import { handleChatbotIncomingDebounced, isPhoneInCampaignCooldown, setChatbotCo
 import { queueWarmupMessage, cancelCampaignWarmupJobs } from '@/lib/warmup-queue';
 import { lidResolver } from '@/lib/lid-resolver';
 import { sentMessagesCache } from '@/lib/sent-messages-cache';
-import { recordChipReadEngagement } from '@/lib/chip-router';
+import { recordChipReadEngagement, reportChipSuccess } from '@/lib/chip-router';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
@@ -698,6 +698,8 @@ export async function POST(request: Request) {
                             ...(mainMessageId ? { messageId: mainMessageId } : {}),
                           },
                         });
+
+                        await reportChipSuccess(instanceName);
 
                         console.log(`[Webhook] ✅ Template principal entregue com sucesso para ${phone} pós-resposta.`);
 

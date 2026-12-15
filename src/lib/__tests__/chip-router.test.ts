@@ -6,14 +6,17 @@ import {
   generateDailyLimitWithJitter,
 } from '../chip-router';
 import { prisma } from '../prisma';
+import { redisConnection } from '../redis';
 
 vi.mock('../redis', () => {
   return {
     redisConnection: {
       get: vi.fn().mockResolvedValue(null),
-      set: vi.fn(),
+      set: vi.fn().mockResolvedValue('OK'),
       incr: vi.fn(),
       expire: vi.fn(),
+      zremrangebyscore: vi.fn().mockResolvedValue(0),
+      zcard: vi.fn().mockResolvedValue(0),
     },
   };
 });
@@ -37,9 +40,7 @@ type WhatsAppInstanceRow = NonNullable<
 >;
 
 // Helper para criar fixture de instância completa (com todos campos do schema atual)
-const makeInstance = (
-  overrides: Partial<WhatsAppInstanceRow> = {}
-) => ({
+const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
   id: '1',
   name: 'chip-1',
   status: 'CONNECTED',
@@ -66,6 +67,14 @@ const makeInstance = (
 describe('Chip Router Unit Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(redisConnection.get).mockResolvedValue(null);
+    vi.mocked(redisConnection.set).mockResolvedValue('OK');
+    const typedRedis = redisConnection as unknown as {
+      zremrangebyscore: ReturnType<typeof vi.fn>;
+      zcard: ReturnType<typeof vi.fn>;
+    };
+    typedRedis.zremrangebyscore.mockResolvedValue(0);
+    typedRedis.zcard.mockResolvedValue(0);
   });
 
   describe('getNextWhatsAppInstance', () => {
@@ -157,6 +166,111 @@ describe('Chip Router Unit Tests', () => {
 
       const result = await getNextWhatsAppInstance();
       expect(result).toBe('chip-2');
+    });
+
+    it('deve fazer rodízio LRU real entre chips mesmo com dailyMsgCount/health/hourBonus diferentes', async () => {
+      const mockInstances = [
+        makeInstance({ name: 'diogo', dailyMsgCount: 0, healthScore: 100 }),
+        makeInstance({ name: 'bernardo', dailyMsgCount: 25, healthScore: 95 }),
+        makeInstance({ name: 'marcelo', dailyMsgCount: 40, healthScore: 80 }),
+      ];
+
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValue(
+        mockInstances
+      );
+
+      // Diogo acabou de enviar (t=3000), Bernardo enviou antes (t=2000), Marcelo é o mais ocioso (t=1000)
+      const lastUsedMap: Record<string, string> = {
+        'chip:rotation:last_used:diogo': '3000',
+        'chip:rotation:last_used:bernardo': '2000',
+        'chip:rotation:last_used:marcelo': '1000',
+        // Diogo até tem bônus máximo de leitura, mas não deve furar fila do rodízio
+        [`chip:diogo:reads_hour:${(new Date().getUTCHours() - 3 + 24) % 24}`]:
+          '20',
+      };
+      vi.mocked(redisConnection.get).mockImplementation(async (key) => {
+        return lastUsedMap[String(key)] ?? null;
+      });
+
+      const first = await getNextWhatsAppInstance();
+      expect(first).toBe('marcelo');
+
+      // Simula que marcelo acabou de ser marcado como usado agora (t=4000)
+      lastUsedMap['chip:rotation:last_used:marcelo'] = '4000';
+      const second = await getNextWhatsAppInstance();
+      expect(second).toBe('bernardo');
+
+      lastUsedMap['chip:rotation:last_used:bernardo'] = '5000';
+      const third = await getNextWhatsAppInstance();
+      expect(third).toBe('diogo');
+    });
+
+    it('deve pular chip que atingiu o limite horário (60/h) mesmo com saldo diário', async () => {
+      const mockInstances = [
+        makeInstance({ name: 'diogo', dailyMsgCount: 0, healthScore: 100 }),
+        makeInstance({ name: 'marcelo', dailyMsgCount: 30, healthScore: 90 }),
+      ];
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce(
+        mockInstances
+      );
+
+      const zcardMock = vi.mocked(
+        (redisConnection as unknown as { zcard: ReturnType<typeof vi.fn> })
+          .zcard
+      );
+      // Ordem corresponde a mockInstances: diogo=60 (bloqueado), marcelo=5 (livre)
+      zcardMock.mockResolvedValueOnce(60).mockResolvedValueOnce(5);
+
+      const result = await getNextWhatsAppInstance();
+      expect(result).toBe('marcelo');
+    });
+
+    it('deve lançar NoChipAvailableError quando todos os chips atingirem o limite horário (60/h)', async () => {
+      const mockInstances = [
+        makeInstance({ name: 'diogo', dailyMsgCount: 60 }),
+        makeInstance({ name: 'bernardo', dailyMsgCount: 60 }),
+      ];
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce(
+        mockInstances
+      );
+
+      const zcardMock = vi.mocked(
+        (redisConnection as unknown as { zcard: ReturnType<typeof vi.fn> })
+          .zcard
+      );
+      zcardMock.mockResolvedValueOnce(60).mockResolvedValueOnce(62);
+
+      await expect(getNextWhatsAppInstance()).rejects.toMatchObject({
+        name: 'NoChipAvailableError',
+      });
+    });
+
+    it('não deve marcar último uso quando markUsed: false (check de pré-flight)', async () => {
+      const mockInstances = [
+        makeInstance({ name: 'bernardo', dailyMsgCount: 0 }),
+        makeInstance({ name: 'marcelo', dailyMsgCount: 5 }),
+      ];
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce(
+        mockInstances
+      );
+
+      const result = await getNextWhatsAppInstance([], null, true, {
+        markUsed: false,
+      });
+      expect(result).toBe('bernardo');
+      expect(redisConnection.set).not.toHaveBeenCalled();
+    });
+
+    it('deve lançar NoChipAvailableError se allowedInstances não tiver nenhum chip conectado/disponível', async () => {
+      vi.mocked(prisma.whatsAppInstance.findMany)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await expect(
+        getNextWhatsAppInstance([], ['bernardo', 'marcelo'], false)
+      ).rejects.toMatchObject({
+        name: 'NoChipAvailableError',
+      });
     });
   });
 

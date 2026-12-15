@@ -23,8 +23,8 @@ export async function GET() {
     const enriched = await Promise.all(
       instances.map(async (inst) => {
         const [dailyCount, hourlyCount] = await Promise.all([
-          getInstanceDailyCount(inst.name),
-          getInstanceHourlyCount(inst.name),
+          getInstanceDailyCount(inst.name).catch(() => 0),
+          getInstanceHourlyCount(inst.name).catch(() => 0),
         ]);
 
         return {
@@ -35,7 +35,7 @@ export async function GET() {
           profileName: inst.profileName,
           profilePicUrl: inst.profilePicUrl,
           healthScore: inst.healthScore,
-          dailyMsgCount: dailyCount,
+          dailyMsgCount: Math.max(inst.dailyMsgCount ?? 0, dailyCount),
           hourlyMsgCount: hourlyCount,
           proxy: inst.proxy,
           updatedAt: inst.updatedAt,

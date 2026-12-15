@@ -1,4 +1,5 @@
 import { logger } from '../logger';
+import { recordOutboundTraffic } from '../warmup-rate-limiter';
 import {
   computeTypingDelay,
   evolutionClient,
@@ -65,6 +66,7 @@ export async function sendTextMessage(
       );
       await registerSentMessage(goData);
       await recordSentChatMessage(instanceName, formattedPhone, text, goData);
+      await recordOutboundTraffic(instanceName);
       return goData;
     } catch (goErr: unknown) {
       throwNon404EvolutionError(goErr, 'Falha ao enviar mensagem de texto');
@@ -89,6 +91,7 @@ export async function sendTextMessage(
       text,
       response.data
     );
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(
@@ -139,6 +142,7 @@ export async function sendMediaMessage(
       caption || '[Mídia]',
       goData
     );
+    await recordOutboundTraffic(instanceName);
     return goData;
   } catch (goErr: unknown) {
     throwNon404EvolutionError(goErr, 'Falha ao enviar mídia');
@@ -162,6 +166,7 @@ export async function sendMediaMessage(
       caption || '[Mídia]',
       response.data
     );
+    await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {
     logger.error(
