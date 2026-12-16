@@ -3,7 +3,6 @@ import { logger } from '../lib/logger';
 import type { MessageJobData } from '../lib/queue';
 import {
   checkAndUpdateCampaignStatus,
-  randomBetween,
   scheduleNextInCampaign,
 } from './message-worker-status';
 
@@ -51,11 +50,8 @@ async function rejectDuplicateOrOptedOutLog(
         error: `Duplicata prevenida: contato já recebeu template "${log.campaign.template?.name}"`,
       },
     });
-    const delay = randomBetween(
-      log.campaign.delayMin * 1000,
-      log.campaign.delayMax * 1000
-    );
-    await scheduleNextInCampaign(campaignId, delay);
+    await checkAndUpdateCampaignStatus(campaignId);
+    await scheduleNextInCampaign(campaignId, 1000);
     return true;
   }
 

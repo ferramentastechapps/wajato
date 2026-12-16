@@ -164,6 +164,16 @@ export async function rescheduleIfOutsideWindow(params: {
   return true;
 }
 
+const NON_TECHNICAL_ERROR_PREFIXES = ['Duplicata prevenida:'];
+
+function isNonTechnicalLogError(error?: string | null): boolean {
+  if (!error) return false;
+  return (
+    isTransientSocketError(error) ||
+    NON_TECHNICAL_ERROR_PREFIXES.some((prefix) => error.startsWith(prefix))
+  );
+}
+
 /**
  * Circuit Breaker: pausa a campanha automaticamente se a taxa de falha técnica for excessiva (>35%).
  */
@@ -189,7 +199,7 @@ export async function checkCampaignDegradation(
     });
 
     const technicalLogs = allProcessed.filter(
-      (l) => !isTransientSocketError(l.error || '')
+      (l) => !isNonTechnicalLogError(l.error)
     );
     const totalProcessed = technicalLogs.length;
 
