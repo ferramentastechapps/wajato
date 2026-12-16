@@ -1,17 +1,17 @@
-import React from 'react';
-import { CalendarClock, Plus, Trash2, Edit, BadgeCheck } from 'lucide-react';
-import {
-  STATUS_BADGE,
-  STATUS_LABELS,
-  Subscription,
-  formatDateBR,
-} from '@/components/subscriptions/subscriptions-types';
+'use client';
+
+import React, { useState } from 'react';
+import { CalendarClock, Plus } from 'lucide-react';
+import type { Subscription } from '@/components/subscriptions/subscriptions-types';
+import { SubscriptionRow } from '@/components/subscriptions/SubscriptionRow';
 
 interface SubscriptionsTableProps {
   loading: boolean;
   subscriptions: Subscription[];
   onCreate: () => void;
   onConfirmPayment: (sub: Subscription) => void;
+  onSendNotice: (sub: Subscription) => void;
+  sendingNoticeId: string | null;
   onEdit: (sub: Subscription) => void;
   onRequestDelete: (sub: Subscription) => void;
 }
@@ -21,9 +21,22 @@ export function SubscriptionsTable({
   subscriptions,
   onCreate,
   onConfirmPayment,
+  onSendNotice,
+  sendingNoticeId,
   onEdit,
   onRequestDelete,
 }: SubscriptionsTableProps) {
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopy = (key: string, text: string) => {
+    navigator.clipboard.writeText(text).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(
+      () => setCopiedKey((prev) => (prev === key ? null : prev)),
+      1800
+    );
+  };
+
   if (loading) {
     return (
       <div
@@ -39,23 +52,24 @@ export function SubscriptionsTable({
     return (
       <div
         className="card-glass"
-        style={{ padding: '4rem', textAlign: 'center', color: '#6b7280' }}
+        style={{ padding: '3.5rem', textAlign: 'center', color: '#6b7280' }}
       >
         <CalendarClock
           size={40}
           style={{ margin: '0 auto 1rem', opacity: 0.5 }}
         />
-        <p>Nenhuma assinatura encontrada.</p>
+        <p>Nenhuma assinatura encontrada neste filtro.</p>
         <p style={{ fontSize: '0.85rem', marginTop: '0.5rem' }}>
           Os testes gerados pelo agente aparecem aqui sozinhos. Cadastre os
-          clientes que você criou na mão no painel.
+          clientes manuais clicando abaixo.
         </p>
         <button
+          type="button"
           onClick={onCreate}
           className="btn btn-primary"
           style={{ marginTop: '1rem' }}
         >
-          <Plus size={16} /> Cadastrar a primeira
+          <Plus size={16} /> Nova Assinatura
         </button>
       </div>
     );
@@ -70,77 +84,27 @@ export function SubscriptionsTable({
         <table className="custom-table">
           <thead>
             <tr>
-              <th>Cliente / Telefone</th>
-              <th>Painel</th>
-              <th>Usuário</th>
-              <th>Plano</th>
+              <th>Cliente</th>
+              <th>Painel / Usuário</th>
+              <th>Plano &amp; Telas</th>
               <th>Vencimento</th>
-              <th>Status</th>
-              <th>Aviso enviado</th>
-              <th style={{ width: 140 }}>Ações</th>
+              <th>Status &amp; Aviso</th>
+              <th style={{ width: 230 }}>Ações</th>
             </tr>
           </thead>
           <tbody>
             {subscriptions.map((sub) => (
-              <tr key={sub.id}>
-                <td>
-                  <div style={{ fontWeight: 600, color: '#f8fafc' }}>
-                    {sub.contact?.name || '—'}
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                    {sub.phone}
-                  </div>
-                </td>
-                <td>
-                  {sub.panel === 'painel_plus' ? 'Painel Plus' : 'SmartPlay'}
-                </td>
-                <td style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>
-                  {sub.username}
-                </td>
-                <td>
-                  {sub.planName || '—'}
-                  {sub.connections
-                    ? ` (${sub.connections} ${sub.connections === 1 ? 'conexão' : 'conexões'})`
-                    : ''}
-                </td>
-                <td>{formatDateBR(sub.expiresAt)}</td>
-                <td>
-                  <span className={STATUS_BADGE[sub.status] || 'badge'}>
-                    {STATUS_LABELS[sub.status] || sub.status}
-                  </span>
-                </td>
-                <td style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
-                  {sub.warnedAt ? formatDateBR(sub.warnedAt) : '—'}
-                </td>
-                <td>
-                  <div style={{ display: 'flex', gap: '0.4rem' }}>
-                    <button
-                      onClick={() => onConfirmPayment(sub)}
-                      className="btn btn-primary"
-                      style={{ padding: '0.4rem 0.6rem' }}
-                      title="Confirmar pagamento"
-                    >
-                      <BadgeCheck size={14} />
-                    </button>
-                    <button
-                      onClick={() => onEdit(sub)}
-                      className="btn btn-secondary"
-                      style={{ padding: '0.4rem 0.6rem' }}
-                      title="Editar"
-                    >
-                      <Edit size={14} />
-                    </button>
-                    <button
-                      onClick={() => onRequestDelete(sub)}
-                      className="btn btn-danger"
-                      style={{ padding: '0.4rem 0.6rem' }}
-                      title="Excluir"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
+              <SubscriptionRow
+                key={sub.id}
+                sub={sub}
+                copiedKey={copiedKey}
+                onCopy={handleCopy}
+                onConfirmPayment={onConfirmPayment}
+                onSendNotice={onSendNotice}
+                isSendingNotice={sendingNoticeId === sub.id}
+                onEdit={onEdit}
+                onRequestDelete={onRequestDelete}
+              />
             ))}
           </tbody>
         </table>

@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
-import { findSubscriptionById } from '@/lib/repositories/subscription-repository';
+import {
+  findSubscriptionById,
+  updateSubscriptionRecord,
+  upsertContactForSubscription,
+} from '@/lib/repositories/subscription-repository';
 
 const PLAN_BY_MONTHS: Record<number, string> = {
   1: '1 mês',
@@ -9,6 +13,8 @@ const PLAN_BY_MONTHS: Record<number, string> = {
   6: '6 meses',
   12: '12 meses',
 };
+
+const VALID_PANELS = ['painel_plus', 'smartplay'];
 
 function addMonths(date: Date, months: number): Date {
   const d = new Date(date);
@@ -18,31 +24,80 @@ function addMonths(date: Date, months: number): Date {
   return d;
 }
 
-function parsePaymentConfirmationBody(
-  body: {
-    months?: unknown;
-    connections?: unknown;
-  } | null
-) {
+interface ConfirmPaymentPayload {
+  months?: unknown;
+  connections?: unknown;
+  name?: unknown;
+  username?: unknown;
+  panel?: unknown;
+  sendConfirmation?: unknown;
+}
+
+function optionalStr(val: unknown): string | undefined {
+  return typeof val === 'string' && val.trim() ? val.trim() : undefined;
+}
+
+function parseConnectionsCount(
+  raw: unknown
+): { value: number | null } | { error: string } {
+  if (raw === undefined || raw === null) return { value: null };
+  const conns = Number(raw);
+  if (!Number.isInteger(conns) || conns < 1 || conns > 10) {
+    return { error: 'Telas inválidas (use entre 1 e 10)' };
+  }
+  return { value: conns };
+}
+
+function parsePaymentConfirmationBody(body: ConfirmPaymentPayload | null) {
   const months = Number(body?.months);
   const basePlanName = PLAN_BY_MONTHS[months];
   if (!basePlanName) {
     return { error: 'Duração inválida (use 1, 3, 6 ou 12 meses)' };
   }
 
-  let connections: number | null = null;
-  if (body?.connections !== undefined && body?.connections !== null) {
-    connections = Number(body.connections);
-    if (![1, 2, 3].includes(connections)) {
-      return { error: 'Telas inválidas (use 1, 2 ou 3)' };
-    }
-  }
+  const connsResult = parseConnectionsCount(body?.connections);
+  if ('error' in connsResult) return connsResult;
 
+  const connections = connsResult.value;
+  const panel =
+    typeof body?.panel === 'string' && VALID_PANELS.includes(body.panel)
+      ? body.panel
+      : undefined;
   const planName =
     connections && connections > 1
       ? `${basePlanName} — ${connections} telas`
-      : basePlanName;
-  return { months, connections, planName };
+      : `${basePlanName} — 1 tela`;
+
+  return {
+    months,
+    connections,
+    planName,
+    panel,
+    username: optionalStr(body?.username),
+    name: optionalStr(body?.name),
+    sendConfirmation: body?.sendConfirmation !== false,
+  };
+}
+
+async function syncPaymentContact(params: {
+  subId: string;
+  phone: string;
+  contactId: string | null;
+  name?: string;
+  companyId: string | null;
+}) {
+  if (!params.name && params.contactId) return;
+  const contactId = await upsertContactForSubscription({
+    phone: params.phone,
+    name: params.name,
+    companyId: params.companyId,
+    explicitName: Boolean(params.name),
+  });
+  if (!params.contactId) {
+    await updateSubscriptionRecord(params.subId, {
+      contact: { connect: { id: contactId } },
+    });
+  }
 }
 
 export async function POST(
@@ -68,26 +123,39 @@ export async function POST(
       );
     }
 
-    const body = (await request.json().catch(() => null)) as {
-      months?: unknown;
-      connections?: unknown;
-    } | null;
+    const body = (await request
+      .json()
+      .catch(() => null)) as ConfirmPaymentPayload | null;
     const parsed = parsePaymentConfirmationBody(body);
     if ('error' in parsed) {
       return NextResponse.json({ message: parsed.error }, { status: 400 });
     }
 
+    await syncPaymentContact({
+      subId: sub.id,
+      phone: sub.phone,
+      contactId: sub.contactId,
+      name: parsed.name,
+      companyId: user.companyId ?? null,
+    });
+
     const now = new Date();
-    const base = sub.expiresAt.getTime() > now.getTime() ? sub.expiresAt : now;
+    const base =
+      sub.status !== 'trial' && sub.expiresAt.getTime() > now.getTime()
+        ? sub.expiresAt
+        : now;
     const expiresAt = addMonths(base, parsed.months);
 
     const { recordPaidRenewal } = await import('@/lib/subscriptions');
     const result = await recordPaidRenewal({
-      username: sub.username,
+      subscriptionId: sub.id,
+      username: parsed.username ?? sub.username,
+      panel: parsed.panel,
       expiresAt,
       planName: parsed.planName,
       connections: parsed.connections,
       source: 'manual',
+      sendConfirmation: parsed.sendConfirmation,
     });
 
     return NextResponse.json({

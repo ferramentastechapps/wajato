@@ -2,19 +2,27 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import {
+  listCampaignLeadsWithoutActiveSub,
+  listSubscriptionsWithOrigin,
+} from '@/lib/repositories/subscription-campaign-queries';
+import {
   createSubscriptionRecord,
-  listSubscriptions,
+  getPhoneCandidates,
+  normalizeBrPhone,
 } from '@/lib/repositories/subscription-repository';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
 const VALID_STATUSES = ['trial', 'active', 'expired'];
 
-function normalizePhone(phone: unknown): string {
-  return typeof phone === 'string' ? phone.replace(/\D/g, '') : '';
-}
-
 function optionalTrimmedStr(val: unknown): string | null {
   return typeof val === 'string' && val.trim() ? val.trim() : null;
+}
+
+function parseConnections(val: unknown): number | null {
+  if (val === undefined || val === null || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 1) return null;
+  return Math.floor(num);
 }
 
 function validateSubscriptionFields(fields: {
@@ -39,7 +47,10 @@ function validateSubscriptionFields(fields: {
 }
 
 function parseSubscriptionBody(body: Record<string, unknown>) {
-  const phone = normalizePhone(body.phone);
+  const phone = normalizeBrPhone(
+    typeof body.phone === 'string' ? body.phone : ''
+  );
+  const name = optionalTrimmedStr(body.name);
   const panel = typeof body.panel === 'string' ? body.panel : '';
   const username = optionalTrimmedStr(body.username) ?? '';
   const status = typeof body.status === 'string' ? body.status : 'trial';
@@ -57,11 +68,11 @@ function parseSubscriptionBody(body: Record<string, unknown>) {
   return {
     data: {
       phone,
+      name,
       panel,
       username,
       planName: optionalTrimmedStr(body.planName),
-      connections:
-        typeof body.connections === 'number' ? body.connections : null,
+      connections: parseConnections(body.connections),
       expiresAt,
       payUrl: optionalTrimmedStr(body.payUrl),
       status,
@@ -76,8 +87,20 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const subscriptions = await listSubscriptions();
-    return NextResponse.json({ success: true, subscriptions });
+    const subscriptions = await listSubscriptionsWithOrigin();
+    const activePhoneCandidates = new Set<string>();
+    for (const sub of subscriptions) {
+      if (sub.status === 'active') {
+        for (const cand of getPhoneCandidates(sub.phone)) {
+          activePhoneCandidates.add(cand);
+        }
+      }
+    }
+    const campaignLeads = await listCampaignLeadsWithoutActiveSub(
+      activePhoneCandidates
+    );
+
+    return NextResponse.json({ success: true, subscriptions, campaignLeads });
   } catch (error: unknown) {
     logger.error(
       'Erro ao listar assinaturas:',
@@ -103,7 +126,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: parsed.error }, { status: 400 });
     }
 
-    const subscription = await createSubscriptionRecord(parsed.data);
+    const subscription = await createSubscriptionRecord({
+      ...parsed.data,
+      companyId: user.companyId ?? null,
+    });
     return NextResponse.json({ success: true, subscription }, { status: 201 });
   } catch (error: unknown) {
     logger.error(

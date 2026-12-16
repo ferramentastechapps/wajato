@@ -1,6 +1,19 @@
+'use client';
+
 import React from 'react';
-import { AlertTriangle, CalendarClock, Check, X } from 'lucide-react';
 import {
+  AlertTriangle,
+  CalendarClock,
+  Check,
+  Megaphone,
+  X,
+} from 'lucide-react';
+import {
+  SubscriptionBillingFields,
+  SubscriptionIdentityFields,
+  SubscriptionPlanSelectors,
+} from '@/components/subscriptions/SubscriptionFormFields';
+import type {
   Subscription,
   SubscriptionFormState,
 } from '@/components/subscriptions/subscriptions-types';
@@ -14,158 +27,6 @@ interface SubscriptionFormModalProps {
   isSubmitting: boolean;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
-}
-
-const LABEL_STYLE = {
-  fontSize: '0.82rem',
-  fontWeight: 600,
-  color: '#cbd5e1',
-  display: 'block',
-  marginBottom: '0.35rem',
-};
-
-function SubscriptionIdentityFields({
-  form,
-  onPatchForm,
-}: {
-  form: SubscriptionFormState;
-  onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
-}) {
-  return (
-    <>
-      <div
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
-      >
-        <div>
-          <label style={LABEL_STYLE}>Telefone (WhatsApp) *</label>
-          <input
-            value={form.phone}
-            onChange={(e) => onPatchForm({ phone: e.target.value })}
-            placeholder="5516999999999"
-            className="input-control"
-            required
-          />
-        </div>
-        <div>
-          <label style={LABEL_STYLE}>Painel *</label>
-          <select
-            value={form.panel}
-            onChange={(e) => onPatchForm({ panel: e.target.value })}
-            className="input-control"
-          >
-            <option value="painel_plus">Painel Plus</option>
-            <option value="smartplay">SmartPlay</option>
-          </select>
-        </div>
-      </div>
-
-      <div
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
-      >
-        <div>
-          <label style={LABEL_STYLE}>Usuário (login do painel) *</label>
-          <input
-            value={form.username}
-            onChange={(e) => onPatchForm({ username: e.target.value })}
-            placeholder="ex.: 186936722"
-            className="input-control"
-            required
-          />
-        </div>
-        <div>
-          <label style={LABEL_STYLE}>Plano</label>
-          <input
-            value={form.planName}
-            onChange={(e) => onPatchForm({ planName: e.target.value })}
-            placeholder="ex.: Mensal 1 tela"
-            className="input-control"
-          />
-        </div>
-      </div>
-    </>
-  );
-}
-
-function SubscriptionBillingFields({
-  form,
-  onPatchForm,
-}: {
-  form: SubscriptionFormState;
-  onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
-}) {
-  return (
-    <>
-      <div
-        style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}
-      >
-        <div>
-          <label style={LABEL_STYLE}>Conexões</label>
-          <input
-            type="number"
-            min={1}
-            value={form.connections}
-            onChange={(e) => onPatchForm({ connections: e.target.value })}
-            placeholder="1"
-            className="input-control"
-          />
-        </div>
-        <div>
-          <label style={LABEL_STYLE}>Status *</label>
-          <select
-            value={form.status}
-            onChange={(e) => onPatchForm({ status: e.target.value })}
-            className="input-control"
-          >
-            <option value="trial">Teste</option>
-            <option value="active">Ativo</option>
-            <option value="expired">Vencido</option>
-          </select>
-        </div>
-      </div>
-
-      <div>
-        <label style={LABEL_STYLE}>Vencimento *</label>
-        <input
-          type="datetime-local"
-          value={form.expiresAt}
-          onChange={(e) => onPatchForm({ expiresAt: e.target.value })}
-          className="input-control"
-          required
-        />
-        <p
-          style={{
-            fontSize: '0.78rem',
-            color: '#94a3b8',
-            marginTop: '0.35rem',
-          }}
-        >
-          Só assinaturas <strong>Ativas</strong> recebem o aviso automático, 3
-          dias antes do vencimento. Para converter um teste em assinatura paga,
-          mude o status para Ativo e ajuste o vencimento.
-        </p>
-      </div>
-
-      <div>
-        <label style={LABEL_STYLE}>Link de pagamento (renovação)</label>
-        <input
-          value={form.payUrl}
-          onChange={(e) => onPatchForm({ payUrl: e.target.value })}
-          placeholder="https://painelplus.site/#/checkout/..."
-          className="input-control"
-        />
-        <p
-          style={{
-            fontSize: '0.78rem',
-            color: '#94a3b8',
-            marginTop: '0.35rem',
-          }}
-        >
-          É o link que vai no aviso de vencimento. Pagar por ele renova o mesmo
-          usuário no painel.
-        </p>
-      </div>
-    </>
-  );
 }
 
 export function SubscriptionFormModal({
@@ -185,7 +46,7 @@ export function SubscriptionFormModal({
       <div
         className="modal-content"
         style={{
-          maxWidth: '600px',
+          maxWidth: '640px',
           width: '100%',
           border: '1px solid rgba(255,255,255,0.1)',
         }}
@@ -214,12 +75,33 @@ export function SubscriptionFormModal({
           <div
             className="modal-body"
             style={{
-              padding: '1.5rem',
+              padding: '1.35rem 1.5rem',
               display: 'flex',
               flexDirection: 'column',
-              gap: '1rem',
+              gap: '0.95rem',
             }}
           >
+            {form.campaignHint && (
+              <div
+                style={{
+                  padding: '0.6rem 0.85rem',
+                  background: 'rgba(168, 85, 247, 0.14)',
+                  border: '1px solid rgba(168, 85, 247, 0.35)',
+                  borderRadius: '0.5rem',
+                  color: '#e9d5ff',
+                  fontSize: '0.84rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                }}
+              >
+                <Megaphone size={15} />
+                <span>
+                  Cliente vindo do disparo: <strong>{form.campaignHint}</strong>
+                </span>
+              </div>
+            )}
+
             {errorMsg && (
               <div
                 style={{
@@ -237,9 +119,12 @@ export function SubscriptionFormModal({
                 <AlertTriangle size={16} /> {errorMsg}
               </div>
             )}
+
             <SubscriptionIdentityFields form={form} onPatchForm={onPatchForm} />
+            <SubscriptionPlanSelectors form={form} onPatchForm={onPatchForm} />
             <SubscriptionBillingFields form={form} onPatchForm={onPatchForm} />
           </div>
+
           <div
             className="modal-footer"
             style={{

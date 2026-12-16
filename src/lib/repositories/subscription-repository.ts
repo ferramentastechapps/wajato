@@ -1,11 +1,105 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 
-const SUBSCRIPTION_CONTACT_INCLUDE = {
+export const SUBSCRIPTION_CONTACT_INCLUDE = {
   contact: {
-    select: { id: true, name: true, phone: true, companyId: true },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      companyId: true,
+      optOut: true,
+    },
   },
 } as const;
+
+export function getPhoneCandidates(rawPhone: string): string[] {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return [];
+  const candidates = new Set<string>([digits]);
+  if (digits.startsWith('55') && digits.length >= 12) {
+    candidates.add(digits.slice(2));
+  } else if (digits.length === 10 || digits.length === 11) {
+    candidates.add(`55${digits}`);
+  }
+  return Array.from(candidates);
+}
+
+export function normalizeBrPhone(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (!digits) return '';
+  if (
+    !digits.startsWith('55') &&
+    (digits.length === 10 || digits.length === 11)
+  ) {
+    return `55${digits}`;
+  }
+  return digits;
+}
+
+async function resolveDefaultCompanyId(
+  preferred?: string | null
+): Promise<string | null> {
+  if (preferred) return preferred;
+  const def = await prisma.company.findFirst({
+    where: { isDefault: true },
+    select: { id: true },
+  });
+  return def?.id ?? null;
+}
+
+export async function upsertContactForSubscription(params: {
+  phone: string;
+  name?: string | null;
+  companyId?: string | null;
+  explicitName?: boolean;
+}): Promise<string> {
+  const candidates = getPhoneCandidates(params.phone);
+  const existing = candidates.length
+    ? await prisma.contact.findFirst({
+        where: { phone: { in: candidates } },
+        select: { id: true, name: true, companyId: true },
+      })
+    : null;
+
+  const trimmedName =
+    typeof params.name === 'string' && params.name.trim()
+      ? params.name.trim()
+      : null;
+
+  if (existing) {
+    const updateData: Prisma.ContactUpdateInput = {};
+    if (params.explicitName) {
+      updateData.name = trimmedName;
+    } else if (trimmedName && trimmedName !== existing.name) {
+      updateData.name = trimmedName;
+    }
+    if (!existing.companyId) {
+      const fallbackCompanyId = await resolveDefaultCompanyId(params.companyId);
+      if (fallbackCompanyId) {
+        updateData.company = { connect: { id: fallbackCompanyId } };
+      }
+    }
+    if (Object.keys(updateData).length > 0) {
+      await prisma.contact.update({
+        where: { id: existing.id },
+        data: updateData,
+      });
+    }
+    return existing.id;
+  }
+
+  const fallbackCompanyId = await resolveDefaultCompanyId(params.companyId);
+  const created = await prisma.contact.create({
+    data: {
+      phone: normalizeBrPhone(params.phone),
+      name: trimmedName,
+      companyId: fallbackCompanyId,
+    },
+    select: { id: true },
+  });
+  return created.id;
+}
 
 export async function listSubscriptions() {
   return prisma.subscription.findMany({
@@ -16,6 +110,8 @@ export async function listSubscriptions() {
 
 export async function createSubscriptionRecord(data: {
   phone: string;
+  name?: string | null;
+  companyId?: string | null;
   panel: string;
   username: string;
   planName: string | null;
@@ -24,15 +120,17 @@ export async function createSubscriptionRecord(data: {
   payUrl: string | null;
   status: string;
 }) {
-  const contact = await prisma.contact.findUnique({
-    where: { phone: data.phone },
-    select: { id: true },
+  const contactId = await upsertContactForSubscription({
+    phone: data.phone,
+    name: data.name,
+    companyId: data.companyId,
+    explicitName: Boolean(data.name && data.name.trim()),
   });
 
   return prisma.subscription.create({
     data: {
-      contactId: contact?.id ?? null,
-      phone: data.phone,
+      contactId,
+      phone: normalizeBrPhone(data.phone),
       panel: data.panel,
       username: data.username,
       planName: data.planName,
@@ -52,8 +150,10 @@ export async function findSubscriptionById(id: string) {
 export async function findContactIdByPhone(
   phone: string
 ): Promise<string | null> {
-  const contact = await prisma.contact.findUnique({
-    where: { phone },
+  const candidates = getPhoneCandidates(phone);
+  if (candidates.length === 0) return null;
+  const contact = await prisma.contact.findFirst({
+    where: { phone: { in: candidates } },
     select: { id: true },
   });
   return contact?.id ?? null;

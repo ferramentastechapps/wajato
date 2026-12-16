@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { evolutionApi } from './evolution';
 import {
-  pickInstanceForContact,
+  pickInstanceWithFallback,
   runExpiryWarnings,
 } from './subscriptions-warnings';
 
@@ -134,11 +134,14 @@ export async function recordTrialSubscription(
 export type PaidRenewalSource = 'sigma' | 'manual' | 'painel-plus';
 
 export interface PaidRenewalInput {
+  subscriptionId?: string;
   username: string;
+  panel?: string;
   expiresAt?: unknown;
   planName?: string | null;
   connections?: number | null;
   source?: PaidRenewalSource;
+  sendConfirmation?: boolean;
 }
 
 async function sendRenewalConfirmation(params: {
@@ -170,15 +173,7 @@ async function sendRenewalConfirmation(params: {
     return 'updated';
   }
 
-  if (!companyId) {
-    logger.warn(
-      '[Assinaturas] Renovação registrada, mas assinatura sem empresa vinculada — confirmação não enviada',
-      { subscriptionId, username, source }
-    );
-    return 'updated';
-  }
-
-  const instance = await pickInstanceForContact(companyId, phone);
+  const instance = await pickInstanceWithFallback(companyId, phone);
   if (!instance) {
     logger.warn(
       '[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada',
@@ -214,17 +209,40 @@ function isRenewalExtension(
 async function persistPaidRenewalUpdate(
   existingId: string,
   expiresAt: Date | null,
-  input: PaidRenewalInput
+  input: PaidRenewalInput,
+  nextUsername: string
 ): Promise<void> {
   await prisma.subscription.update({
     where: { id: existingId },
     data: {
       status: 'active',
+      username: nextUsername,
+      ...(input.panel ? { panel: input.panel } : {}),
       ...(expiresAt ? { expiresAt } : {}),
       ...(input.planName ? { planName: input.planName } : {}),
       ...(input.connections != null ? { connections: input.connections } : {}),
       warnedAt: null,
     },
+  });
+}
+
+async function findSubscriptionForRenewal(
+  subscriptionId: string | undefined,
+  username: string
+) {
+  const contactSelect = {
+    contact: { select: { id: true, companyId: true, optOut: true } },
+  };
+  if (subscriptionId) {
+    return prisma.subscription.findUnique({
+      where: { id: subscriptionId },
+      include: contactSelect,
+    });
+  }
+  return prisma.subscription.findFirst({
+    where: { username },
+    orderBy: { createdAt: 'desc' },
+    include: contactSelect,
   });
 }
 
@@ -234,28 +252,26 @@ export async function recordPaidRenewal(
   const source = input.source ?? 'sigma';
   try {
     const username = String(input.username || '').trim();
-    if (!username) return 'not_found';
+    if (!username && !input.subscriptionId) return 'not_found';
 
-    const existing = await prisma.subscription.findFirst({
-      where: { username },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        contact: { select: { id: true, companyId: true, optOut: true } },
-      },
-    });
+    const existing = await findSubscriptionForRenewal(
+      input.subscriptionId,
+      username
+    );
     if (!existing) {
       logger.warn(
         '[Assinaturas] Pagamento confirmado sem assinatura registrada — nada a atualizar',
-        { username, source }
+        { username, subscriptionId: input.subscriptionId, source }
       );
       return 'not_found';
     }
 
     const expiresAt = parsePanelDate(input.expiresAt);
-    if (
+    const alreadyActive =
+      source !== 'manual' &&
       !isRenewalExtension(existing.expiresAt, expiresAt) &&
-      existing.status === 'active'
-    ) {
+      existing.status === 'active';
+    if (alreadyActive) {
       logger.info(
         '[Assinaturas] Pagamento já aplicado — envio pulado (duplicado)',
         { subscriptionId: existing.id, username, source }
@@ -263,12 +279,20 @@ export async function recordPaidRenewal(
       return 'skipped';
     }
 
-    await persistPaidRenewalUpdate(existing.id, expiresAt, input);
+    const finalUsername = username || existing.username;
+    await persistPaidRenewalUpdate(
+      existing.id,
+      expiresAt,
+      input,
+      finalUsername
+    );
+
+    if (input.sendConfirmation === false) return 'updated';
 
     return await sendRenewalConfirmation({
       subscriptionId: existing.id,
       phone: existing.phone,
-      username,
+      username: finalUsername,
       planName: input.planName || existing.planName,
       companyId: existing.contact?.companyId,
       optOut: existing.contact?.optOut,

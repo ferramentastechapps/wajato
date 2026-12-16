@@ -36,6 +36,41 @@ export async function pickInstanceForContact(companyId: string, phone: string) {
   return instances[0];
 }
 
+export async function pickInstanceWithFallback(
+  companyId: string | null | undefined,
+  phone: string
+) {
+  if (companyId) {
+    const companyInst = await pickInstanceForContact(companyId, phone);
+    if (companyInst) return companyInst;
+  }
+
+  const connected = await prisma.whatsAppInstance.findMany({
+    where: { status: 'CONNECTED' },
+    orderBy: [
+      { isOfficial: 'desc' },
+      { healthScore: 'desc' },
+      { dailyMsgCount: 'asc' },
+    ],
+  });
+  if (connected.length === 0) return null;
+
+  const lastChat = await prisma.chatMessage.findFirst({
+    where: {
+      instanceName: { in: connected.map((i) => i.name) },
+      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
+    },
+    orderBy: { timestamp: 'desc' },
+    select: { instanceName: true },
+  });
+  if (lastChat) {
+    return (
+      connected.find((i) => i.name === lastChat.instanceName) ?? connected[0]
+    );
+  }
+  return connected[0];
+}
+
 function formatExpiryBR(date: Date): string {
   return date.toLocaleDateString('pt-BR', {
     timeZone: 'America/Sao_Paulo',
@@ -176,4 +211,66 @@ export async function runExpiryWarnings(): Promise<{
 
   logger.info('[Assinaturas] Rotina de avisos concluída', result);
   return result;
+}
+
+function buildManualNoticeText(params: {
+  status: string;
+  expiresAt: Date;
+  payUrl: string | null;
+  username: string;
+}): string {
+  const expiryBR = formatExpiryBR(params.expiresAt);
+  const renewTail = params.payUrl
+    ? `Para renovar agora, acesse: ${params.payUrl}`
+    : 'Fale com a gente aqui no WhatsApp para renovar.';
+
+  if (params.status === 'expired') {
+    return `Olá! Seu acesso da CineON (usuário: ${params.username}) venceu em ${expiryBR}. ${renewTail}`;
+  }
+  if (params.status === 'trial') {
+    return `Olá! Seu teste da CineON (usuário: ${params.username}) está liberado. Gostou? ${renewTail}`;
+  }
+  return `Olá! Passando para lembrar que seu plano da CineON (usuário: ${params.username}) vence em ${expiryBR}. ${renewTail}`;
+}
+
+export async function sendManualSubscriptionNotice(
+  subscriptionId: string
+): Promise<{
+  result: 'sent' | 'not_found' | 'opt_out' | 'no_instance';
+  instanceName?: string;
+}> {
+  const sub = await prisma.subscription.findUnique({
+    where: { id: subscriptionId },
+    include: {
+      contact: { select: { companyId: true, optOut: true } },
+    },
+  });
+  if (!sub) return { result: 'not_found' };
+  if (sub.contact?.optOut) return { result: 'opt_out' };
+
+  const instance = await pickInstanceWithFallback(
+    sub.contact?.companyId,
+    sub.phone
+  );
+  if (!instance) return { result: 'no_instance' };
+
+  const message = buildManualNoticeText({
+    status: sub.status,
+    expiresAt: sub.expiresAt,
+    payUrl: sub.payUrl,
+    username: sub.username,
+  });
+
+  await evolutionApi.sendTextMessage(instance.name, sub.phone, message);
+  await prisma.subscription.update({
+    where: { id: sub.id },
+    data: { warnedAt: new Date() },
+  });
+
+  logger.info('[Assinaturas] Aviso manual enviado', {
+    subscriptionId: sub.id,
+    phone: sub.phone,
+    instance: instance.name,
+  });
+  return { result: 'sent', instanceName: instance.name };
 }

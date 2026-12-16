@@ -2,9 +2,11 @@
 
 import React from 'react';
 import AppLayout from '@/components/layout/AppLayout';
+import { CampaignLeadsPanel } from '@/components/subscriptions/CampaignLeadsPanel';
 import { SubscriptionActionModals } from '@/components/subscriptions/SubscriptionActionModals';
 import { SubscriptionFormModal } from '@/components/subscriptions/SubscriptionFormModal';
 import { SubscriptionsHeaderAndFilters } from '@/components/subscriptions/SubscriptionsHeaderAndFilters';
+import { SubscriptionsStatsBar } from '@/components/subscriptions/SubscriptionsStatsBar';
 import { SubscriptionsTable } from '@/components/subscriptions/SubscriptionsTable';
 import { useSubscriptionsPage } from '@/components/subscriptions/useSubscriptionsPage';
 
@@ -14,23 +16,57 @@ export default function SubscriptionsPage() {
   return (
     <AppLayout title="Assinaturas">
       <SubscriptionsHeaderAndFilters
-        expiringSoon={s.expiringSoon}
+        stats={s.stats}
         notice={s.notice}
         onDismissNotice={() => s.setNotice(null)}
+        activeTab={s.activeTab}
+        onTabChange={s.setActiveTab}
         search={s.search}
         onSearchChange={s.setSearch}
-        statusFilter={s.statusFilter}
-        onStatusFilterChange={s.setStatusFilter}
+        panelFilter={s.panelFilter}
+        onPanelFilterChange={s.setPanelFilter}
+        screensFilter={s.screensFilter}
+        onScreensFilterChange={s.setScreensFilter}
+        sortBy={s.sortBy}
+        onSortByChange={s.setSortBy}
+        loading={s.loading}
+        onRefresh={s.fetchSubscriptions}
+        onExportCsv={s.handleExportCsv}
         onOpenCreate={s.openCreate}
       />
-      <SubscriptionsTable
-        loading={s.loading}
-        subscriptions={s.filtered}
-        onCreate={s.openCreate}
-        onConfirmPayment={s.openConfirmPayment}
-        onEdit={s.openEdit}
-        onRequestDelete={s.setConfirmDelete}
+
+      <SubscriptionsStatsBar
+        stats={s.stats}
+        activeTab={s.activeTab}
+        onSelectTab={s.setActiveTab}
       />
+
+      {s.activeTab === 'disparos' ? (
+        <CampaignLeadsPanel
+          loading={s.loading}
+          leads={s.filteredLeads}
+          convertedSubscriptions={s.filtered}
+          onMarkLeadSignedUp={s.openMarkLeadSignedUp}
+          onConfirmPayment={s.openConfirmPayment}
+          onSendNotice={s.handleSendNotice}
+          sendingNoticeId={s.sendingNoticeId}
+          onEdit={s.openEdit}
+          onRequestDelete={s.setConfirmDelete}
+          onCreate={s.openCreate}
+        />
+      ) : (
+        <SubscriptionsTable
+          loading={s.loading}
+          subscriptions={s.filtered}
+          onCreate={s.openCreate}
+          onConfirmPayment={s.openConfirmPayment}
+          onSendNotice={s.handleSendNotice}
+          sendingNoticeId={s.sendingNoticeId}
+          onEdit={s.openEdit}
+          onRequestDelete={s.setConfirmDelete}
+        />
+      )}
+
       <SubscriptionFormModal
         isOpen={s.isModalOpen}
         editing={s.editing}
@@ -41,17 +77,15 @@ export default function SubscriptionsPage() {
         onClose={() => s.setIsModalOpen(false)}
         onSubmit={s.handleSubmit}
       />
+
       <SubscriptionActionModals
         confirmDelete={s.confirmDelete}
         onCloseDelete={() => s.setConfirmDelete(null)}
         onConfirmDelete={s.handleDelete}
-        confirmPayment={s.confirmPayment}
-        paymentMonths={s.paymentMonths}
-        onPaymentMonthsChange={s.setPaymentMonths}
-        paymentConnections={s.paymentConnections}
-        onPaymentConnectionsChange={s.setPaymentConnections}
+        paymentDraft={s.paymentDraft}
+        onPatchPaymentDraft={s.patchPaymentDraft}
         isConfirming={s.isConfirming}
-        onClosePayment={() => s.setConfirmPayment(null)}
+        onClosePayment={() => s.setPaymentDraft(null)}
         onConfirmPayment={s.handleConfirmPayment}
       />
     </AppLayout>

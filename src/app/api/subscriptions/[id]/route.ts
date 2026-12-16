@@ -4,20 +4,35 @@ import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import {
   deleteSubscriptionById,
-  findContactIdByPhone,
   findSubscriptionById,
+  normalizeBrPhone,
   updateSubscriptionRecord,
+  upsertContactForSubscription,
 } from '@/lib/repositories/subscription-repository';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
 const VALID_STATUSES = ['trial', 'active', 'expired'];
 
-function normalizePhone(phone: unknown): string {
-  return typeof phone === 'string' ? phone.replace(/\D/g, '') : '';
-}
-
 function buildOptionalString(val: unknown): string | null {
   return typeof val === 'string' && val.trim() ? val.trim() : null;
+}
+
+function parseConnections(val: unknown): number | null {
+  if (val === undefined || val === null || val === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num < 1) return null;
+  return Math.floor(num);
+}
+
+function validateSelectField(
+  val: unknown,
+  allowed: string[],
+  errMsg: string
+): { value: string } | { error: string } {
+  if (typeof val !== 'string' || !allowed.includes(val)) {
+    return { error: errMsg };
+  }
+  return { value: val };
 }
 
 function applyCoreSubscriptionFields(
@@ -25,30 +40,34 @@ function applyCoreSubscriptionFields(
   data: Prisma.SubscriptionUpdateInput
 ): string | null {
   if (body.phone !== undefined) {
-    const phone = normalizePhone(body.phone);
+    const phone = normalizeBrPhone(
+      typeof body.phone === 'string' ? body.phone : ''
+    );
     if (!phone) return 'Telefone inválido';
     data.phone = phone;
   }
   if (body.panel !== undefined) {
-    if (typeof body.panel !== 'string' || !VALID_PANELS.includes(body.panel)) {
-      return 'Painel inválido (painel_plus ou smartplay)';
-    }
-    data.panel = body.panel;
+    const res = validateSelectField(
+      body.panel,
+      VALID_PANELS,
+      'Painel inválido (painel_plus ou smartplay)'
+    );
+    if ('error' in res) return res.error;
+    data.panel = res.value;
   }
   if (body.username !== undefined) {
-    const username =
-      typeof body.username === 'string' ? body.username.trim() : '';
+    const username = buildOptionalString(body.username);
     if (!username) return 'Usuário é obrigatório';
     data.username = username;
   }
   if (body.status !== undefined) {
-    if (
-      typeof body.status !== 'string' ||
-      !VALID_STATUSES.includes(body.status)
-    ) {
-      return 'Status inválido (trial, active ou expired)';
-    }
-    data.status = body.status;
+    const res = validateSelectField(
+      body.status,
+      VALID_STATUSES,
+      'Status inválido (trial, active ou expired)'
+    );
+    if ('error' in res) return res.error;
+    data.status = res.value;
   }
   return null;
 }
@@ -63,11 +82,11 @@ function buildSubscriptionUpdateInput(
   const coreErr = applyCoreSubscriptionFields(body, data);
   if (coreErr) return { error: coreErr };
 
-  if (body.planName !== undefined)
+  if (body.planName !== undefined) {
     data.planName = buildOptionalString(body.planName);
+  }
   if (body.connections !== undefined) {
-    data.connections =
-      typeof body.connections === 'number' ? body.connections : null;
+    data.connections = parseConnections(body.connections);
   }
   if (body.payUrl !== undefined) data.payUrl = buildOptionalString(body.payUrl);
 
@@ -86,6 +105,30 @@ function buildSubscriptionUpdateInput(
     data,
     nextPhone: typeof data.phone === 'string' ? data.phone : undefined,
   };
+}
+
+async function attachContactUpdateIfNeeded(params: {
+  body: Record<string, unknown>;
+  existing: { phone: string; contactId: string | null };
+  nextPhone?: string;
+  companyId: string | null;
+  data: Prisma.SubscriptionUpdateInput;
+}) {
+  const hasExplicitName = params.body.name !== undefined;
+  if (
+    !hasExplicitName &&
+    params.nextPhone === undefined &&
+    params.existing.contactId
+  ) {
+    return;
+  }
+  const contactId = await upsertContactForSubscription({
+    phone: params.nextPhone ?? params.existing.phone,
+    name: hasExplicitName ? buildOptionalString(params.body.name) : undefined,
+    companyId: params.companyId,
+    explicitName: hasExplicitName,
+  });
+  params.data.contact = { connect: { id: contactId } };
 }
 
 export async function PUT(
@@ -113,12 +156,13 @@ export async function PUT(
       return NextResponse.json({ message: built.error }, { status: 400 });
     }
 
-    if (built.nextPhone && built.nextPhone !== existing.phone) {
-      const contactId = await findContactIdByPhone(built.nextPhone);
-      built.data.contact = contactId
-        ? { connect: { id: contactId } }
-        : { disconnect: true };
-    }
+    await attachContactUpdateIfNeeded({
+      body,
+      existing,
+      nextPhone: built.nextPhone,
+      companyId: user.companyId ?? null,
+      data: built.data,
+    });
 
     const subscription = await updateSubscriptionRecord(id, built.data);
     return NextResponse.json({ success: true, subscription });
@@ -135,7 +179,7 @@ export async function PUT(
 }
 
 export async function DELETE(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
