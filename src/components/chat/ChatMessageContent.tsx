@@ -1,34 +1,109 @@
 'use client';
 
-import React from 'react';
-import { Download, ExternalLink, FileText } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, Copy, Download, ExternalLink, FileText } from 'lucide-react';
 import { extractReactionEmoji } from '@/lib/chatbot/reactions';
 import { ChatContactCard, ChatContactsArrayCard } from './ChatContactCard';
 import { AudioPlayer } from './ChatPrimitives';
 import { unwrapViewOnce, type LightboxMedia, type Message } from './chat-types';
 
-function renderTextWithLinks(text: string) {
-  const urlRegex = /(https?:\/\/[^\s]+)/gi;
-  return text.split(urlRegex).map((part, i) =>
-    part.match(urlRegex) ? (
-      <a
-        key={i}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        style={{
-          color: '#53bdeb',
-          textDecoration: 'underline',
-          wordBreak: 'break-all',
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    )
+async function copyToClipboard(value: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return;
+    } catch {
+      // fallback below
+    }
+  }
+  if (typeof document !== 'undefined') {
+    const el = document.createElement('textarea');
+    el.value = value;
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    document.execCommand('copy');
+    document.body.removeChild(el);
+  }
+}
+
+function CopyableCodePill({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    await copyToClipboard(value);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={copied ? 'Copiado!' : 'Clique para copiar'}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        padding: '1px 7px',
+        margin: '0 2px',
+        borderRadius: 6,
+        border: copied
+          ? '1px solid rgba(52, 211, 153, 0.6)'
+          : '1px solid rgba(255, 255, 255, 0.22)',
+        background: copied ? 'rgba(16, 185, 129, 0.22)' : 'rgba(0, 0, 0, 0.25)',
+        color: copied ? '#a7f3d0' : '#ffffff',
+        fontFamily: 'monospace',
+        fontSize: '0.84em',
+        fontWeight: 600,
+        cursor: 'pointer',
+        verticalAlign: 'baseline',
+        transition: 'all 0.15s ease',
+      }}
+    >
+      <span style={{ wordBreak: 'break-all' }}>{value}</span>
+      {copied ? (
+        <Check size={11} color="#6ee7b7" />
+      ) : (
+        <Copy size={11} style={{ opacity: 0.75 }} />
+      )}
+    </button>
   );
+}
+
+const RICH_TEXT_TOKEN_REGEX = /(`[^`\n]+`|https?:\/\/[^\s]+|\*[^*\n]+\*)/gi;
+
+function renderTextWithLinks(text: string) {
+  return text.split(RICH_TEXT_TOKEN_REGEX).map((part, i) => {
+    if (!part) return null;
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return <CopyableCodePill key={i} value={part.slice(1, -1)} />;
+    }
+    if (/^https?:\/\//i.test(part)) {
+      return (
+        <a
+          key={i}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            color: '#53bdeb',
+            textDecoration: 'underline',
+            wordBreak: 'break-all',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {part}
+        </a>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return <strong key={i}>{part.slice(1, -1)}</strong>;
+    }
+    return part;
+  });
 }
 
 export function ChatMessageContent({
