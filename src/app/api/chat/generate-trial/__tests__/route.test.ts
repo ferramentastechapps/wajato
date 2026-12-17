@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { POST } from '../route';
+import { getSessionUser } from '@/lib/auth';
+import { createTrialForLead } from '@/lib/sigma-agent';
+import { evolutionApi } from '@/lib/evolution';
+import { recordChatMessage } from '@/lib/chat-store';
+
+vi.mock('@/lib/auth', () => ({
+  getSessionUser: vi.fn(),
+}));
+
+vi.mock('@/lib/sigma-agent', () => ({
+  createTrialForLead: vi.fn(),
+}));
+
+vi.mock('@/lib/evolution', () => ({
+  evolutionApi: {
+    sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.trial1' } }),
+  },
+  extractSentMessageId: vi.fn().mockReturnValue('wamid.trial1'),
+}));
+
+vi.mock('@/lib/chat-store', () => ({
+  recordChatMessage: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/lib/chatbot/company-and-rules', () => ({
+  resolveChatbotConfig: vi.fn().mockResolvedValue({
+    id: 'cfg-1',
+    trialPanelConfig: '{"plusUrl":"https://painel.test"}',
+  }),
+}));
+
+vi.mock('@/lib/repositories/chat-repository', () => ({
+  findFirstConnectedInstanceName: vi.fn().mockResolvedValue('alanjota'),
+  findContactCompanyIdByPhone: vi.fn().mockResolvedValue('comp-1'),
+  recordManualPanelTrialLog: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/lib/prisma', () => ({
+  prisma: {
+    contact: {
+      findUnique: vi.fn().mockResolvedValue({ companyId: 'comp-1' }),
+    },
+    chatbotLog: {
+      create: vi.fn().mockResolvedValue({}),
+    },
+  },
+}));
+
+function makeReq(body: Record<string, unknown>) {
+  return new Request('http://localhost/api/chat/generate-trial', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+describe('POST /api/chat/generate-trial', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getSessionUser).mockResolvedValue({
+      id: 'user-1',
+      username: 'admin',
+    } as Awaited<ReturnType<typeof getSessionUser>>);
+  });
+
+  it('retorna 401 sem sessão autenticada', async () => {
+    vi.mocked(getSessionUser).mockResolvedValueOnce(null);
+    const res = await POST(
+      makeReq({ remoteJid: '554388246012@s.whatsapp.net' })
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('rejeita grupos', async () => {
+    const res = await POST(makeReq({ remoteJid: '120363012345@g.us' }));
+    expect(res.status).toBe(400);
+  });
+
+  it('gera e envia teste grátis com padrão zuxo e grava no histórico', async () => {
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message: '✅ *Seu teste grátis está liberado!*',
+      data: { username: 'u123' },
+    });
+
+    const res = await POST(
+      makeReq({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(createTrialForLead).toHaveBeenCalledWith(
+      '554388246012',
+      'zuxo',
+      '{"plusUrl":"https://painel.test"}',
+      { force: false }
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
+      'alanjota',
+      '554388246012',
+      '✅ *Seu teste grátis está liberado!*',
+      1000
+    );
+    expect(recordChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+        phone: '554388246012',
+        fromMe: true,
+        body: '✅ *Seu teste grátis está liberado!*',
+      })
+    );
+  });
+
+  it('retorna 409 e não envia mensagem quando o teste já existe sem force', async () => {
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: false,
+      message: 'Você já gerou um teste grátis neste aplicativo.',
+      data: { alreadyExists: true, appKey: 'zuxo' },
+    });
+
+    const res = await POST(
+      makeReq({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+        app: 'zuxo',
+      })
+    );
+
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json.alreadyExists).toBe(true);
+    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('permite forçar novo teste quando force=true', async () => {
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message: '✅ *Novo teste!*',
+    });
+
+    const res = await POST(
+      makeReq({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+        app: 'unitv',
+        force: true,
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(createTrialForLead).toHaveBeenCalledWith(
+      '554388246012',
+      'unitv',
+      '{"plusUrl":"https://painel.test"}',
+      { force: true }
+    );
+  });
+});

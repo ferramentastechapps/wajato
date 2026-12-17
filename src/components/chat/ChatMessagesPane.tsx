@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, Loader2, MessageSquare } from 'lucide-react';
 import { ChatComposer } from './ChatComposer';
+import type { TrialFeedbackState } from './ChatComposerPopovers';
 import { ChatEmptyState } from './ChatEmptyState';
 import { ChatHeaderBar } from './ChatHeaderBar';
 import { ChatMessageBubble } from './ChatMessageBubble';
@@ -42,6 +43,13 @@ interface ChatMessagesPaneProps {
   showQuickReplies: boolean;
   onToggleQuickReplies: () => void;
   onCloseQuickReplies: () => void;
+  showTrialPopover: boolean;
+  onToggleTrialPopover: () => void;
+  onCloseTrialPopover: () => void;
+  generatingTrial: boolean;
+  trialFeedback: TrialFeedbackState | null;
+  onClearTrialFeedback: () => void;
+  onGenerateTrial: (app: string, force?: boolean) => Promise<boolean>;
   quickSearch: string;
   onQuickSearchChange: (value: string) => void;
   templates: QuickTemplate[];
@@ -258,6 +266,13 @@ export function ChatMessagesPane(props: ChatMessagesPaneProps) {
         showQuickReplies={props.showQuickReplies}
         onToggleQuickReplies={props.onToggleQuickReplies}
         onCloseQuickReplies={props.onCloseQuickReplies}
+        showTrialPopover={props.showTrialPopover}
+        onToggleTrialPopover={props.onToggleTrialPopover}
+        onCloseTrialPopover={props.onCloseTrialPopover}
+        generatingTrial={props.generatingTrial}
+        trialFeedback={props.trialFeedback}
+        onClearTrialFeedback={props.onClearTrialFeedback}
+        onGenerateTrial={props.onGenerateTrial}
         quickSearch={props.quickSearch}
         onQuickSearchChange={props.onQuickSearchChange}
         templates={props.templates}

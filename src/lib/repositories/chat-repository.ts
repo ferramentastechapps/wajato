@@ -9,6 +9,33 @@ export async function findConnectedInstanceNames(): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
+export async function findContactCompanyIdByPhone(
+  phone: string
+): Promise<string | null> {
+  const row = await prisma.contact.findUnique({
+    where: { phone },
+    select: { companyId: true },
+  });
+  return row?.companyId ?? null;
+}
+
+export async function recordManualPanelTrialLog(params: {
+  phone: string;
+  appInput: string;
+  messageOut: string;
+}): Promise<void> {
+  try {
+    await prisma.chatbotLog.create({
+      data: {
+        phone: params.phone,
+        messageIn: `[Painel] /teste ${params.appInput}`,
+        messageOut: params.messageOut,
+        source: 'MANUAL_PANEL',
+      },
+    });
+  } catch {}
+}
+
 export async function findFirstConnectedInstanceName(): Promise<string | null> {
   const row = await prisma.whatsAppInstance.findFirst({
     where: { status: 'CONNECTED' },

@@ -1,3 +1,4 @@
+import { formatReactionBody } from '@/lib/chatbot/reactions';
 import { getLocalChatSummaries } from '@/lib/chat-store';
 import { evolutionApi } from '@/lib/evolution';
 import type { EvolutionChatSummary } from '@/lib/evolution/types';
@@ -11,6 +12,7 @@ export interface LastMessageShape {
     conversation?: string;
     extendedTextMessage?: { text?: string };
     imageMessage?: { caption?: string };
+    reactionMessage?: { text?: string };
   };
   text?: string;
   messageTimestamp?: number | string;
@@ -93,10 +95,14 @@ export function learnLidMappingsFromChats(chats: ChatWithInstance[]): void {
 
 function extractLastMessageText(lastMsg: LastMessageShape | undefined): string {
   if (!lastMsg) return '';
+  const reactionBody = lastMsg.message?.reactionMessage?.text
+    ? formatReactionBody(lastMsg.message.reactionMessage.text)
+    : '';
   return (
     lastMsg.message?.conversation ||
     lastMsg.message?.extendedTextMessage?.text ||
     lastMsg.message?.imageMessage?.caption ||
+    reactionBody ||
     lastMsg.text ||
     ''
   );

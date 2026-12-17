@@ -32,6 +32,7 @@ export interface MessageContent {
   audioMessage?: { mimetype?: string; seconds?: number };
   documentMessage?: { title?: string; mimetype?: string; fileName?: string };
   stickerMessage?: { mimetype?: string };
+  reactionMessage?: { text?: string };
   viewOnceMessage?: { message?: MessageContent };
   viewOnceMessageV2?: { message?: MessageContent };
   viewOnceMessageV2Extension?: { message?: MessageContent };

@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Loader2, Paperclip, Send, Smile, X, Zap } from 'lucide-react';
+import { Gift, Loader2, Paperclip, Send, Smile, X, Zap } from 'lucide-react';
 import {
   EmojiPickerPopover,
+  GenerateTrialPopover,
   QuickRepliesPopover,
+  type TrialFeedbackState,
 } from './ChatComposerPopovers';
 import { CHAT_COLORS } from './chat-styles';
 import {
@@ -26,6 +28,13 @@ interface ChatComposerProps {
   showQuickReplies: boolean;
   onToggleQuickReplies: () => void;
   onCloseQuickReplies: () => void;
+  showTrialPopover: boolean;
+  onToggleTrialPopover: () => void;
+  onCloseTrialPopover: () => void;
+  generatingTrial: boolean;
+  trialFeedback: TrialFeedbackState | null;
+  onClearTrialFeedback: () => void;
+  onGenerateTrial: (app: string, force?: boolean) => Promise<boolean>;
   quickSearch: string;
   onQuickSearchChange: (value: string) => void;
   templates: QuickTemplate[];
@@ -47,6 +56,13 @@ export function ChatComposer({
   showQuickReplies,
   onToggleQuickReplies,
   onCloseQuickReplies,
+  showTrialPopover,
+  onToggleTrialPopover,
+  onCloseTrialPopover,
+  generatingTrial,
+  trialFeedback,
+  onClearTrialFeedback,
+  onGenerateTrial,
   quickSearch,
   onQuickSearchChange,
   templates,
@@ -56,6 +72,7 @@ export function ChatComposer({
   onSend,
 }: ChatComposerProps) {
   const C = CHAT_COLORS;
+  const isGroup = selChat.id.endsWith('@g.us');
 
   const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -154,8 +171,81 @@ export function ChatComposer({
               onCloseQuickReplies();
               inputRef.current?.focus();
             }}
+            onTriggerGenerateTrial={() => {
+              onCloseQuickReplies();
+              onNewMsgChange('');
+              onToggleTrialPopover();
+            }}
             onClose={onCloseQuickReplies}
           />
+        )}
+
+        {showTrialPopover && !isGroup && (
+          <GenerateTrialPopover
+            generating={generatingTrial}
+            feedback={trialFeedback}
+            onGenerate={onGenerateTrial}
+            onClose={onCloseTrialPopover}
+          />
+        )}
+
+        {trialFeedback && !showTrialPopover && (
+          <div
+            style={{
+              padding: '0.45rem 1rem',
+              background:
+                trialFeedback.type === 'success'
+                  ? 'rgba(16, 185, 129, 0.14)'
+                  : 'rgba(239, 68, 68, 0.14)',
+              borderBottom: '1px solid rgba(255,255,255,0.06)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              fontSize: '0.76rem',
+              color: trialFeedback.type === 'success' ? '#6ee7b7' : '#fca5a5',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>{trialFeedback.text}</span>
+              {trialFeedback.type === 'error' &&
+                trialFeedback.alreadyExists && (
+                  <button
+                    type="button"
+                    disabled={generatingTrial}
+                    onClick={() =>
+                      void onGenerateTrial(trialFeedback.app || 'zuxo', true)
+                    }
+                    style={{
+                      padding: '2px 8px',
+                      borderRadius: 6,
+                      border: '1px solid rgba(251, 191, 36, 0.45)',
+                      background: 'rgba(251, 191, 36, 0.16)',
+                      color: '#fde68a',
+                      fontSize: '0.72rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Gerar mesmo assim
+                  </button>
+                )}
+            </div>
+            <button
+              type="button"
+              onClick={onClearTrialFeedback}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'inherit',
+                cursor: 'pointer',
+                padding: 2,
+                display: 'flex',
+              }}
+            >
+              <X size={14} />
+            </button>
+          </div>
         )}
 
         <form
@@ -236,6 +326,41 @@ export function ChatComposer({
               <Zap size={13} color={showQuickReplies ? C.green : '#fbbf24'} />
               <span className="wa-quick-label">Rápidas</span>
             </button>
+            {!isGroup && (
+              <button
+                type="button"
+                data-trial-btn
+                onClick={onToggleTrialPopover}
+                title="Gerar e enviar teste grátis"
+                style={{
+                  background: showTrialPopover
+                    ? 'rgba(52, 211, 153, 0.18)'
+                    : 'rgba(255,255,255,0.05)',
+                  border: showTrialPopover
+                    ? '1px solid rgba(52, 211, 153, 0.4)'
+                    : '1px solid rgba(255,255,255,0.1)',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  color: showTrialPopover
+                    ? '#34d399'
+                    : 'rgba(255,255,255,0.78)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '3px 8px',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                {generatingTrial ? (
+                  <Loader2 size={13} className="animate-spin" color="#34d399" />
+                ) : (
+                  <Gift size={13} color="#34d399" />
+                )}
+                <span className="wa-quick-label">Teste</span>
+              </button>
+            )}
           </div>
           <textarea
             ref={inputRef}

@@ -25,9 +25,9 @@ export default function ChatPage() {
 
   const [selChat, setSelChat] = useState<Chat | null>(null);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all' | 'unread' | 'groups' | 'ai' | 'replied'>(
-    'all'
-  );
+  const [filter, setFilter] = useState<
+    'all' | 'unread' | 'groups' | 'ai' | 'replied'
+  >('all');
   const [showEmoji, setShowEmoji] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [ctxMenu, setCtxMenu] = useState<{
@@ -45,6 +45,7 @@ export default function ChatPage() {
     name: string;
   } | null>(null);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
+  const [showTrialPopover, setShowTrialPopover] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -74,6 +75,8 @@ export default function ChatPage() {
     actions.setReplyTo(null);
     setShowEmoji(false);
     setShowQuickReplies(false);
+    setShowTrialPopover(false);
+    actions.setTrialFeedback(null);
     crm.loadChatCrmData(chat);
   };
   openChatRef.current = openChat;
@@ -107,6 +110,12 @@ export default function ChatPage() {
         !t.closest('[data-quick-btn]')
       ) {
         setShowQuickReplies(false);
+      }
+      if (
+        !t.closest('[data-trial-popover]') &&
+        !t.closest('[data-trial-btn]')
+      ) {
+        setShowTrialPopover(false);
       }
     };
     window.addEventListener('mousedown', close);
@@ -192,6 +201,16 @@ export default function ChatPage() {
             showQuickReplies={showQuickReplies}
             onToggleQuickReplies={() => setShowQuickReplies((v) => !v)}
             onCloseQuickReplies={() => setShowQuickReplies(false)}
+            showTrialPopover={showTrialPopover}
+            onToggleTrialPopover={() => {
+              actions.setTrialFeedback(null);
+              setShowTrialPopover((v) => !v);
+            }}
+            onCloseTrialPopover={() => setShowTrialPopover(false)}
+            generatingTrial={actions.generatingTrial}
+            trialFeedback={actions.trialFeedback}
+            onClearTrialFeedback={() => actions.setTrialFeedback(null)}
+            onGenerateTrial={actions.handleGenerateTrial}
             quickSearch={quickSearch}
             onQuickSearchChange={setQuickSearch}
             templates={data.templates}

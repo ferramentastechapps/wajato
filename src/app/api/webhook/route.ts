@@ -11,6 +11,7 @@ import { recordChatMessage } from '@/lib/chat-store';
 import { detectOptOutRequest } from '@/lib/opt-out';
 import { parseGoReceiptState, extractReceiptMessageIds, mapBaileysAckStatus, shouldAdvanceStatus } from '@/lib/message-status';
 import { decideOwnerAlert, resolveOwnerAlertPhoneChain, buildOwnerAlertMessage } from '@/lib/owner-alert';
+import { formatReactionBody } from '@/lib/chatbot/reactions';
 import {
   handleConnectionUpdateEvent,
   handleQrTimeoutOrLogoutEvent,
@@ -242,12 +243,17 @@ export async function POST(request: Request) {
         // A tela de Conversas lê deste histórico quando a Evolution não
         // devolve os chats/mensagens da instância.
         if (instanceName && remoteJid && !isStatusUpdate && (isDirectMessage || isLidMessage || isGroupMessage)) {
+          const isReactionRemoval = Boolean(msg?.reactionMessage) && !String(msg?.reactionMessage?.text || '').trim();
+          const reactionBody = msg?.reactionMessage?.text
+            ? formatReactionBody(String(msg.reactionMessage.text))
+            : '';
           const recordBody =
             (typeof msg === 'string' ? msg : '') ||
             msg?.conversation ||
             msg?.extendedTextMessage?.text ||
             msg?.imageMessage?.caption ||
             msg?.videoMessage?.caption ||
+            reactionBody ||
             (msg?.audioMessage ? '[Áudio]' : '') ||
             (msg?.imageMessage ? '[Imagem]' : '') ||
             (msg?.videoMessage ? '[Vídeo]' : '') ||
@@ -257,16 +263,18 @@ export async function POST(request: Request) {
             messageData?.body ||
             '';
           const recordTimestamp = Number(messageData?.messageTimestamp || info?.Timestamp || 0);
-          void recordChatMessage({
-            instanceName,
-            remoteJid,
-            phone: remoteJid.endsWith('@s.whatsapp.net') ? normalizePhone(remoteJid.split('@')[0]) : null,
-            pushName: info?.PushName || info?.pushName || messageData?.pushName || null,
-            fromMe: isFromMe,
-            body: recordBody,
-            messageId: incomingMessageId || null,
-            timestamp: recordTimestamp > 0 ? recordTimestamp : undefined,
-          });
+          if (!isReactionRemoval) {
+            void recordChatMessage({
+              instanceName,
+              remoteJid,
+              phone: remoteJid.endsWith('@s.whatsapp.net') ? normalizePhone(remoteJid.split('@')[0]) : null,
+              pushName: info?.PushName || info?.pushName || messageData?.pushName || null,
+              fromMe: isFromMe,
+              body: recordBody,
+              messageId: incomingMessageId || null,
+              timestamp: recordTimestamp > 0 ? recordTimestamp : undefined,
+            });
+          }
 
           // Aprende o mapeamento LID <-> telefone sempre que o JID
           // alternativo vier na mensagem (recebidas e enviadas) — é esse

@@ -3,6 +3,7 @@ import { evolutionApi } from '../evolution';
 import type { EvolutionMessageRecord } from '../evolution/types';
 import { lidResolver } from '../lid-resolver';
 import { summarizeOlderHistory } from '../chatbot-memory';
+import { formatReactionBody } from './reactions';
 import { getLocalMessages } from '../chat-store';
 
 interface HistoryMessageLike {
@@ -11,6 +12,9 @@ interface HistoryMessageLike {
   message?: {
     conversation?: string;
     extendedTextMessage?: { text?: string };
+    imageMessage?: { caption?: string };
+    videoMessage?: { caption?: string };
+    reactionMessage?: { text?: string };
   };
   text?: string;
 }
@@ -91,8 +95,17 @@ function normalizeHistoryMessages(
   for (const m of sorted) {
     const fromMe = Boolean(m.key?.fromMe);
     const msgObj = m.message;
+    const reactionText = msgObj?.reactionMessage?.text
+      ? formatReactionBody(msgObj.reactionMessage.text)
+      : '';
     const rawText =
-      msgObj?.conversation || msgObj?.extendedTextMessage?.text || m.text || '';
+      msgObj?.conversation ||
+      msgObj?.extendedTextMessage?.text ||
+      msgObj?.imageMessage?.caption ||
+      msgObj?.videoMessage?.caption ||
+      reactionText ||
+      m.text ||
+      '';
     if (rawText.trim()) {
       out.push({
         role: fromMe ? 'model' : 'user',

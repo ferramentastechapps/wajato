@@ -182,7 +182,8 @@ async function hasExistingAppTrial(
 export async function createTrialForLead(
   phone: string,
   deviceInput?: string,
-  trialPanelConfigRaw?: string | null
+  trialPanelConfigRaw?: string | null,
+  options?: { force?: boolean }
 ): Promise<SigmaActionOutcome> {
   const normPhone = phone.replace(/\D/g, '');
   // Se não vier deviceInput, força Zuxo como padrão
@@ -192,11 +193,12 @@ export async function createTrialForLead(
 
   try {
     const appKey = detectAppKey(finalDeviceInput, deviceKey);
-    if (await hasExistingAppTrial(normPhone, appKey)) {
+    if (!options?.force && (await hasExistingAppTrial(normPhone, appKey))) {
       return {
         success: false,
         message:
           'Você já gerou um teste grátis neste aplicativo. Ofereça outro aplicativo da lista para a pessoa testar.',
+        data: { alreadyExists: true, appKey },
       };
     }
 

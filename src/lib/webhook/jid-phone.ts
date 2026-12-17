@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { formatReactionBody } from '@/lib/chatbot/reactions';
 import { lidResolver } from '@/lib/lid-resolver';
 import {
   firstNonEmpty,
@@ -168,12 +169,16 @@ export function extractRecordBody(
 ): string {
   if (typeof msg === 'string' && msg.length > 0) return msg;
   const msgObj = msg && typeof msg === 'object' ? msg : {};
+  const reactionBody = msgObj.reactionMessage?.text
+    ? formatReactionBody(msgObj.reactionMessage.text)
+    : null;
   return (
     firstNonEmpty([
       msgObj.conversation,
       msgObj.extendedTextMessage?.text,
       msgObj.imageMessage?.caption,
       msgObj.videoMessage?.caption,
+      reactionBody,
       resolveMediaPlaceholder(msgObj),
       messageData?.text,
       messageData?.body,

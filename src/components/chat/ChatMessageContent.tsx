@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Download, ExternalLink, FileText } from 'lucide-react';
+import { extractReactionEmoji } from '@/lib/chatbot/reactions';
 import { ChatContactCard, ChatContactsArrayCard } from './ChatContactCard';
 import { AudioPlayer } from './ChatPrimitives';
 import { unwrapViewOnce, type LightboxMedia, type Message } from './chat-types';
@@ -47,6 +48,50 @@ export function ChatMessageContent({
     messageObj?.extendedTextMessage?.text ||
     msg.text ||
     '';
+
+  const reactionEmoji =
+    messageObj?.reactionMessage?.text?.trim() ||
+    (txt ? extractReactionEmoji(txt) : null);
+
+  if (messageObj?.reactionMessage || reactionEmoji) {
+    return (
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          background: 'rgba(255,255,255,0.06)',
+          padding: '4px 10px',
+          borderRadius: 12,
+          fontSize: '0.82rem',
+          color: 'rgba(255,255,255,0.85)',
+        }}
+      >
+        {reactionEmoji ? (
+          <>
+            <span style={{ fontSize: '1.05rem', lineHeight: 1 }}>
+              {reactionEmoji}
+            </span>
+            <span
+              style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.74rem' }}
+            >
+              Reagiu à mensagem
+            </span>
+          </>
+        ) : (
+          <span
+            style={{
+              color: 'rgba(255,255,255,0.45)',
+              fontStyle: 'italic',
+              fontSize: '0.76rem',
+            }}
+          >
+            Reação removida
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (txt && !messageObj?.imageMessage && !messageObj?.videoMessage) {
     return (

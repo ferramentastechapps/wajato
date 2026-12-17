@@ -194,10 +194,25 @@ async function findInstanceCompanyConfig(
 }
 
 export async function resolveChatbotConfig(
-  instanceName?: string
+  instanceName?: string,
+  contactCompanyId?: string | null
 ): Promise<ChatbotConfigRecordLike> {
   const companyConfig = await findInstanceCompanyConfig(instanceName);
   if (companyConfig) return companyConfig;
+
+  if (contactCompanyId) {
+    try {
+      const contactCfg = await prisma.chatbotConfig.findUnique({
+        where: { companyId: contactCompanyId },
+      });
+      if (contactCfg) return contactCfg;
+    } catch (err: unknown) {
+      logger.warn('[Chatbot] Erro ao resolver config da empresa do contato', {
+        contactCompanyId,
+        error: getErrorMessage(err),
+      });
+    }
+  }
 
   const existing = await prisma.chatbotConfig.findUnique({
     where: { id: 'global' },

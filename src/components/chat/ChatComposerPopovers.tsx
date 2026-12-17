@@ -1,9 +1,225 @@
 'use client';
 
-import React from 'react';
-import { X, Zap } from 'lucide-react';
+import React, { useState } from 'react';
+import { Gift, Loader2, X, Zap } from 'lucide-react';
 import { CHAT_COLORS, EMOJIS } from './chat-styles';
 import type { Chat, QuickTemplate } from './chat-types';
+
+const TRIAL_APP_OPTIONS = [
+  { value: 'zuxo', label: 'Zuxo Player (Padrão)' },
+  { value: 'msx', label: 'Media Station X' },
+  { value: 'unitv', label: 'UniTV' },
+  { value: 'ibo', label: 'IBO Player' },
+  { value: 'xciptv', label: 'XCIPTV Player' },
+  { value: 'lotus', label: 'Lótus Player' },
+  { value: 'smarters', label: 'IPTV Smarters' },
+  { value: 'navegador', label: 'Navegador / Portal' },
+];
+
+export interface TrialFeedbackState {
+  type: 'success' | 'error';
+  text: string;
+  alreadyExists?: boolean;
+  app?: string;
+}
+
+export function GenerateTrialPopover({
+  generating,
+  feedback,
+  onGenerate,
+  onClose,
+}: {
+  generating: boolean;
+  feedback: TrialFeedbackState | null;
+  onGenerate: (app: string, force?: boolean) => Promise<boolean>;
+  onClose: () => void;
+}) {
+  const C = CHAT_COLORS;
+  const [selectedApp, setSelectedApp] = useState('zuxo');
+
+  return (
+    <div
+      data-trial-popover
+      style={{
+        position: 'absolute',
+        bottom: '100%',
+        left: '0.75rem',
+        background: '#1C1E21',
+        border: '1px solid rgba(255,255,255,0.1)',
+        borderRadius: 14,
+        padding: '0.9rem',
+        width: 330,
+        boxShadow: '0 12px 32px rgba(0,0,0,0.6)',
+        zIndex: 36,
+        animation: 'wa-fadeUp 0.15s ease',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '0.65rem',
+        }}
+      >
+        <span
+          style={{
+            fontSize: '0.82rem',
+            fontWeight: 700,
+            color: '#34d399',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+          }}
+        >
+          <Gift size={14} color="#34d399" /> Gerar Teste Grátis
+        </span>
+        <X
+          size={15}
+          style={{ cursor: 'pointer', color: '#9ca3af' }}
+          onClick={onClose}
+        />
+      </div>
+
+      <div
+        style={{
+          fontSize: '0.72rem',
+          color: 'rgba(255,255,255,0.55)',
+          marginBottom: '0.5rem',
+        }}
+      >
+        Escolha o aplicativo para gerar e enviar os dados ao cliente:
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.35rem',
+          marginBottom: '0.75rem',
+        }}
+      >
+        {TRIAL_APP_OPTIONS.map((opt) => {
+          const active = selectedApp === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => setSelectedApp(opt.value)}
+              disabled={generating}
+              style={{
+                padding: '4px 8px',
+                borderRadius: 7,
+                fontSize: '0.72rem',
+                fontWeight: active ? 700 : 500,
+                cursor: 'pointer',
+                background: active
+                  ? 'rgba(52, 211, 153, 0.16)'
+                  : 'rgba(255,255,255,0.05)',
+                border: active
+                  ? '1px solid rgba(52, 211, 153, 0.45)'
+                  : '1px solid rgba(255,255,255,0.08)',
+                color: active ? '#34d399' : 'rgba(255,255,255,0.75)',
+              }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {feedback && (
+        <div
+          style={{
+            marginBottom: '0.65rem',
+            padding: '0.5rem 0.65rem',
+            borderRadius: 8,
+            fontSize: '0.74rem',
+            background:
+              feedback.type === 'success'
+                ? 'rgba(16, 185, 129, 0.15)'
+                : 'rgba(239, 68, 68, 0.15)',
+            border:
+              feedback.type === 'success'
+                ? '1px solid rgba(16, 185, 129, 0.35)'
+                : '1px solid rgba(239, 68, 68, 0.35)',
+            color: feedback.type === 'success' ? '#6ee7b7' : '#fca5a5',
+          }}
+        >
+          <div>{feedback.text}</div>
+          {feedback.type === 'error' && feedback.alreadyExists && (
+            <button
+              type="button"
+              disabled={generating}
+              onClick={async () => {
+                const ok = await onGenerate(feedback.app || selectedApp, true);
+                if (ok) onClose();
+              }}
+              style={{
+                marginTop: 6,
+                padding: '4px 8px',
+                borderRadius: 6,
+                border: '1px solid rgba(251, 191, 36, 0.4)',
+                background: 'rgba(251, 191, 36, 0.14)',
+                color: '#fde68a',
+                fontSize: '0.71rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Gerar novo teste mesmo assim
+            </button>
+          )}
+        </div>
+      )}
+
+      <button
+        type="button"
+        disabled={generating}
+        onClick={async () => {
+          const ok = await onGenerate(selectedApp, false);
+          if (ok) onClose();
+        }}
+        style={{
+          width: '100%',
+          padding: '0.55rem 0.85rem',
+          borderRadius: 9,
+          border: 'none',
+          background: generating ? 'rgba(59,130,246,0.4)' : C.green,
+          color: 'white',
+          fontSize: '0.8rem',
+          fontWeight: 700,
+          cursor: generating ? 'wait' : 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+        }}
+      >
+        {generating ? (
+          <>
+            <Loader2 size={14} className="animate-spin" /> Gerando e enviando...
+          </>
+        ) : (
+          <>
+            <Gift size={14} /> Gerar e Enviar Teste
+          </>
+        )}
+      </button>
+
+      <div
+        style={{
+          marginTop: '0.55rem',
+          fontSize: '0.68rem',
+          color: 'rgba(255,255,255,0.38)',
+          textAlign: 'center',
+        }}
+      >
+        Atalho: digite <code>/teste</code> no chat e aperte Enter.
+      </div>
+    </div>
+  );
+}
 
 export function EmojiPickerPopover({
   onSelect,
@@ -69,6 +285,7 @@ export function QuickRepliesPopover({
   onQuickSearchChange,
   templates,
   onSelectTemplate,
+  onTriggerGenerateTrial,
   onClose,
 }: {
   selChat: Chat;
@@ -76,9 +293,16 @@ export function QuickRepliesPopover({
   onQuickSearchChange: (value: string) => void;
   templates: QuickTemplate[];
   onSelectTemplate: (body: string) => void;
+  onTriggerGenerateTrial?: () => void;
   onClose: () => void;
 }) {
   const C = CHAT_COLORS;
+  const isGroup = selChat.id.endsWith('@g.us');
+  const showTrialShortcut =
+    !isGroup &&
+    onTriggerGenerateTrial &&
+    (!quickSearch.trim() ||
+      'teste gratis zuxo'.includes(quickSearch.trim().toLowerCase()));
   return (
     <div
       data-quick-replies
@@ -144,6 +368,41 @@ export function QuickRepliesPopover({
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+        {showTrialShortcut && (
+          <div
+            onClick={onTriggerGenerateTrial}
+            style={{
+              padding: '0.55rem 0.75rem',
+              borderRadius: 8,
+              background: 'rgba(52, 211, 153, 0.1)',
+              border: '1px solid rgba(52, 211, 153, 0.28)',
+              cursor: 'pointer',
+              transition: 'background 0.15s',
+            }}
+          >
+            <div
+              style={{
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#34d399',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 5,
+                marginBottom: 2,
+              }}
+            >
+              <Gift size={13} /> /teste — Gerar Teste Grátis
+            </div>
+            <div
+              style={{
+                fontSize: '0.72rem',
+                color: 'rgba(255,255,255,0.65)',
+              }}
+            >
+              Gera o acesso (Zuxo Player ou outro app) e envia direto no chat
+            </div>
+          </div>
+        )}
         {templates
           .filter(
             (t) =>

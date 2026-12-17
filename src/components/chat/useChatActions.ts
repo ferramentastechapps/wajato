@@ -26,6 +26,13 @@ export function useChatActions({
   const [newMsg, setNewMsg] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [sending, setSending] = useState(false);
+  const [generatingTrial, setGeneratingTrial] = useState(false);
+  const [trialFeedback, setTrialFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    alreadyExists?: boolean;
+    app?: string;
+  } | null>(null);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [attachmentPreview, setAttachmentPreview] = useState('');
   const [attachmentCaption, setAttachmentCaption] = useState('');
@@ -52,10 +59,86 @@ export function useChatActions({
     setShowInfo(false);
   };
 
+  const handleGenerateTrial = async (
+    app: string = 'zuxo',
+    force: boolean = false
+  ): Promise<boolean> => {
+    if (!selChat || generatingTrial) return false;
+    setGeneratingTrial(true);
+    setTrialFeedback(null);
+    const instName = selChat.instanceName || selInstance || 'all';
+    try {
+      const res = await fetch('/api/chat/generate-trial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instanceName: instName,
+          remoteJid: selChat.id,
+          app,
+          force,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setTrialFeedback({
+          type: 'error',
+          text: data.error || 'Não foi possível gerar o teste.',
+          alreadyExists: Boolean(data.alreadyExists),
+          app,
+        });
+        return false;
+      }
+
+      if (data.message) {
+        const sentMsg: Message = {
+          key: {
+            id: data.messageId || Math.random().toString(),
+            fromMe: true,
+            remoteJid: selChat.id,
+          },
+          message: { conversation: data.message },
+          messageTimestamp: Math.floor(Date.now() / 1000),
+          status: 'SENT',
+        };
+        setMessages((p) => [...p, sentMsg]);
+        setTimeout(
+          () => msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }),
+          50
+        );
+      }
+
+      setTrialFeedback({
+        type: 'success',
+        text: 'Teste grátis gerado e enviado!',
+      });
+      setTimeout(() => {
+        setTrialFeedback((prev) => (prev?.type === 'success' ? null : prev));
+      }, 4000);
+      return true;
+    } catch (err) {
+      console.error('Erro ao gerar teste grátis:', err);
+      setTrialFeedback({
+        type: 'error',
+        text: 'Erro de conexão ao gerar teste grátis.',
+        app,
+      });
+      return false;
+    } finally {
+      setGeneratingTrial(false);
+    }
+  };
+
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!selChat || !newMsg.trim() || sending) return;
     const txt = newMsg;
+    const testeMatch = txt.trim().match(/^\/teste(?:\s+(.+))?$/i);
+    if (testeMatch && !selChat.id.endsWith('@g.us')) {
+      setNewMsg('');
+      setReplyTo(null);
+      await handleGenerateTrial(testeMatch[1]?.trim() || 'zuxo');
+      return;
+    }
     const reply = replyTo;
     setNewMsg('');
     setReplyTo(null);
@@ -168,6 +251,10 @@ export function useChatActions({
     replyTo,
     setReplyTo,
     sending,
+    generatingTrial,
+    trialFeedback,
+    setTrialFeedback,
+    handleGenerateTrial,
     attachmentFile,
     setAttachmentFile,
     attachmentPreview,

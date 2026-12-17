@@ -94,7 +94,7 @@ export function AgentMediaFields({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
       {urlField(
         'zuxoLogoUrl',
-        'Imagem do app Zuxo (o agente envia quando manda baixar o Zuxo):',
+        'Imagem do app Zuxo Player (o agente envia quando manda baixar o Zuxo Player):',
         'image/*',
         '/api/uploads/... ou https://...'
       )}

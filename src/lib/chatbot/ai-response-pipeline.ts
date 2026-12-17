@@ -24,9 +24,14 @@ import {
 import { buildChatHistoryPrompt } from './history-prompt';
 import { sendSystemAlert } from '../system-alert';
 import { replaceCheckoutLinks } from './checkout-link';
+import { isPositiveReactionOrEmoji } from './reactions';
+import { normalizeZuxoBrandText } from './zuxo-branding';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
-async function fixCheckoutLinksForPhone(phone: string, text: string): Promise<string> {
+async function fixCheckoutLinksForPhone(
+  phone: string,
+  text: string
+): Promise<string> {
   if (!/painelplus\.site\/#\/checkout\//i.test(text)) return text;
   const sub = await prisma.subscription.findFirst({
     where: { phone: phone.replace(/\D/g, ''), payUrl: { not: null } },
@@ -223,7 +228,12 @@ async function runSigmaActionFromMatches(
     return (await resyncCustomer(phone)).message;
   }
   if (actionType === 'HUMAN_HANDOFF') {
-    await notifyHumanHandoff(phone, handoff.contactName, actionParam, handoff.clientText);
+    await notifyHumanHandoff(
+      phone,
+      handoff.contactName,
+      actionParam,
+      handoff.clientText
+    );
     // A IA já escreveu o aviso ao cliente; só cobre o caso de vir só a tag.
     return handoff.hasText
       ? ''
@@ -238,7 +248,11 @@ function extractMediaAssets(actions: RegExpMatchArray[]): string[] {
       actions
         .filter((a) => {
           const actionType = a[1].toUpperCase();
-          return actionType === 'SEND_MEDIA' || actionType === 'SEND_ZUXO_IMAGE' || actionType === 'SEND_MSX_TUTORIAL';
+          return (
+            actionType === 'SEND_MEDIA' ||
+            actionType === 'SEND_ZUXO_IMAGE' ||
+            actionType === 'SEND_MSX_TUTORIAL'
+          );
         })
         .map((a) => {
           const actionType = a[1].toUpperCase();
@@ -294,17 +308,24 @@ async function buildChatbotPrompt(params: {
     aiModel: config.aiModel || undefined,
   });
 
-  const baseInstruction = company?.aiInstructions?.trim() ||
+  const baseInstruction =
+    company?.aiInstructions?.trim() ||
     'Você é um atendente humano da nossa equipe de suporte. Seu objetivo é ajudar o cliente de forma prestativa, educada e natural.';
 
   const flowScript = (config.flowScript || '').trim();
   const flowSection = flowScript ? `\n${flowScript}\n` : '';
+  const reactionHint = isPositiveReactionOrEmoji(text)
+    ? `\n[INTERPRETAÇÃO DE REAÇÃO / EMOJI POSITIVO]:
+O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), que no WhatsApp significa "SIM / Concordo / Positivo / Pode seguir".
+- Se a sua última mensagem no histórico perguntava se ele já baixou ou tem o aplicativo instalado (ou dizia "se sim, me avisa que libero seu teste grátis"), esta reação positiva É A CONFIRMAÇÃO ("Sim, já baixei/instalei!"). GERE O TESTE GRÁTIS IMEDIATAMENTE nesta resposta usando [[SIGMA_ACTION:CREATE_TRIAL:<aplicativo>]] (use "zuxo" se o app mencionado foi Zuxo Player/Zuxo ou se nenhum outro app específico foi escolhido). NÃO pergunte novamente se ele já baixou ou instalou!
+- Se a sua última mensagem no histórico apenas perguntava se ele quer conhecer ou experimentar (sem ter perguntado ainda se ele já instalou o app), siga o roteiro perguntando se ele já tem o *Zuxo Player* instalado para liberar o teste grátis.\n`
+    : '';
   return `${baseInstruction}
 ${HUMAN_EMULATION_RULES}
 ${flowSection}
 ${companyKnowledgeSection}
 ${memoryPromptSection}
-
+${reactionHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
 
@@ -346,7 +367,9 @@ export async function runChatbotAiResponse(params: {
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;
-  const cleanResponse = await fixCheckoutLinksForPhone(phone, parsed.cleanResponse);
+  const cleanResponse = normalizeZuxoBrandText(
+    await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+  );
   const actionResult = await runSigmaActionFromMatches(
     actions,
     phone,
