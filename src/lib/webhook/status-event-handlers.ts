@@ -15,6 +15,21 @@ import {
   type WebhookPayloadData,
 } from '@/lib/webhook/types';
 
+function buildHookReceiptUpdate(
+  targetStatus: 'DELIVERED' | 'READ' | 'FAILED',
+  log: { deliveredAt: Date | null; readAt: Date | null }
+): { deliveredAt?: Date; readAt?: Date } | null {
+  if (targetStatus === 'FAILED') return null;
+  const updateData: { deliveredAt?: Date; readAt?: Date } = {};
+  if (targetStatus === 'DELIVERED') {
+    if (!log.deliveredAt) updateData.deliveredAt = new Date();
+  } else {
+    if (!log.readAt) updateData.readAt = new Date();
+    if (!log.deliveredAt) updateData.deliveredAt = new Date();
+  }
+  return updateData.deliveredAt || updateData.readAt ? updateData : null;
+}
+
 function buildMessageLogStatusUpdate(
   targetStatus: 'DELIVERED' | 'READ' | 'FAILED',
   log: { deliveredAt: Date | null; readAt: Date | null }
@@ -69,6 +84,55 @@ export async function resolveWebhookInstanceName(
   }
 }
 
+async function applyReceiptToMessageLog(
+  log: {
+    id: string;
+    status: string;
+    hookStatus: string | null;
+    messageId: string | null;
+    hookMessageId: string | null;
+    deliveredAt: Date | null;
+    readAt: Date | null;
+  },
+  rawId: string,
+  receiptTarget: 'DELIVERED' | 'READ' | 'FAILED',
+  receiptInstanceName: string | null
+): Promise<void> {
+  const isPendingHookMatch =
+    log.hookMessageId === rawId &&
+    log.messageId !== rawId &&
+    log.status === 'PENDING' &&
+    log.hookStatus === 'SENT';
+
+  if (isPendingHookMatch) {
+    const hookUpdate = buildHookReceiptUpdate(receiptTarget, log);
+    if (!hookUpdate) return;
+    await prisma.messageLog.update({
+      where: { id: log.id },
+      data: hookUpdate,
+    });
+    logger.info(
+      `[Webhook] Hook Receipt ${receiptTarget} -> MessageLog ${log.id} (hookMsgId: ${rawId})`
+    );
+    if (receiptTarget === 'READ' && receiptInstanceName) {
+      recordChipReadEngagement(receiptInstanceName).catch(() => {});
+    }
+    return;
+  }
+
+  if (!shouldAdvanceStatus(log.status, receiptTarget)) return;
+  await prisma.messageLog.update({
+    where: { id: log.id },
+    data: buildMessageLogStatusUpdate(receiptTarget, log),
+  });
+  logger.info(
+    `[Webhook] Receipt ${receiptTarget} -> MessageLog ${log.id} (msgId: ${rawId})`
+  );
+  if (receiptTarget === 'READ' && receiptInstanceName) {
+    recordChipReadEngagement(receiptInstanceName).catch(() => {});
+  }
+}
+
 async function applyGoReceiptToSingleId(
   rawId: string,
   receiptTarget: 'DELIVERED' | 'READ' | 'FAILED',
@@ -76,20 +140,15 @@ async function applyGoReceiptToSingleId(
 ): Promise<void> {
   try {
     const log = await prisma.messageLog.findFirst({
-      where: { messageId: rawId },
+      where: { OR: [{ messageId: rawId }, { hookMessageId: rawId }] },
     });
     if (log) {
-      if (!shouldAdvanceStatus(log.status, receiptTarget)) return;
-      await prisma.messageLog.update({
-        where: { id: log.id },
-        data: buildMessageLogStatusUpdate(receiptTarget, log),
-      });
-      logger.info(
-        `[Webhook] Receipt ${receiptTarget} -> MessageLog ${log.id} (msgId: ${rawId})`
+      await applyReceiptToMessageLog(
+        log,
+        rawId,
+        receiptTarget,
+        receiptInstanceName
       );
-      if (receiptTarget === 'READ' && receiptInstanceName) {
-        recordChipReadEngagement(receiptInstanceName).catch(() => {});
-      }
       return;
     }
 
@@ -150,7 +209,12 @@ async function findMessageLogForUpdate(
 ) {
   if (updatedMessageId) {
     const byId = await prisma.messageLog.findFirst({
-      where: { messageId: updatedMessageId },
+      where: {
+        OR: [
+          { messageId: updatedMessageId },
+          { hookMessageId: updatedMessageId },
+        ],
+      },
     });
     if (byId) return { log: byId, matchedById: true };
   }
@@ -201,6 +265,26 @@ export async function handleMessagesUpdateEvent(
 
   const mapped = mapBaileysAckStatus(status);
   if (!mapped) return;
+
+  const isPendingHookUpdate =
+    log.status === 'PENDING' &&
+    log.hookStatus === 'SENT' &&
+    (!updatedMessageId || log.messageId !== updatedMessageId);
+
+  if (isPendingHookUpdate) {
+    const hookUpdate = buildHookReceiptUpdate(mapped, log);
+    if (!hookUpdate) return;
+    if (mapped === 'READ') {
+      const instanceName = await resolveWebhookInstanceName(payload, data);
+      if (instanceName) recordChipReadEngagement(instanceName).catch(() => {});
+    }
+    await prisma.messageLog.update({ where: { id: log.id }, data: hookUpdate });
+    logger.info(
+      `[Webhook] Hook MessageLog ${log.id} -> ${mapped} (hookMsgId: ${updatedMessageId})`
+    );
+    return;
+  }
+
   if (mapped === 'FAILED' && !matchedById) return;
   if (!shouldAdvanceStatus(log.status, mapped)) return;
 

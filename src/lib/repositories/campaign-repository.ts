@@ -20,11 +20,17 @@ export async function listCampaignsWithStats() {
 
   return Promise.all(
     campaigns.map(async (camp) => {
-      const stats = await prisma.messageLog.groupBy({
-        by: ['status'],
-        where: { campaignId: camp.id },
-        _count: { id: true },
-      });
+      const [stats, hookSentPending] = await Promise.all([
+        prisma.messageLog.groupBy({
+          by: ['status'],
+          where: { campaignId: camp.id },
+          _count: { id: true },
+        }),
+        prisma.messageLog.findMany({
+          where: { campaignId: camp.id, status: 'PENDING', hookStatus: 'SENT' },
+          select: { deliveredAt: true, readAt: true },
+        }),
+      ]);
 
       const statusCounts = {
         PENDING: 0,
@@ -35,6 +41,15 @@ export async function listCampaignsWithStats() {
       };
       for (const s of stats) {
         statusCounts[s.status as keyof typeof statusCounts] = s._count.id;
+      }
+      statusCounts.PENDING = Math.max(
+        0,
+        statusCounts.PENDING - hookSentPending.length
+      );
+      for (const hookLog of hookSentPending) {
+        if (hookLog.readAt) statusCounts.READ++;
+        else if (hookLog.deliveredAt) statusCounts.DELIVERED++;
+        else statusCounts.SENT++;
       }
 
       return {

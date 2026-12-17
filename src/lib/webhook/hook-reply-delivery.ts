@@ -64,6 +64,8 @@ async function dispatchMainHookTemplate(params: {
     data: {
       status: 'SENT',
       sentAt: new Date(),
+      deliveredAt: null,
+      readAt: null,
       variantIndex: chosenVariantIndex,
       variantText: chosenVariant,
       error: null,

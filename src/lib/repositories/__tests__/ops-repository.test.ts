@@ -19,6 +19,21 @@ describe('ops-repository daily metrics', () => {
           updatedAt: new Date('2026-12-17T18:00:00Z'),
         },
         {
+          status: 'PENDING',
+          hookStatus: 'SENT',
+          hookSentAt: new Date('2026-12-17T18:10:00Z'),
+          deliveredAt: new Date('2026-12-17T18:11:00Z'),
+          updatedAt: new Date('2026-12-17T18:11:00Z'),
+        },
+        {
+          status: 'PENDING',
+          hookStatus: 'SENT',
+          hookSentAt: new Date('2026-12-17T18:20:00Z'),
+          deliveredAt: new Date('2026-12-17T18:21:00Z'),
+          readAt: new Date('2026-12-17T18:22:00Z'),
+          updatedAt: new Date('2026-12-17T18:22:00Z'),
+        },
+        {
           status: 'DELIVERED',
           hookStatus: 'REPLIED',
           sentAt: new Date('2026-12-17T19:00:00Z'),
@@ -43,8 +58,8 @@ describe('ops-repository daily metrics', () => {
     expect(today).toEqual({
       date: '2026-12-17',
       sent: 1,
-      delivered: 1,
-      read: 1,
+      delivered: 2,
+      read: 2,
       failed: 1,
     });
   });

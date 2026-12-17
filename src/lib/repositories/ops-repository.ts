@@ -37,6 +37,8 @@ export interface DailyHistoryLogLike {
   hookStatus?: string | null;
   sentAt?: Date | null;
   hookSentAt?: Date | null;
+  deliveredAt?: Date | null;
+  readAt?: Date | null;
   updatedAt: Date;
 }
 
@@ -57,7 +59,15 @@ function resolveDailyLogBucketField(
     : (log.sentAt ?? log.hookSentAt ?? log.updatedAt);
   if (!eventDate) return null;
 
-  if (log.status === 'SENT' || isHookSentPending) {
+  if (isHookSentPending) {
+    const field: keyof DailyCountsBucket = log.readAt
+      ? 'read'
+      : log.deliveredAt
+        ? 'delivered'
+        : 'sent';
+    return { eventDate, field };
+  }
+  if (log.status === 'SENT') {
     return { eventDate, field: 'sent' };
   }
   const statusFieldMap: Partial<Record<string, keyof DailyCountsBucket>> = {
@@ -106,6 +116,7 @@ export async function fetchDashboardMetrics() {
 
   const [
     logsGroupByStatus,
+    hookSentPendingLogs,
     failedLogs,
     campaignsCount,
     contactsCount,
@@ -114,6 +125,10 @@ export async function fetchDashboardMetrics() {
     chipPerformance,
   ] = await Promise.all([
     prisma.messageLog.groupBy({ by: ['status'], _count: { id: true } }),
+    prisma.messageLog.findMany({
+      where: { status: 'PENDING', hookStatus: 'SENT' },
+      select: { deliveredAt: true, readAt: true },
+    }),
     prisma.messageLog.findMany({
       where: { status: 'FAILED' },
       take: 50,
@@ -155,6 +170,8 @@ export async function fetchDashboardMetrics() {
         hookStatus: true,
         sentAt: true,
         hookSentAt: true,
+        deliveredAt: true,
+        readAt: true,
         updatedAt: true,
       },
     }),
@@ -180,6 +197,15 @@ export async function fetchDashboardMetrics() {
   };
   for (const item of logsGroupByStatus) {
     statusCounts[item.status as keyof typeof statusCounts] = item._count.id;
+  }
+  statusCounts.PENDING = Math.max(
+    0,
+    statusCounts.PENDING - hookSentPendingLogs.length
+  );
+  for (const hookLog of hookSentPendingLogs) {
+    if (hookLog.readAt) statusCounts.READ++;
+    else if (hookLog.deliveredAt) statusCounts.DELIVERED++;
+    else statusCounts.SENT++;
   }
 
   const mergedChipPerformance = await Promise.all(
