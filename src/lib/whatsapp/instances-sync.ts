@@ -1,4 +1,5 @@
 import type { WhatsAppInstance } from '@prisma/client';
+import { evolutionApi } from '@/lib/evolution';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import {
@@ -109,6 +110,48 @@ async function persistReconciledFields(
   });
 }
 
+const AVATAR_SUCCESS_TTL_MS = 30 * 60 * 1000;
+const AVATAR_MISS_TTL_MS = 5 * 60 * 1000;
+const avatarCacheTimestamps = new Map<
+  string,
+  { fetchedAt: number; found: boolean }
+>();
+
+export function invalidateInstanceAvatarCache(instanceName?: string): void {
+  if (instanceName) {
+    avatarCacheTimestamps.delete(instanceName);
+    return;
+  }
+  avatarCacheTimestamps.clear();
+}
+
+async function resolveConnectedProfilePicUrl(
+  instanceName: string,
+  status: string,
+  phone: string | null,
+  currentPicUrl: string | null
+): Promise<string | null> {
+  if (status !== 'CONNECTED' || !phone) return currentPicUrl;
+
+  const cached = avatarCacheTimestamps.get(instanceName);
+  const now = Date.now();
+  if (cached) {
+    const ttl = cached.found ? AVATAR_SUCCESS_TTL_MS : AVATAR_MISS_TTL_MS;
+    if (now - cached.fetchedAt < ttl && (currentPicUrl || !cached.found)) {
+      return currentPicUrl;
+    }
+  }
+
+  const fetchedUrl = await evolutionApi
+    .fetchUserAvatar(instanceName, phone)
+    .catch(() => null);
+  avatarCacheTimestamps.set(instanceName, {
+    fetchedAt: now,
+    found: Boolean(fetchedUrl),
+  });
+  return fetchedUrl || currentPicUrl;
+}
+
 async function reconcileInstanceWithApi(
   dbInst: DbInstanceWithOptionalFlags,
   apiInstances: EvolutionApiInstanceLike[]
@@ -119,13 +162,21 @@ async function reconcileInstanceWithApi(
 
   if (apiInst) {
     const status = mapConnectionStatus(apiInst.connectionStatus);
+    const phone = apiInst.ownerJid
+      ? extractOwnerPhone(apiInst.ownerJid)
+      : dbInst.phone;
+    const preservedPic = apiInst.profilePicUrl || dbInst.profilePicUrl || null;
+    const profilePicUrl = await resolveConnectedProfilePicUrl(
+      dbInst.name,
+      status,
+      phone,
+      preservedPic
+    );
     const next = {
       status,
-      phone: apiInst.ownerJid
-        ? extractOwnerPhone(apiInst.ownerJid)
-        : dbInst.phone,
-      profilePicUrl: apiInst.profilePicUrl || null,
-      profileName: apiInst.profileName || null,
+      phone,
+      profilePicUrl,
+      profileName: apiInst.profileName || dbInst.profileName || null,
       qrCode: status === 'CONNECTED' ? null : dbInst.qrCode,
     };
     await persistReconciledFields(dbInst, next);

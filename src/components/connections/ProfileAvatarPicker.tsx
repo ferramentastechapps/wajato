@@ -27,10 +27,10 @@ export function ProfileAvatarPicker({
     >
       <div style={{ position: 'relative', width: '90px', height: '90px' }}>
         {editProfilePic ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={editProfilePic}
             alt="Preview Avatar"
+            referrerPolicy="no-referrer"
             style={{
               width: '90px',
               height: '90px',

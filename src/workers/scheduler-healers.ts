@@ -199,10 +199,27 @@ export async function healStuckWarmupCampaigns(): Promise<void> {
   }
 }
 
-async function syncSingleInstanceStatus(apiInst: {
-  name?: string;
-  connectionStatus?: string | null;
-}): Promise<void> {
+const RECONNECT_GRACE_MS = 6000;
+
+async function confirmInstanceDisconnected(
+  instanceName: string,
+  recheckDelayMs: number
+): Promise<boolean> {
+  if (recheckDelayMs > 0) {
+    await new Promise((resolve) => setTimeout(resolve, recheckDelayMs));
+  }
+  const { evolutionApi } = await import('../lib/evolution');
+  const currentState = await evolutionApi.getConnectionState(instanceName);
+  return currentState !== 'CONNECTED';
+}
+
+async function syncSingleInstanceStatus(
+  apiInst: {
+    name?: string;
+    connectionStatus?: string | null;
+  },
+  recheckDelayMs = RECONNECT_GRACE_MS
+): Promise<void> {
   if (!apiInst.name) return;
   const isOpen = apiInst.connectionStatus === 'open';
   const dbInst = await prisma.whatsAppInstance.findUnique({
@@ -227,6 +244,23 @@ async function syncSingleInstanceStatus(apiInst: {
   }
 
   if (dbInst.status !== 'DISCONNECTED') {
+    const confirmedDisconnected = await confirmInstanceDisconnected(
+      dbInst.name,
+      recheckDelayMs
+    );
+    if (!confirmedDisconnected) {
+      logger.info(
+        `[InstanceHealer] Instância ${dbInst.name} reconectou rapidamente após queda momentânea; ignorando falso alerta.`
+      );
+      if (dbInst.status !== 'CONNECTED') {
+        await prisma.whatsAppInstance.update({
+          where: { name: dbInst.name },
+          data: { status: 'CONNECTED' },
+        });
+      }
+      return;
+    }
+
     logger.warn(
       `[InstanceHealer] Instância ${dbInst.name} fechada na Evolution API. Marcando DISCONNECTED.`
     );
@@ -246,14 +280,18 @@ async function syncSingleInstanceStatus(apiInst: {
 /**
  * Sincroniza status real das instâncias na Evolution API com o banco de dados.
  */
-export async function syncWhatsAppInstancesWithEvolution(): Promise<void> {
+export async function syncWhatsAppInstancesWithEvolution(
+  recheckDelayMs = RECONNECT_GRACE_MS
+): Promise<void> {
+  const graceMs =
+    typeof recheckDelayMs === 'number' ? recheckDelayMs : RECONNECT_GRACE_MS;
   try {
     const { evolutionApi } = await import('../lib/evolution');
     const apiInstances = await evolutionApi.fetchInstances();
     if (!Array.isArray(apiInstances)) return;
 
     for (const apiInst of apiInstances) {
-      await syncSingleInstanceStatus(apiInst);
+      await syncSingleInstanceStatus(apiInst, graceMs);
     }
   } catch (err: unknown) {
     logger.error('[InstanceHealer] Erro ao sincronizar status de instâncias:', {

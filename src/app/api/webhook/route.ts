@@ -11,6 +11,12 @@ import { recordChatMessage } from '@/lib/chat-store';
 import { detectOptOutRequest } from '@/lib/opt-out';
 import { parseGoReceiptState, extractReceiptMessageIds, mapBaileysAckStatus, shouldAdvanceStatus } from '@/lib/message-status';
 import { decideOwnerAlert, resolveOwnerAlertPhoneChain, buildOwnerAlertMessage } from '@/lib/owner-alert';
+import {
+  handleConnectionUpdateEvent,
+  handleQrTimeoutOrLogoutEvent,
+  resolveWebhookInstanceName,
+} from '@/lib/webhook/status-event-handlers';
+import { firstNonEmpty } from '@/lib/webhook/types';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -162,8 +168,15 @@ export async function POST(request: Request) {
     const payload = await request.json();
     const { event, data } = payload;
 
-    console.log(`[Webhook] Evento recebido: ${event}`);
-    console.log(`[Webhook Payload Full]`, JSON.stringify(payload, null, 2));
+    const rawInstance = firstNonEmpty([
+      payload.instanceName,
+      data?.instanceName,
+      payload.instance,
+      data?.instance,
+      payload.name,
+      data?.name,
+    ]);
+    console.log(`[Webhook] Evento recebido: ${event}${rawInstance ? ` (${rawInstance})` : ''}`);
 
     const eventUpper = String(event).toUpperCase().replace('.', '_');
 
@@ -208,7 +221,7 @@ export async function POST(request: Request) {
         } catch {}
       }
 
-      console.log(`[Webhook Debug] MESSAGES_UPSERT - instance: ${instanceName}, mensagens: ${messagesArray.length}, payload:`, JSON.stringify(payload, null, 2));
+      console.log(`[Webhook Debug] MESSAGES_UPSERT - instance: ${instanceName}, mensagens: ${messagesArray.length}`);
 
       for (const messageData of messagesArray) {
         const info = messageData?.Info || messageData?.info;
@@ -891,7 +904,7 @@ export async function POST(request: Request) {
               if (!log.deliveredAt) updateData.deliveredAt = new Date(); // lido implica entregue
 
               // Registra engajamento positivo de leitura no chip router
-              const instanceName = payload.instance || data?.instance;
+              const instanceName = await resolveWebhookInstanceName(payload, data);
               if (instanceName) {
                 recordChipReadEngagement(instanceName).catch(() => {});
               }
@@ -908,60 +921,12 @@ export async function POST(request: Request) {
 
     // ── CONNECTION_UPDATE / CONNECTED / DISCONNECTED: estado da conexão da instância ───
     if (eventUpper === 'CONNECTION_UPDATE' || eventUpper === 'CONNECTED' || eventUpper === 'DISCONNECTED') {
-      const state = eventUpper === 'CONNECTED' ? 'open' : eventUpper === 'DISCONNECTED' ? 'close' : data?.state;
-      const instanceName = data?.instance || payload.instance;
-
-      if (instanceName && state) {
-        let dbStatus = 'DISCONNECTED';
-        if (state === 'open') dbStatus = 'CONNECTED';
-        else if (state === 'connecting') dbStatus = 'INITIALIZING';
-
-        const jid = data?.jid || data?.me?.id || data?.me?.jid || data?.ownerJid;
-        let phone = null;
-        if (jid) phone = jid.split(':')[0].split('@')[0];
-
-        const profileName = data?.profileName || data?.me?.name || null;
-        const profilePicUrl = data?.profilePicUrl || null;
-
-        await prisma.whatsAppInstance.upsert({
-          where: { name: instanceName },
-          update: {
-            status: dbStatus,
-            qrCode: dbStatus === 'CONNECTED' ? null : undefined,
-            phone: phone || undefined,
-            profileName: profileName || undefined,
-            profilePicUrl: profilePicUrl || undefined,
-            updatedAt: new Date(),
-          },
-          create: {
-            name: instanceName,
-            status: dbStatus,
-            phone: phone || null,
-            profileName: profileName || null,
-            profilePicUrl: profilePicUrl || null,
-            updatedAt: new Date(),
-          },
-        });
-        console.log(`[Webhook] Conexão ${instanceName} -> ${dbStatus}. Fone: ${phone}, Perfil: ${profileName}`);
-      }
+      await handleConnectionUpdateEvent(eventUpper, payload, data);
     }
 
     // ── QRTIMEOUT / LOGGEDOUT: QR code expirou ou logout forçado (evita loop infinito) ───
     if (eventUpper === 'QRTIMEOUT' || eventUpper === 'LOGGEDOUT') {
-      const instanceName = data?.instance || payload.instance || payload.instanceName;
-
-      if (instanceName) {
-        await prisma.whatsAppInstance.update({
-          where: { name: instanceName },
-          data: {
-            status: 'DISCONNECTED',
-            qrCode: null,
-            updatedAt: new Date(),
-          },
-        }).catch(() => {});
-
-        console.log(`[Webhook] ${eventUpper} ${instanceName} -> DISCONNECTED (evita loop infinito)`);
-      }
+      await handleQrTimeoutOrLogoutEvent(eventUpper, payload, data);
     }
 
     return NextResponse.json({ status: 'ok' });

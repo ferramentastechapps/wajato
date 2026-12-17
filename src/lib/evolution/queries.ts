@@ -1,12 +1,15 @@
 import { logger } from '../logger';
-import { getLocalContactName } from '../chat-store';
 import {
   evolutionClient,
   evolutionNodeClient,
-  formatPhone,
   type GroupParticipant,
   type WhatsAppGroup,
 } from './client';
+import {
+  fetchPersonContactInfo,
+  fetchUserAvatar,
+  type ContactInfoResult,
+} from './profile-queries';
 import {
   toEvolutionErrorMeta,
   type EvolutionChatSummary,
@@ -16,23 +19,7 @@ import {
 } from './types';
 
 export { checkWhatsAppNumber, checkWhatsAppNumbers } from './number-checks';
-
-interface ContactInfoResult {
-  name: string | null;
-  pushName: string | null;
-  profilePicUrl: string | null;
-  about?: string | null;
-  isGroup: boolean;
-  groupSubject: string | null;
-}
-
-interface ProfileFetchData {
-  name?: string;
-  pushName?: string;
-  picture?: string;
-  profilePicUrl?: string;
-  status?: string;
-}
+export { fetchUserAvatar };
 
 /**
  * Busca todos os grupos em que a instância está participando (sem participantes — listagem rápida)
@@ -119,42 +106,7 @@ async function fetchGroupContactInfo(
   };
 }
 
-function buildPersonInfoFromProfile(
-  data?: ProfileFetchData
-): ContactInfoResult {
-  const profile = data ?? {};
-  const name = profile.name || profile.pushName || null;
-  const pushName = profile.pushName || profile.name || null;
-  const profilePicUrl = profile.picture || profile.profilePicUrl || null;
-  return {
-    name,
-    pushName,
-    profilePicUrl,
-    about: profile.status || null,
-    isGroup: false,
-    groupSubject: null,
-  };
-}
-
-async function fetchPersonContactInfo(
-  instanceName: string,
-  phone: string
-): Promise<ContactInfoResult> {
-  const formattedPhone = formatPhone(phone);
-  const response = await evolutionClient.post<ProfileFetchData>(
-    `/chat/fetchProfile/${instanceName}`,
-    { number: formattedPhone }
-  );
-  const info = buildPersonInfoFromProfile(response.data);
-  if (!info.name && !info.pushName) {
-    const localName = await getLocalContactName(instanceName, formattedPhone);
-    if (localName) {
-      info.name = localName;
-      info.pushName = localName;
-    }
-  }
-  return info;
-}
+// Person contact info & avatar queries live in ./profile-queries
 
 /**
  * Busca informações de um contato (nome, foto de perfil) via Evolution API.

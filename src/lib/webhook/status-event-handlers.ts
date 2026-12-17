@@ -42,14 +42,17 @@ function buildMessageLogStatusUpdate(
   return updateData;
 }
 
-async function resolveReceiptInstanceName(
+export async function resolveWebhookInstanceName(
   payload: WebhookPayload,
   data?: WebhookPayloadData
 ): Promise<string | null> {
   const direct = firstNonEmpty([
-    payload.instance,
     payload.instanceName,
+    data?.instanceName,
+    payload.instance,
     data?.instance,
+    payload.name,
+    data?.name,
   ]);
   if (direct) return direct;
   if (!payload.instanceId) return null;
@@ -120,7 +123,7 @@ export async function handleGoReceiptEvent(
   const rawIds = extractReceiptMessageIds(data);
   if (!receiptTarget || rawIds.length === 0) return;
 
-  const receiptInstanceName = await resolveReceiptInstanceName(payload, data);
+  const receiptInstanceName = await resolveWebhookInstanceName(payload, data);
   for (const rawId of rawIds) {
     await applyGoReceiptToSingleId(rawId, receiptTarget, receiptInstanceName);
   }
@@ -203,7 +206,7 @@ export async function handleMessagesUpdateEvent(
 
   const updateData = buildMessageLogStatusUpdate(mapped, log);
   if (mapped === 'READ') {
-    const instanceName = payload.instance || data?.instance;
+    const instanceName = await resolveWebhookInstanceName(payload, data);
     if (instanceName) recordChipReadEngagement(instanceName).catch(() => {});
   }
 
@@ -224,8 +227,15 @@ function resolveConnectionState(
   data?: WebhookPayloadData
 ): string | undefined {
   if (eventUpper === 'CONNECTED') return 'open';
-  if (eventUpper === 'DISCONNECTED') return 'close';
-  return data?.state;
+  // Evolution Go dispara Disconnected logo antes de tentar reconexão automática;
+  // marca como INITIALIZING para que o InstanceHealer só alerte se continuar fora.
+  if (eventUpper === 'DISCONNECTED') return 'connecting';
+  return (
+    firstNonEmpty([
+      data?.state,
+      typeof data?.status === 'string' ? data.status : undefined,
+    ]) ?? undefined
+  );
 }
 
 function buildConnectionUpdateFields(
@@ -283,7 +293,7 @@ export async function handleConnectionUpdateEvent(
   data?: WebhookPayloadData
 ): Promise<void> {
   const state = resolveConnectionState(eventUpper, data);
-  const instanceName = data?.instance || payload.instance;
+  const instanceName = await resolveWebhookInstanceName(payload, data);
   if (!instanceName || !state) return;
 
   const dbStatus = resolveDbConnectionStatus(state);
@@ -308,11 +318,7 @@ export async function handleQrTimeoutOrLogoutEvent(
   payload: WebhookPayload,
   data?: WebhookPayloadData
 ): Promise<void> {
-  const instanceName = firstNonEmpty([
-    data?.instance,
-    payload.instance,
-    payload.instanceName,
-  ]);
+  const instanceName = await resolveWebhookInstanceName(payload, data);
   if (!instanceName) return;
 
   await prisma.whatsAppInstance

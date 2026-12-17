@@ -16,8 +16,24 @@ import {
   obtainInstanceQrCode,
   syncGatewayProfileUpdates,
 } from '@/lib/whatsapp/instance-route-helpers';
+import { invalidateInstanceAvatarCache } from '@/lib/whatsapp/instances-sync';
 
 type Params = { params: Promise<{ name: string }> };
+
+async function resolveProfilePicIfMissing(
+  name: string,
+  status: string,
+  phone: string | null,
+  currentPic: string | null
+): Promise<string | null> {
+  if (currentPic || status !== 'CONNECTED' || !phone) return currentPic;
+  const fetched = await evolutionApi
+    .fetchUserAvatar(name, phone)
+    .catch(() => null);
+  if (!fetched) return null;
+  await updateInstanceFieldsByName(name, { profilePicUrl: fetched });
+  return fetched;
+}
 
 // GET — Obtém ou atualiza o status de conexão de uma instância específica
 export async function GET(_req: Request, { params }: Params) {
@@ -54,6 +70,12 @@ export async function GET(_req: Request, { params }: Params) {
       updatedInst.status,
       updatedInst.phone
     );
+    const profilePicUrl = await resolveProfilePicIfMissing(
+      name,
+      updatedInst.status,
+      updatedInst.phone,
+      updatedInst.profilePicUrl
+    );
 
     return NextResponse.json({
       success: true,
@@ -61,7 +83,7 @@ export async function GET(_req: Request, { params }: Params) {
       qrCode: updatedInst.qrCode,
       phone: updatedInst.phone,
       profileName: updatedInst.profileName,
-      profilePicUrl: updatedInst.profilePicUrl,
+      profilePicUrl,
       about,
     });
   } catch (error: unknown) {
@@ -136,6 +158,7 @@ export async function PATCH(req: Request, { params }: Params) {
     if (Boolean(body.isOfficial) && effectiveCompanyId) {
       await clearOtherOfficialInstances(effectiveCompanyId, name);
     }
+    if (body.profilePic !== undefined) invalidateInstanceAvatarCache(name);
 
     const updatedInst = await updateInstanceFieldsByName(
       name,
