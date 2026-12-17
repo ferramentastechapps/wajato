@@ -13,16 +13,35 @@ export async function getDashboardOverview(startOfToday: Date) {
     prisma.contact.count(),
     prisma.campaign.count(),
     prisma.messageLog.count({
-      where: { status: { in: ['SENT', 'DELIVERED', 'READ'] } },
+      where: {
+        OR: [
+          { status: { in: ['SENT', 'DELIVERED', 'READ'] } },
+          { status: 'PENDING', hookStatus: 'SENT' },
+        ],
+      },
     }),
     prisma.messageLog.count({ where: { status: 'FAILED' } }),
     prisma.messageLog.count({
       where: {
-        status: { in: ['SENT', 'DELIVERED', 'READ'] },
-        updatedAt: { gte: startOfToday },
+        OR: [
+          {
+            status: { in: ['SENT', 'DELIVERED', 'READ'] },
+            OR: [
+              { sentAt: { gte: startOfToday } },
+              { sentAt: null, updatedAt: { gte: startOfToday } },
+            ],
+          },
+          {
+            status: 'PENDING',
+            hookStatus: 'SENT',
+            hookSentAt: { gte: startOfToday },
+          },
+        ],
       },
     }),
-    prisma.messageLog.count({ where: { status: 'PENDING' } }),
+    prisma.messageLog.count({
+      where: { status: 'PENDING', NOT: { hookStatus: 'SENT' } },
+    }),
     prisma.campaign.findMany({
       take: 5,
       orderBy: { createdAt: 'desc' },

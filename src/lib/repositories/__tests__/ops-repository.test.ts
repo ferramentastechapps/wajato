@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { buildDailyHistory, toBrazilDateKey } from '../ops-repository';
+
+describe('ops-repository daily metrics', () => {
+  it('converte timestamps UTC de fim de noite para a data correta no Brasil', () => {
+    // 2026-12-17 22:25 BRT = 2026-12-18 01:25 UTC
+    const date = new Date('2026-12-18T01:25:00Z');
+    expect(toBrazilDateKey(date)).toBe('2026-12-17');
+  });
+
+  it('inclui mensagens com hook prévio enviado (PENDING + hookStatus=SENT) no volume diário', () => {
+    const now = new Date('2026-12-17T22:25:00Z'); // 19:25 BRT em 17/12
+    const history = buildDailyHistory(
+      [
+        {
+          status: 'PENDING',
+          hookStatus: 'SENT',
+          hookSentAt: new Date('2026-12-17T18:00:00Z'),
+          updatedAt: new Date('2026-12-17T18:00:00Z'),
+        },
+        {
+          status: 'DELIVERED',
+          hookStatus: 'REPLIED',
+          sentAt: new Date('2026-12-17T19:00:00Z'),
+          updatedAt: new Date('2026-12-17T19:01:00Z'),
+        },
+        {
+          status: 'READ',
+          hookStatus: 'REPLIED',
+          sentAt: new Date('2026-12-17T19:10:00Z'),
+          updatedAt: new Date('2026-12-17T19:12:00Z'),
+        },
+        {
+          status: 'FAILED',
+          updatedAt: new Date('2026-12-17T19:20:00Z'),
+        },
+      ],
+      now
+    );
+
+    expect(history).toHaveLength(7);
+    const today = history[history.length - 1];
+    expect(today).toEqual({
+      date: '2026-12-17',
+      sent: 1,
+      delivered: 1,
+      read: 1,
+      failed: 1,
+    });
+  });
+
+  it('mantém ordenação cronológica dos últimos 7 dias terminando na data local BRT', () => {
+    const now = new Date('2026-12-18T01:30:00Z'); // 22:30 BRT ainda em 17/12
+    const history = buildDailyHistory([], now);
+    expect(history[0].date).toBe('2026-12-11');
+    expect(history[6].date).toBe('2026-12-17');
+  });
+});

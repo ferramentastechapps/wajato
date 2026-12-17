@@ -2,6 +2,11 @@ import React, { useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { DailyMetric } from '@/components/metrics/metrics-types';
 
+function parseMetricDay(dateStr: string): Date {
+  // Usa meio-dia UTC para evitar que "YYYY-MM-DD" recue para o dia anterior em fusos UTC-3
+  return new Date(`${dateStr}T12:00:00Z`);
+}
+
 function VolumeChartTooltip({
   day,
   point,
@@ -30,7 +35,8 @@ function VolumeChartTooltip({
         stroke="rgba(255,255,255,0.14)"
       />
       <text x={tipX + 9} y={tipY + 14} fill="#9ca3af" fontSize="8.5">
-        {new Date(day.date).toLocaleDateString('pt-BR', {
+        {parseMetricDay(day.date).toLocaleDateString('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
           weekday: 'short',
           day: 'numeric',
           month: 'short',
@@ -196,10 +202,14 @@ export function MetricsDailyVolumeChart({
                 fontSize="8"
                 textAnchor="middle"
               >
-                {new Date(dailyHistory[idx].date).toLocaleDateString('pt-BR', {
-                  day: 'numeric',
-                  month: 'short',
-                })}
+                {parseMetricDay(dailyHistory[idx].date).toLocaleDateString(
+                  'pt-BR',
+                  {
+                    timeZone: 'America/Sao_Paulo',
+                    day: 'numeric',
+                    month: 'short',
+                  }
+                )}
               </text>
               <circle
                 cx={p.x}

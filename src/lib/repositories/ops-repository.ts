@@ -21,18 +21,64 @@ export async function pingPostgres(): Promise<void> {
   await prisma.$queryRaw`SELECT 1`;
 }
 
-function buildDailyHistory(
-  recentLogs: Array<{ status: string; updatedAt: Date }>
+const BRAZIL_TZ = 'America/Sao_Paulo';
+
+export function toBrazilDateKey(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: BRAZIL_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+export interface DailyHistoryLogLike {
+  status: string;
+  hookStatus?: string | null;
+  sentAt?: Date | null;
+  hookSentAt?: Date | null;
+  updatedAt: Date;
+}
+
+type DailyCountsBucket = {
+  sent: number;
+  delivered: number;
+  read: number;
+  failed: number;
+};
+
+function resolveDailyLogBucketField(
+  log: DailyHistoryLogLike
+): { eventDate: Date; field: keyof DailyCountsBucket } | null {
+  const isHookSentPending =
+    log.status === 'PENDING' && log.hookStatus === 'SENT';
+  const eventDate = isHookSentPending
+    ? (log.hookSentAt ?? log.updatedAt)
+    : (log.sentAt ?? log.hookSentAt ?? log.updatedAt);
+  if (!eventDate) return null;
+
+  if (log.status === 'SENT' || isHookSentPending) {
+    return { eventDate, field: 'sent' };
+  }
+  const statusFieldMap: Partial<Record<string, keyof DailyCountsBucket>> = {
+    DELIVERED: 'delivered',
+    READ: 'read',
+    FAILED: 'failed',
+  };
+  const field = statusFieldMap[log.status];
+  return field ? { eventDate, field } : null;
+}
+
+export function buildDailyHistory(
+  recentLogs: DailyHistoryLogLike[],
+  now: Date = new Date()
 ): DailyMetricPoint[] {
-  const dailyHistory: Record<
-    string,
-    { sent: number; delivered: number; read: number; failed: number }
-  > = {};
+  const dailyHistory: Record<string, DailyCountsBucket> = {};
 
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(now);
     d.setDate(d.getDate() - i);
-    dailyHistory[d.toISOString().split('T')[0]] = {
+    dailyHistory[toBrazilDateKey(d)] = {
       sent: 0,
       delivered: 0,
       read: 0,
@@ -41,15 +87,11 @@ function buildDailyHistory(
   }
 
   for (const log of recentLogs) {
-    if (!log.updatedAt) continue;
-    const dateStr = log.updatedAt.toISOString().split('T')[0];
-    const bucket = dailyHistory[dateStr];
-    if (!bucket) continue;
+    const resolved = resolveDailyLogBucketField(log);
+    if (!resolved) continue;
 
-    if (log.status === 'SENT') bucket.sent++;
-    else if (log.status === 'DELIVERED') bucket.delivered++;
-    else if (log.status === 'READ') bucket.read++;
-    else if (log.status === 'FAILED') bucket.failed++;
+    const bucket = dailyHistory[toBrazilDateKey(resolved.eventDate)];
+    if (bucket) bucket[resolved.field]++;
   }
 
   return Object.entries(dailyHistory)
@@ -59,7 +101,7 @@ function buildDailyHistory(
 
 export async function fetchDashboardMetrics() {
   const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 8);
   sevenDaysAgo.setHours(0, 0, 0, 0);
 
   const [
@@ -93,10 +135,28 @@ export async function fetchDashboardMetrics() {
     }),
     prisma.messageLog.findMany({
       where: {
-        updatedAt: { gte: sevenDaysAgo },
-        status: { in: ['SENT', 'DELIVERED', 'READ', 'FAILED'] },
+        OR: [
+          {
+            status: { in: ['SENT', 'DELIVERED', 'READ', 'FAILED'] },
+            OR: [
+              { sentAt: { gte: sevenDaysAgo } },
+              { sentAt: null, updatedAt: { gte: sevenDaysAgo } },
+            ],
+          },
+          {
+            status: 'PENDING',
+            hookStatus: 'SENT',
+            hookSentAt: { gte: sevenDaysAgo },
+          },
+        ],
       },
-      select: { status: true, updatedAt: true },
+      select: {
+        status: true,
+        hookStatus: true,
+        sentAt: true,
+        hookSentAt: true,
+        updatedAt: true,
+      },
     }),
     prisma.whatsAppInstance.findMany({
       orderBy: { dailyMsgCount: 'desc' },
