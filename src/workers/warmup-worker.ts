@@ -151,8 +151,10 @@ async function runLockedWarmupExecution(params: {
     take: 12,
   });
 
-  const recentTopics = logs.slice(-3).map((l) => l.message.substring(0, 30));
-  const topic = currentTopic || selectConversationTopic(recentTopics);
+  const recentTopics = logs.slice(0, 3).map((l) => l.message.substring(0, 30));
+  const topic =
+    currentTopic ||
+    selectConversationTopic(recentTopics, `campaign:${campaignId}`);
 
   if (
     await scheduleBidirectionalPartnerIfNeeded({

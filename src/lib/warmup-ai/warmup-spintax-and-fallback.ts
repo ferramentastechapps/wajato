@@ -15,15 +15,33 @@ export function processSpintax(template: string): string {
   });
 }
 
+const recentTopicsByConversation = new Map<string, string[]>();
+const MAX_TRACKED_TOPICS = 8;
+
 /**
  * Seleciona um tópico de conversa aleatório, evitando repetição recente.
  */
-export function selectConversationTopic(recentTopics: string[] = []): string {
-  const available = CONVERSATION_TOPICS.filter(
-    (t) => !recentTopics.includes(t)
-  );
+export function selectConversationTopic(
+  recentTopics: string[] = [],
+  conversationKey?: string
+): string {
+  const tracked = conversationKey
+    ? recentTopicsByConversation.get(conversationKey) || []
+    : [];
+  const blocked = new Set([...recentTopics, ...tracked]);
+
+  const available = CONVERSATION_TOPICS.filter((t) => !blocked.has(t));
   const pool = available.length > 0 ? available : CONVERSATION_TOPICS;
-  return pool[Math.floor(Math.random() * pool.length)];
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+  if (conversationKey) {
+    const next = [...tracked.filter((t) => t !== chosen), chosen].slice(
+      -MAX_TRACKED_TOPICS
+    );
+    recentTopicsByConversation.set(conversationKey, next);
+  }
+
+  return chosen;
 }
 
 /**
@@ -114,45 +132,50 @@ function selectFallbackTemplates(opts: {
   if (isNamoro) {
     if (isEmpty) {
       return [
-        `{Oii|Oi|Opa} {amor|vida|morem}, {tudo bem?|como vc tá?|como foi o dia?}`,
-        `${saudacao} {amor|vida|morem}! {Tudo certo por aí?|Saudade de vc!}`,
-        `{Oi|Oii} {amor|lindo(a)}, {tá ocupado(a)?|tudo tranquilo?}`,
+        `{Oii|Oi|Eii} {amor|vida|mozão}, {tudo bem?|como tá o dia aí?|já almoçou?}`,
+        `${saudacao} {amor|vida}! {Tudo certo por aí?|Acordou bem?}`,
+        `{Oi|Oii} {amor|lindo(a)}, {tá na correria aí?|conseguiu descansar?}`,
+        `{Passando só pra dar um oi|Lembrei de vc agora} {amor|vida} ❤️ {como tão as coisas?}`,
       ];
     }
     if (isModelLast) {
       return [
-        `E por aí {amor|vida}, como {tão as coisas?|tá a ${periodo}?}`,
-        'Correria por aqui kkk',
-        'Te amo {amor|vida|morem}! Qualquer coisa me avisa.',
-        'Um beijo {amor|lindo(a)}! Se cuida ❤️',
+        `E por aí {amor|vida}, como {tão as coisas?|tá essa ${periodo}?}`,
+        '{Hoje tá uma correria|Tô resolvendo mil coisas aqui} {amor|vida} kkk',
+        '{Mais tarde a gente se fala direito|Depois me conta como foi}, {amor|vida} ❤️',
+        '{Não esquece de tomar água|Se cuida aí viu}, {amor|mozão} 😘',
       ];
     }
     return [
-      '{Tudo ótimo|Tudo certo|Aqui tá bom} {amor|vida}. {E com você?|E por aí?}',
-      '{Kkkk|Rsrs} {verdade amor|é isso mesmo vida}.',
-      '{Que bom|Que massa} {amor|vida}! Te amo ❤️',
+      '{Aqui tá tudo certo|Tudo tranquilo por aqui|Tô bem sim} {amor|vida}. {E com vc?|E aí?}',
+      '{Kkkk|Rsrs} {sério isso?|pior que é verdade} {amor|vida} 😂',
+      '{Que bom|Massa demais} {amor|vida}! {Tava precisando disso mesmo|Depois quero saber mais} ❤️',
+      '{Nossa sim|Totalmente}! {Hoje o dia tá puxado|Essa semana tá voando} kkk',
     ];
   }
 
   if (isEmpty) {
     return [
-      `{E aí|Oi|Salve} {mano|cara|véi}, {tudo bem?|tudo certo?|como vc tá?}`,
-      `${saudacao}! {Tudo bem por aí?|Tudo tranquilo?}`,
-      `{Fala|Diz aí|E aí} {mano|cara}, {tranquilo?|na paz?|beleza?}`,
+      `{E aí|Opa|Fala} {mano|cara|véi}, {tudo certo?|como tá a ${periodo} aí?|tranquilo?}`,
+      `${saudacao}! {Tudo em ordem por aí?|Sobrevivendo à semana?}`,
+      `{Fala|Diz aí|E aí} {mano|parça}, {tá na correria hoje?|de boa por aí?}`,
+      `{Opa|Salve}! {Viu o que saiu hoje?|Tá conseguindo resolver as coisas aí?}`,
     ];
   }
   if (isModelLast) {
     return [
-      `E por aí, como {tá a ${periodo}?|tão as coisas?}`,
-      'Correria por aqui hoje kkk',
-      'Qualquer coisa {dá um grito|me avisa|me chama}.',
+      `E por aí, como {tá essa ${periodo}?|tão as coisas hoje?}`,
+      '{Dia hoje tá voando|Aqui tá uma correria braba} kkk',
+      '{Depois me conta|Quando puder responde} {tranquilo|de boa} 👍',
+      '{Tô só pelo café hoje|Precisando de um café forte agora} kkk',
     ];
   }
   return [
-    '{Tranquilo|Tá ótimo|Aqui tá bom} por aqui. {E com você?|E por aí?}',
-    '{Kkkk|Rsrs} {verdade|demais|engraçado}.',
-    '{Show|Boa|Top|Massa}! {Que bom|Excelente}.',
-    '{Verdade|Exato|Pois é}... {complicado isso|correria demais}.',
+    '{Tudo certo|Tranquilo|Na paz} por aqui. {E com vc?|E por aí, muita correria?}',
+    '{Kkkk|Haha} {pior que é vdd|totalmente|demais isso} 😂',
+    '{Show|Massa|Boa demais}! {Curti a ideia|Faz todo sentido}.',
+    '{Pois é|Nem me fale}... {essa semana tá puxada|o dia passou voando}.',
+    '{Sério mesmo?|Mentira!} {Depois me manda mais detalhes|Nem tinha visto isso} 👀',
   ];
 }
 

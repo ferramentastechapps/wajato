@@ -30,14 +30,18 @@ const EXPANSION_INTERVAL_DAYS = 2;
 const MESSAGES_PER_PAIR_PER_DAY = 3;
 
 const WARMUP_GREETINGS = [
-  'Oi! Tudo bem?',
-  'E aí, como está?',
-  'Fala! Beleza?',
-  'Opa! Td certo?',
-  'Olá! Como vai?',
-  'Ei! Tudo tranquilo?',
-  'Fala! Como anda?',
-  'Oi! Td bem aí?',
+  'E aí, tudo certo por aí?',
+  'Opa! Como tá o dia hoje?',
+  'Fala! Conseguiu resolver aquilo?',
+  'Oi! Passando só pra dar um alô',
+  'Salve! Tudo tranquilo hoje?',
+  'E aí, sobrevivendo à semana? kkk',
+  'Opa, beleza? Como tão as coisas?',
+  'Oi! Td em ordem por aí?',
+  'Fala mano, de boa?',
+  'E aí, já tomou um café hoje? ☕',
+  'Opa! Muita correria por aí?',
+  'Oi! Tá tranquilo agora?',
 ];
 
 async function sendWarmupMessage(fromChip: string, toPhone: string) {

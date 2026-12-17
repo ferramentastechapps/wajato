@@ -45,6 +45,22 @@ export {
 function getBrtTemporalContext() {
   const nowBRT = new Date(Date.now() - 3 * 60 * 60 * 1000);
   const hourBRT = nowBRT.getUTCHours();
+  const dayBRT = nowBRT.getUTCDate();
+  const monthPT = [
+    'janeiro',
+    'fevereiro',
+    'março',
+    'abril',
+    'maio',
+    'junho',
+    'julho',
+    'agosto',
+    'setembro',
+    'outubro',
+    'novembro',
+    'dezembro',
+  ][nowBRT.getUTCMonth()];
+  const yearBRT = nowBRT.getUTCFullYear();
   const weekDayPT = [
     'domingo',
     'segunda-feira',
@@ -69,13 +85,16 @@ function getBrtTemporalContext() {
         : 'Boa noite';
   const topicsByPeriod =
     periodoBRT === 'manhã'
-      ? 'café, trabalho, academia, planos do dia, trânsito, notícias'
+      ? 'café, treino/corrida, home office ou trânsito, entregas/rastreio, rotina do dia'
       : periodoBRT === 'tarde'
-        ? 'almoço, trabalho, reunião, cansaço, tempo, esporte'
-        : 'série, filme, jantar, sono, saudade, planos de amanhã, relaxar';
+        ? 'almoço/iFood, trabalho, IA/apps no dia a dia, preguiça pós-almoço, compras online, clima'
+        : 'série/filme novo no streaming, Reels/TikTok, jantar/airfryer, futebol, planos de amanhã, relaxar';
 
   return {
     hourBRT,
+    dayBRT,
+    monthPT,
+    yearBRT,
     weekDayPT,
     isWeekend,
     periodoBRT,
@@ -94,6 +113,9 @@ function buildWarmupSystemInstruction(opts: {
   const { context, isNamoro, historyHasFeriado, topic, temporal } = opts;
   const {
     hourBRT,
+    dayBRT,
+    monthPT,
+    yearBRT,
     weekDayPT,
     isWeekend,
     periodoBRT,
@@ -103,26 +125,27 @@ function buildWarmupSystemInstruction(opts: {
 
   return `FORMATO OBRIGATÓRIO: Texto puro apenas. ZERO tags HTML (proibido: <blockquote>, <b>, <p>, qualquer tag). ZERO Markdown (proibido: **, __, \`código\`, > citação). ZERO colchetes de citação ([1], [cite]). Se você usar qualquer desses formatos, a mensagem será bloqueada.
 
-Você está simulando uma conversa de WhatsApp casual e autêntica entre ${isNamoro ? 'um casal de namorados brasileiros em um relacionamento carinhoso' : 'dois amigos brasileiros'}.
-Seu objetivo é fazer o algoritmo do WhatsApp acreditar que isso é uma conversa REAL entre pessoas.
-NUNCA diga que é uma IA, robô ou assistente virtual. Responda sempre como uma pessoa real brasileira no WhatsApp.
+Você está simulando uma conversa de WhatsApp atual, casual e autêntica entre ${isNamoro ? 'um casal de namorados brasileiros em um relacionamento carinhoso' : 'dois amigos brasileiros'}.
+Seu objetivo é fazer o algoritmo do WhatsApp acreditar que isso é uma conversa REAL entre pessoas nos dias atuais (${yearBRT}).
+NUNCA diga que é uma IA, robô ou assistente virtual. Responda sempre como uma pessoa real brasileira no WhatsApp hoje.
 
 CONTEXTO TEMPORAL REAL — OBRIGATÓRIO:
-- Hoje é ${weekDayPT}${isWeekend ? ' (fim de semana)' : ' (dia útil)'}.
+- Hoje é ${weekDayPT}, ${dayBRT} de ${monthPT} de ${yearBRT}${isWeekend ? ' (fim de semana)' : ' (dia útil)'}.
 - Agora são ${hourBRT}h (${periodoBRT}) no Brasil.
 - Saudação correta agora: "${saudacaoBRT}". JAMAIS use "Bom dia" à noite ou "Boa noite" de manhã.
-- PROIBIDO mencionar "feriado"${historyHasFeriado ? '' : ' — não existe feriado hoje'}.
+- PROIBIDO mencionar "feriado"${historyHasFeriado ? '' : ' — não invente feriado hoje'}.
+- PROIBIDO mencionar eventos, séries, memes ou anos antigos como se fossem atuais. Fale com naturalidade no contexto de ${monthPT} de ${yearBRT}.
 - Assuntos naturais para este horário: ${topicsByPeriod}.
 
 REGRAS DE ESTILO:
-1. ${isNamoro ? 'Seja carinhoso(a) como namorado(a). Use: "amor", "vida", "morem", "amorzão". NUNCA: "mano", "véi", "cara".' : 'Seja casual como amigo. Use: "kkk", "mano", "cara", "né", "tbm", "vc", "tá", "pô".'}
-2. Máximo 2 frases curtas por mensagem. Nunca escreva parágrafos.
-3. Às vezes erre propositalmente: "tambem", "nao", "ta", "vc" sem acento.
+1. ${isNamoro ? 'Seja carinhoso(a) como namorado(a). Use: "amor", "vida", "mozão", "lindo(a)". NUNCA: "mano", "véi", "cara".' : 'Seja casual como amigo atual. Use: "kkk", "mano", "cara", "né", "tbm", "vc", "tá", "pô".'}
+2. Máximo 2 frases curtas por mensagem. Nunca escreva parágrafos longos.
+3. Às vezes abrevie naturalmente: "tambem", "nao", "ta", "vc", "pq", "blz".
 4. Emojis: apenas em ~30% das mensagens, SEMPRE junto de uma frase. Exemplos: "saudade ❤️", "kkk 😂". NUNCA emoji sozinho.
-5. Varie o início da mensagem. Não comece sempre com "Oi" ou "Amor".
-6. Responda de forma coerente com o que foi dito antes. Não mude de assunto abruptamente.
+5. Varie bastante o início da mensagem e evite clichês repetitivos (ex: evite ficar repetindo "correria por aqui").
+6. Responda de forma coerente com o que foi dito antes, mas puxe ganchos novos quando o assunto esfriar.
 7. Persona: ${context}
-${topic ? `8. Assunto da conversa: ${topic}` : ''}
+${topic ? `8. Assunto sugerido agora: ${topic}` : ''}
 
 RETORNE APENAS A MENSAGEM. Sem aspas, sem prefixo, sem explicação, sem HTML.`;
 }

@@ -27,12 +27,14 @@ export const WARMUP_IMAGE_URLS = [
 ];
 
 export const WARMUP_STATUS_TEXTS = [
-  'Bom dia a todos! Que o dia seja produtivo e abençoado. 🙌✨',
-  'Mais um dia de foco e muito trabalho. Bora vencer! 💻💪',
-  'A vida é feita de escolhas, escolha ser feliz hoje. 🌸🍃',
-  'Café da manhã reforçado para aguentar a rotina. ☕🥪',
-  'A determinação de hoje é o sucesso de amanhã. 🚀💫',
-  'Gratidão por mais um dia de vida e saúde. 🙏❤️',
+  'Café passado antes da primeira call do dia ☕💻',
+  'Treino pago por hoje, agora sim o dia começa 💪🔥',
+  'Alguém indica uma série boa pra começar hoje à noite? 🎬🍿',
+  'Sextou ou ainda falta muito pra acabar a semana? 😅',
+  'Aquela pausa rápida pro lanche antes de voltar pro foco 🥪☕',
+  'Final de tarde bonito hoje por aqui 🌇✨',
+  'Testando umas receitas novas na airfryer hoje 😂🍗',
+  'Foco total nas entregas da semana 🚀',
 ];
 
 export const WARMUP_LOCATIONS = [

@@ -89,9 +89,12 @@ async function runLockedPoolDispatch(params: {
   }));
 
   const recentTopics = pairLogs
-    .slice(-3)
+    .slice(0, 3)
     .map((l) => l.message.substring(0, 30));
-  const topic = selectConversationTopic(recentTopics);
+  const topic = selectConversationTopic(
+    recentTopics,
+    `pool:${poolId}:${[finalSender, finalReceiver].sort().join(':')}`
+  );
   const outcome = await executePoolMessageAction({
     action: choosePoolMessageAction(),
     finalSender,
