@@ -20,6 +20,7 @@ import {
   MessageSquare,
   Send,
   Smartphone,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react';
@@ -46,6 +47,7 @@ const NAV_ITEMS = [
   { label: 'Auto-Responder', href: '/chatbot', icon: Bot },
   { label: 'Aquecimento', href: '/warmup', icon: Flame },
   { label: 'Métricas', href: '/metrics', icon: BarChart3 },
+  { label: 'Análises', href: '/analytics', icon: TrendingUp },
 ];
 
 function SidebarBrand({

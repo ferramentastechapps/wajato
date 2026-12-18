@@ -7,6 +7,7 @@ import {
   setChatbotCooldown,
 } from '@/lib/chatbot-processor';
 import { formatMessageText } from '@/lib/spintax';
+import { recordMessageLogMainInstance } from '@/lib/message-log-tracking';
 import { redisConnection } from '@/lib/redis';
 import { toWebhookErrMeta } from '@/lib/webhook/types';
 
@@ -72,6 +73,7 @@ async function dispatchMainHookTemplate(params: {
       ...(mainMessageId ? { messageId: mainMessageId } : {}),
     },
   });
+  await recordMessageLogMainInstance(logId, instanceName);
 
   await reportChipSuccess(instanceName);
 }

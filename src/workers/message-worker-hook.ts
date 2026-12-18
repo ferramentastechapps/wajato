@@ -7,6 +7,7 @@ import {
 } from '../lib/chip-router';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
+import { recordMessageLogHookTracking } from '../lib/message-log-tracking';
 import {
   checkAndUpdateCampaignStatus,
   computeBatchAwareNextDelayMs,
@@ -113,7 +114,11 @@ async function dispatchHookMessageWithFallback(params: {
   messageLogId: string;
   campaignAllowedInstances: string[] | null;
   isOnlyMature: boolean;
-}): Promise<{ hookSentSuccess: boolean; hookMessageId: string | null }> {
+}): Promise<{
+  hookSentSuccess: boolean;
+  hookMessageId: string | null;
+  hookInstanceName: string | null;
+}> {
   const {
     phone,
     hookText,
@@ -141,7 +146,7 @@ async function dispatchHookMessageWithFallback(params: {
       instance: hookInstanceName,
       hookMessageId,
     });
-    return { hookSentSuccess: true, hookMessageId };
+    return { hookSentSuccess: true, hookMessageId, hookInstanceName };
   } catch (hookErr: unknown) {
     const primaryMsg = errMsg(hookErr);
     logger.warn(
@@ -164,38 +169,63 @@ async function dispatchHookMessageWithFallback(params: {
         );
         const hookMessageId = extractSentMessageId(hookFbResp);
         await reportChipSuccess(fallback);
-        return { hookSentSuccess: true, hookMessageId };
+        return {
+          hookSentSuccess: true,
+          hookMessageId,
+          hookInstanceName: fallback,
+        };
       } catch (fbErr: unknown) {
         await reportChipFailure(fallback, errMsg(fbErr));
       }
     }
-    return { hookSentSuccess: false, hookMessageId: null };
+    return {
+      hookSentSuccess: false,
+      hookMessageId: null,
+      hookInstanceName: null,
+    };
   }
+}
+
+interface ChosenHookMessage {
+  formattedText: string;
+  rawTemplateText: string;
+  hookVariantIndex: number;
 }
 
 function buildHookMessageText(
   template: HookCampaignLogLike['campaign']['template'],
   contactName: string,
   groupLink: string
-): string | null {
+): ChosenHookMessage | null {
   const hasHookEnabled =
     template.enableHook &&
     (template.hookMessage ||
       (template.hookVariants && template.hookVariants.length > 0));
   if (!hasHookEnabled) return null;
 
-  const allHooks = [
-    template.hookMessage,
-    ...(template.hookVariants || []),
-  ].filter((h): h is string => Boolean(h && h.trim().length > 0));
-  const chosenHook =
-    allHooks.length > 0
-      ? allHooks[Math.floor(Math.random() * allHooks.length)]
-      : 'Olá {{nome}}, tudo bem?';
-  return formatMessageText(chosenHook, {
-    name: contactName,
-    link: groupLink,
+  const candidates: Array<{ index: number; text: string }> = [];
+  if (template.hookMessage && template.hookMessage.trim().length > 0) {
+    candidates.push({ index: 0, text: template.hookMessage });
+  }
+  (template.hookVariants || []).forEach((variant, idx) => {
+    if (variant && variant.trim().length > 0) {
+      candidates.push({ index: idx + 1, text: variant });
+    }
   });
+
+  const chosen =
+    candidates.length > 0
+      ? candidates[Math.floor(Math.random() * candidates.length)]
+      : { index: 0, text: 'Olá {{nome}}, tudo bem?' };
+
+  return {
+    formattedText: formatMessageText(chosen.text, {
+      name: contactName,
+      link: groupLink,
+    }),
+    rawTemplateText: chosen.text,
+    hookVariantIndex: chosen.index,
+  };
 }
 
 async function handleHookFollowUpTiming(params: {
@@ -259,13 +289,13 @@ export async function processAntiBanHookStep(params: {
   if (log.hookStatus === 'SENT' || log.hookStatus === 'REPLIED') return false;
 
   const template = log.campaign.template;
-  const hookText = buildHookMessageText(template, contactName, groupLink);
-  if (!hookText) return false;
+  const chosenHook = buildHookMessageText(template, contactName, groupLink);
+  if (!chosenHook) return false;
 
-  const { hookSentSuccess, hookMessageId } =
+  const { hookSentSuccess, hookMessageId, hookInstanceName } =
     await dispatchHookMessageWithFallback({
       phone,
-      hookText,
+      hookText: chosenHook.formattedText,
       messageLogId,
       campaignAllowedInstances,
       isOnlyMature,
@@ -276,6 +306,12 @@ export async function processAntiBanHookStep(params: {
   await prisma.messageLog.update({
     where: { id: messageLogId },
     data: { hookStatus: 'SENT', hookMessageId, hookSentAt: new Date() },
+  });
+  await recordMessageLogHookTracking({
+    messageLogId,
+    hookInstanceName,
+    hookVariantIndex: chosenHook.hookVariantIndex,
+    hookVariantText: chosenHook.rawTemplateText,
   });
 
   return handleHookFollowUpTiming({

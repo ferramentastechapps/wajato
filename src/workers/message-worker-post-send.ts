@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
+import { recordMessageLogMainInstance } from '../lib/message-log-tracking';
 import {
   checkAndUpdateCampaignStatus,
   checkCampaignDegradation,
@@ -146,6 +147,7 @@ export async function finalizeSuccessfulDelivery(params: {
       error: null,
     },
   });
+  await recordMessageLogMainInstance(messageLogId, activeInstanceName);
 
   await applyPostSendContactTags(log, activeInstanceName);
   await scheduleFollowUpIfEnabled({
@@ -202,7 +204,11 @@ export async function handleFailedMessageDelivery(params: {
   }
 
   // Número sem WhatsApp: marca o contato como o pre-flight faz, sem contar como falha técnica
-  if (/not registered on whatsapp|not on whatsapp|no lid found/i.test(lastErrorMsg)) {
+  if (
+    /not registered on whatsapp|not on whatsapp|no lid found/i.test(
+      lastErrorMsg
+    )
+  ) {
     const contact = await prisma.contact.findUnique({
       where: { id: contactId },
       select: { tags: true },

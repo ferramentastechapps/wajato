@@ -14,6 +14,7 @@ import {
 } from '@/components/metrics/MetricsRatesAndDistribution';
 import { MetricsDailyVolumeChart } from '@/components/metrics/MetricsDailyVolumeChart';
 import { MetricsChipsAndFailuresGrid } from '@/components/metrics/MetricsChipsAndFailuresGrid';
+import { MetricsNavSwitcher } from '@/components/analytics/AnalyticsTopControls';
 
 export default function MetricsPage() {
   const [metrics, setMetrics] = useState<MetricsData | null>(null);
@@ -81,6 +82,7 @@ export default function MetricsPage() {
 
   return (
     <AppLayout title="Métricas & Relatórios">
+      <MetricsNavSwitcher activeRoute="metrics" />
       <div
         style={{
           display: 'flex',

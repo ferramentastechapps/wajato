@@ -154,12 +154,21 @@ model MessageLog {
   followUpSentAt       DateTime?
   followUpStatus       String?
   hookMessageId        String?
+  hookInstanceName     String?
+  hookVariantIndex     Int?
+  hookVariantText      String?
   messageId            String?
+  instanceName         String?
   repliedAt            DateTime?
   variantIndex         Int?
   variantText          String?
   campaign             Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   contact              Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([instanceName])
+  @@index([hookInstanceName])
+  @@index([sentAt])
+  @@index([hookSentAt])
 }
 
 model WhatsAppInstance {
