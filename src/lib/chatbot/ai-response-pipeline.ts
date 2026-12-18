@@ -85,17 +85,21 @@ function buildOpenAiContent(
   ];
 }
 
-async function callOpenAiCompatProvider(
+const DEFAULT_GROQ_CHAT_MODEL = 'openai/gpt-oss-120b';
+const COMPAT_PROVIDER_TIMEOUT_MS = 25000;
+
+function buildCompatRequest(
   prompt: string,
   apiKey: string,
   isGroq: boolean,
-  images: AiImagePart[] = []
-): Promise<string> {
+  images: AiImagePart[]
+) {
   const url = isGroq
     ? 'https://api.groq.com/openai/v1/chat/completions'
     : 'https://openrouter.ai/api/v1/chat/completions';
-  const modelName = isGroq ? 'llama-3.1-8b-instant' : 'google/gemini-2.5-flash';
-
+  const modelName = isGroq
+    ? process.env.GROQ_CHAT_MODEL?.trim() || DEFAULT_GROQ_CHAT_MODEL
+    : 'google/gemini-2.5-flash';
   const headers: Record<string, string> = {
     Authorization: `Bearer ${apiKey}`,
     'Content-Type': 'application/json',
@@ -104,24 +108,56 @@ async function callOpenAiCompatProvider(
     headers['HTTP-Referer'] = 'https://wajato.ftech-apps.com.br';
     headers['X-Title'] = 'WaJato';
   }
-
-  const content = isGroq ? prompt : buildOpenAiContent(prompt, images);
-  const res = await fetch(url, {
-    method: 'POST',
+  const groqPrompt =
+    isGroq && images.length > 0
+      ? `${prompt}\n\n[AVISO INTERNO DO SISTEMA]: O provedor multimodal está indisponível no momento; a(s) imagem(ns) do cliente não puderam ser processadas. Não invente o conteúdo da imagem; se precisar ver a tela/imagem para continuar, chame um atendente com [[SIGMA_ACTION:HUMAN_HANDOFF:Cliente enviou imagem e análise visual indisponível]].`
+      : prompt;
+  return {
+    url,
     headers,
-    body: JSON.stringify({
-      model: modelName,
-      messages: [{ role: 'user', content }],
-      temperature: 0.7,
-      max_tokens: isGroq ? 180 : 1000,
-    }),
-  });
+    modelName,
+    content: isGroq ? groqPrompt : buildOpenAiContent(prompt, images),
+  };
+}
 
-  const data = (await res.json()) as OpenAiCompatPayload;
-  if (!res.ok) {
-    throw new Error(data.error?.message || `Erro na API (${res.status})`);
+async function callOpenAiCompatProvider(
+  prompt: string,
+  apiKey: string,
+  isGroq: boolean,
+  images: AiImagePart[] = []
+): Promise<string> {
+  const { url, headers, modelName, content } = buildCompatRequest(
+    prompt,
+    apiKey,
+    isGroq,
+    images
+  );
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    COMPAT_PROVIDER_TIMEOUT_MS
+  );
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: modelName,
+        messages: [{ role: 'user', content }],
+        temperature: 0.7,
+        max_tokens: isGroq ? 800 : 1000,
+      }),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json()) as OpenAiCompatPayload;
+    if (!res.ok) {
+      throw new Error(data.error?.message || `Erro na API (${res.status})`);
+    }
+    return (data.choices?.[0]?.message?.content || '').trim();
+  } finally {
+    clearTimeout(timer);
   }
-  return (data.choices?.[0]?.message?.content || '').trim();
 }
 
 async function generateProviderCompletion(
@@ -131,11 +167,24 @@ async function generateProviderCompletion(
   images: AiImagePart[] = []
 ): Promise<string> {
   if (isLunaProvider()) {
-    return callLunaChatCompletions(
-      apiKey,
-      [{ role: 'user', content: buildOpenAiContent(prompt, images) }],
-      { temperature: 0.7, maxTokens: 1000, model: aiModel }
-    );
+    try {
+      return await callLunaChatCompletions(
+        apiKey,
+        [{ role: 'user', content: buildOpenAiContent(prompt, images) }],
+        { temperature: 0.7, maxTokens: 1000, model: aiModel }
+      );
+    } catch (lunaErr: unknown) {
+      const groqKey = process.env.GROQ_API_KEY?.trim();
+      if (!groqKey) throw lunaErr;
+
+      logger.warn(
+        '[Chatbot] Falha na Luna após tentativas; usando fallback Groq',
+        {
+          error: lunaErr instanceof Error ? lunaErr.message : String(lunaErr),
+        }
+      );
+      return callOpenAiCompatProvider(prompt, groqKey, true, images);
+    }
   }
 
   const isGroq = apiKey.startsWith('gsk_');

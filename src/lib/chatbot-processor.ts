@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { evolutionApi } from './evolution';
 import { isWithinBusinessHours } from './warmup-schedule';
 import { logger } from './logger';
+import { sendSystemAlert } from './system-alert';
 import {
   ProcessorOptions,
   _resetRateLimits,
@@ -282,9 +283,17 @@ export async function handleChatbotIncoming(
       opts,
     });
   } catch (error: unknown) {
+    const errMsg = getErrorMessage(error) || String(error);
     logger.error(
       'Erro ao processar chatbot incoming',
-      error instanceof Error ? error : { error: String(error) }
+      error instanceof Error ? error : { error: errMsg }
+    );
+    void sendSystemAlert(
+      `⚠️ *Chatbot falhou ao responder cliente*\n\n` +
+        `👤 ${normPhone} — wa.me/${normPhone}\n` +
+        `📡 Chip: ${instanceName}\n` +
+        `💬 Mensagem: "${text.slice(0, 120)}"\n` +
+        `❌ Erro: ${errMsg}`
     );
   } finally {
     inFlightPhones.delete(normPhone);

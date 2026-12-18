@@ -15,8 +15,10 @@
  */
 export const LUNA_MODEL = process.env.LUNA_MODEL || 'gpt-5.6-luna';
 
-/** Timeout de uma chamada à Luna: sem ele, um proxy travado prende o processamento do número. */
-const LUNA_TIMEOUT_MS = 60000;
+/** Timeout por tentativa na Luna: sem ele, um proxy travado prende o processamento do número. */
+const LUNA_TIMEOUT_MS = 25000;
+const LUNA_MAX_ATTEMPTS = 2;
+const LUNA_RETRY_DELAY_MS = 1000;
 
 /** Verdadeiro quando o provedor de IA selecionado é a Luna. */
 export function isLunaProvider(): boolean {
@@ -53,21 +55,58 @@ export interface LunaChatOptions {
   model?: string;
 }
 
-/**
- * Uma chamada OpenAI-compatível `POST {LUNA_BASE_URL}/chat/completions`
- * com `Authorization: Bearer <key>` e modelo `gpt-5.6-luna`.
- * Retorna o texto da primeira escolha (vazio se não houver).
- * Lança erro quando a resposta HTTP não é 2xx, seguindo o padrão do ramo OpenRouter.
- * A chamada tem timeout de `LUNA_TIMEOUT_MS`: se o proxy travar, o fetch é
- * abortado e o erro sobe para o chamador, em vez de prender o número para sempre.
- */
-export async function callLunaChatCompletions(
+class LunaHttpError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number
+  ) {
+    super(message);
+    this.name = 'LunaHttpError';
+  }
+}
+
+function isTransientLunaError(err: unknown): boolean {
+  if (err instanceof LunaHttpError) {
+    return err.status === 408 || err.status === 429 || err.status >= 500;
+  }
+  if (err instanceof Error) {
+    if (err.name === 'AbortError') return true;
+    return /network|fetch|timeout|econnreset|etimedout|cpu overloaded/i.test(
+      err.message
+    );
+  }
+  return false;
+}
+
+type LunaCompletionPayload = {
+  error?: { message?: string };
+  choices?: Array<{ message?: { content?: string } }>;
+};
+
+function parseLunaResponseBody(
+  rawText: string,
+  status: number,
+  ok: boolean
+): LunaCompletionPayload {
+  try {
+    return rawText ? (JSON.parse(rawText) as LunaCompletionPayload) : {};
+  } catch {
+    if (!ok) {
+      throw new LunaHttpError(
+        rawText.slice(0, 200) || `Erro na API Luna (${status})`,
+        status
+      );
+    }
+    throw new Error('Resposta inválida da API Luna (JSON malformado)');
+  }
+}
+
+async function performLunaAttempt(
+  url: string,
   apiKey: string,
   messages: LunaChatMessage[],
-  options: LunaChatOptions = {}
+  options: LunaChatOptions
 ): Promise<string> {
-  const url = `${getLunaBaseUrl()}/chat/completions`;
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LUNA_TIMEOUT_MS);
   try {
@@ -86,13 +125,47 @@ export async function callLunaChatCompletions(
       signal: controller.signal,
     });
 
-    const data = await res.json();
-    if (!res.ok)
-      throw new Error(
-        data.error?.message || `Erro na API Luna (${res.status})`
+    const rawText = await res.text();
+    const data = parseLunaResponseBody(rawText, res.status, res.ok);
+    if (!res.ok) {
+      throw new LunaHttpError(
+        data.error?.message || `Erro na API Luna (${res.status})`,
+        res.status
       );
+    }
     return String(data.choices?.[0]?.message?.content || '').trim();
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Uma chamada OpenAI-compatível `POST {LUNA_BASE_URL}/chat/completions`
+ * com `Authorization: Bearer <key>` e modelo `gpt-5.6-luna`.
+ * Retorna o texto da primeira escolha (vazio se não houver).
+ * Lança erro quando a resposta HTTP não é 2xx, seguindo o padrão do ramo OpenRouter.
+ * Cada tentativa tem timeout de `LUNA_TIMEOUT_MS` e faz até 1 nova tentativa em
+ * falhas transitórias (timeout, rede, 429 ou 5xx) antes de propagar o erro.
+ */
+export async function callLunaChatCompletions(
+  apiKey: string,
+  messages: LunaChatMessage[],
+  options: LunaChatOptions = {}
+): Promise<string> {
+  const url = `${getLunaBaseUrl()}/chat/completions`;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= LUNA_MAX_ATTEMPTS; attempt++) {
+    try {
+      return await performLunaAttempt(url, apiKey, messages, options);
+    } catch (err: unknown) {
+      lastError = err;
+      const shouldRetry =
+        attempt < LUNA_MAX_ATTEMPTS && isTransientLunaError(err);
+      if (!shouldRetry) break;
+      await new Promise((resolve) => setTimeout(resolve, LUNA_RETRY_DELAY_MS));
+    }
+  }
+
+  throw lastError;
 }
