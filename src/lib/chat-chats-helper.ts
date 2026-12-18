@@ -7,7 +7,7 @@ import { logger } from '@/lib/logger';
 import { findConnectedInstanceNames } from '@/lib/repositories/chat-repository';
 
 export interface LastMessageShape {
-  key?: { remoteJidAlt?: string; participantAlt?: string };
+  key?: { fromMe?: boolean; remoteJidAlt?: string; participantAlt?: string };
   message?: {
     conversation?: string;
     extendedTextMessage?: { text?: string };
@@ -35,6 +35,7 @@ export interface NormalizedChatItem {
   profilePicUrl: string | null;
   remoteJid: string;
   instanceName: string | undefined;
+  hasInboundMessage?: boolean;
 }
 
 export async function fetchScopedChats(instanceName: string): Promise<{
@@ -155,8 +156,9 @@ export function normalizeEvolutionChat(
   chat: ChatWithInstance
 ): NormalizedChatItem {
   const lastMsg = chat.lastMessage as LastMessageShape | undefined;
+  const rawRemoteJid = chat.remoteJid || chat.jid;
   const { phoneNumber, canonicalJid } = resolvePhoneAndCanonicalJid(
-    chat.remoteJid,
+    rawRemoteJid,
     chat.id,
     lastMsg
   );
@@ -165,7 +167,7 @@ export function normalizeEvolutionChat(
       ? chat.pushName
       : phoneNumber
         ? `+${phoneNumber}`
-        : chat.remoteJid?.split('@')[0] || 'Desconhecido';
+        : rawRemoteJid?.split('@')[0] || 'Desconhecido';
 
   return {
     id: canonicalJid,
@@ -178,6 +180,7 @@ export function normalizeEvolutionChat(
     profilePicUrl: chat.profilePicUrl || null,
     remoteJid: canonicalJid,
     instanceName: chat.instanceName || undefined,
+    hasInboundMessage: lastMsg?.key?.fromMe === false,
   };
 }
 
@@ -213,6 +216,7 @@ export async function loadLocalMappedChats(
         profilePicUrl: null,
         remoteJid: canonicalJid,
         instanceName: s.instanceName,
+        hasInboundMessage: s.lastFromMe === false,
       };
     });
   } catch (err: unknown) {

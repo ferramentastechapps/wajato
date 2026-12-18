@@ -1,7 +1,12 @@
 import type { NormalizedChatItem } from '@/lib/chat-chats-helper';
 import {
+  expandBrazilianPhoneVariants,
+  matchBrazilianPhoneLoose,
+} from '@/lib/chat-phone';
+import { lidResolver } from '@/lib/lid-resolver';
+import {
+  findChatReplySignals,
   findContactsByPhonesForChat,
-  findPhonesWithReplies,
   upsertMissingContactNamesForChat,
 } from '@/lib/repositories/chat-repository';
 
@@ -27,6 +32,9 @@ function mergeChatEntry(
     existing.conversationTimestamp = currentTs;
     existing.lastMessage = incoming.lastMessage;
   }
+  if (incoming.hasInboundMessage) {
+    existing.hasInboundMessage = true;
+  }
 }
 
 export function deduplicateNormalizedChats(
@@ -45,14 +53,48 @@ export function deduplicateNormalizedChats(
   return Array.from(map.values());
 }
 
+function isGroupOrStatusJid(jid: string): boolean {
+  return jid.endsWith('@g.us') || jid === 'status@broadcast';
+}
+
+function resolveChatHasReplied(
+  c: NormalizedChatItem,
+  repliedPhoneSet: Set<string>,
+  repliedJidSet: Set<string>,
+  ownInstancePhones: string[]
+): boolean {
+  if (isGroupOrStatusJid(c.remoteJid)) return false;
+  if (repliedJidSet.has(c.remoteJid) || repliedJidSet.has(c.id)) return true;
+
+  if (c.phoneNumber) {
+    if (
+      expandBrazilianPhoneVariants(c.phoneNumber).some((v) =>
+        repliedPhoneSet.has(v)
+      )
+    ) {
+      return true;
+    }
+    const resolvedLid = lidResolver.getLid(c.phoneNumber);
+    if (resolvedLid && repliedJidSet.has(resolvedLid)) return true;
+  }
+
+  if (!c.hasInboundMessage) return false;
+  const phone = c.phoneNumber;
+  return (
+    !phone ||
+    !ownInstancePhones.some((own) => matchBrazilianPhoneLoose(own, phone))
+  );
+}
+
 function findContactInMap(
   contactMap: Map<string, Partial<ChatContactRecord>>,
   phoneNumber: string
 ) {
-  const altPhone = phoneNumber.startsWith('55')
-    ? phoneNumber.slice(2)
-    : `55${phoneNumber}`;
-  return contactMap.get(phoneNumber) || contactMap.get(altPhone);
+  for (const variant of expandBrazilianPhoneVariants(phoneNumber)) {
+    const found = contactMap.get(variant);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export async function enrichAndSortChats(
@@ -63,20 +105,34 @@ export async function enrichAndSortChats(
     .map((c) => c.phoneNumber)
     .filter((p): p is string => Boolean(p));
 
-  const normalizedPhones = [
-    ...phoneNumbers,
-    ...phoneNumbers.map((p) => (p.startsWith('55') ? p.slice(2) : `55${p}`)),
-  ];
+  const normalizedPhones = Array.from(
+    new Set(phoneNumbers.flatMap((p) => expandBrazilianPhoneVariants(p)))
+  );
 
-  const dbContacts = await findContactsByPhonesForChat(normalizedPhones);
+  const candidateRemoteJids = Array.from(
+    new Set(
+      uniqueMappedChats.flatMap((c) => {
+        if (isGroupOrStatusJid(c.remoteJid)) return [];
+        const lid = c.phoneNumber ? lidResolver.getLid(c.phoneNumber) : null;
+        return [c.remoteJid, c.id, ...(lid ? [lid] : [])];
+      })
+    )
+  );
+
+  const [dbContacts, replySignals] = await Promise.all([
+    findContactsByPhonesForChat(normalizedPhones),
+    findChatReplySignals(normalizedPhones, candidateRemoteJids),
+  ]);
+
   const contactMap = new Map<string, Partial<ChatContactRecord>>();
   for (const c of dbContacts) {
     contactMap.set(c.phone, c);
   }
 
-  // Busca contatos que responderam (MessageLog.repliedAt != null)
-  const repliedPhones = await findPhonesWithReplies(normalizedPhones);
-  const repliedSet = new Set(repliedPhones);
+  const repliedPhoneSet = new Set(
+    replySignals.repliedPhones.flatMap((p) => expandBrazilianPhoneVariants(p))
+  );
+  const repliedJidSet = new Set(replySignals.repliedRemoteJids);
 
   const contactsToUpsert = uniqueMappedChats
     .filter(
@@ -120,7 +176,12 @@ export async function enrichAndSortChats(
         }
       : null;
 
-    const hasReplied = c.phoneNumber ? repliedSet.has(c.phoneNumber) : false;
+    const hasReplied = resolveChatHasReplied(
+      c,
+      repliedPhoneSet,
+      repliedJidSet,
+      replySignals.ownInstancePhones
+    );
 
     return {
       id: c.id,

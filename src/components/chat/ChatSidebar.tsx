@@ -70,6 +70,7 @@ export function ChatSidebar({
   }, [chats, search, filter]);
 
   const unreadCount = chats.filter((c) => (c.unreadCount || 0) > 0).length;
+  const repliedCount = chats.filter((c) => c.hasReplied).length;
 
   return (
     <div
@@ -95,6 +96,7 @@ export function ChatSidebar({
         filter={filter}
         onFilterChange={onFilterChange}
         unreadCount={unreadCount}
+        repliedCount={repliedCount}
         filteredCount={filtered.length}
         loadingInstances={loadingInstances}
         loadingChats={loadingChats}

@@ -133,8 +133,8 @@ export const CHAT_PAGE_CSS = `
   .wa-chat-item:hover { background: #1f2d35 !important; }
   .wa-hover-btns { opacity:0; transition:opacity 0.15s; pointer-events:none; }
   .wa-bubble-row:hover .wa-hover-btns { opacity:1; pointer-events:all; }
-  .wa-filter-tab { border:none;background:none;cursor:pointer;transition:color 0.15s,border-color 0.15s; }
-  .wa-filter-tab:hover { color:#e2e8f0 !important; }
+  .wa-filter-tab { cursor:pointer;transition:all 0.15s ease; }
+  .wa-filter-tab:not(.is-active):hover { background:rgba(255,255,255,0.1) !important;color:#f8fafc !important; }
   textarea { resize:none; scrollbar-width:none; }
   textarea::-webkit-scrollbar { display:none; }
   .wa-ctx-item:hover { background:rgba(255,255,255,0.07) !important; }

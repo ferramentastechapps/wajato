@@ -1,3 +1,4 @@
+import { matchBrazilianPhoneLoose } from '@/lib/chat-phone';
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 
@@ -131,17 +132,94 @@ export async function createWhatsAppStatusRecord(data: {
   return prisma.whatsAppStatus.create({ data });
 }
 
+export interface ChatReplySignals {
+  repliedPhones: string[];
+  repliedRemoteJids: string[];
+  ownInstancePhones: string[];
+}
+
 export async function findPhonesWithReplies(
   normalizedPhones: string[]
 ): Promise<string[]> {
+  if (normalizedPhones.length === 0) return [];
   const contacts = await prisma.contact.findMany({
     where: {
       phone: { in: normalizedPhones },
-      logs: { some: { repliedAt: { not: null } } },
+      logs: {
+        some: {
+          OR: [{ repliedAt: { not: null } }, { hookRepliedAt: { not: null } }],
+        },
+      },
     },
     select: { phone: true },
   });
   return contacts.map((c) => c.phone);
+}
+
+export async function findChatReplySignals(
+  expandedPhones: string[],
+  remoteJids: string[]
+): Promise<ChatReplySignals> {
+  const nonGroupJids = Array.from(
+    new Set(
+      remoteJids.filter(
+        (j) => j && !j.endsWith('@g.us') && j !== 'status@broadcast'
+      )
+    )
+  );
+
+  const [repliedContactPhones, inboundMessages, instances] = await Promise.all([
+    findPhonesWithReplies(expandedPhones),
+    expandedPhones.length > 0 || nonGroupJids.length > 0
+      ? prisma.chatMessage.findMany({
+          where: {
+            fromMe: false,
+            NOT: [
+              { remoteJid: { endsWith: '@g.us' } },
+              { remoteJid: 'status@broadcast' },
+            ],
+            OR: [
+              ...(expandedPhones.length > 0
+                ? [{ phone: { in: expandedPhones } }]
+                : []),
+              ...(nonGroupJids.length > 0
+                ? [{ remoteJid: { in: nonGroupJids } }]
+                : []),
+            ],
+          },
+          distinct: ['remoteJid', 'phone'],
+          select: { remoteJid: true, phone: true },
+        })
+      : Promise.resolve([]),
+    prisma.whatsAppInstance.findMany({
+      where: { phone: { not: null } },
+      select: { phone: true },
+    }),
+  ]);
+
+  const ownInstancePhones = instances
+    .map((i) => i.phone)
+    .filter((p): p is string => Boolean(p));
+
+  const repliedPhones = new Set<string>(repliedContactPhones);
+  const repliedRemoteJids = new Set<string>();
+
+  for (const msg of inboundMessages) {
+    const isOwnChip =
+      Boolean(msg.phone) &&
+      ownInstancePhones.some((own) =>
+        matchBrazilianPhoneLoose(own, msg.phone as string)
+      );
+    if (isOwnChip) continue;
+    if (msg.phone) repliedPhones.add(msg.phone);
+    if (msg.remoteJid) repliedRemoteJids.add(msg.remoteJid);
+  }
+
+  return {
+    repliedPhones: Array.from(repliedPhones),
+    repliedRemoteJids: Array.from(repliedRemoteJids),
+    ownInstancePhones,
+  };
 }
 
 export async function findChatMessageMedia(

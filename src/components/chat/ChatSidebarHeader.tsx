@@ -16,6 +16,7 @@ export function ChatSidebarHeader({
   filter,
   onFilterChange,
   unreadCount,
+  repliedCount,
   filteredCount,
   loadingInstances,
   loadingChats,
@@ -29,6 +30,7 @@ export function ChatSidebarHeader({
   filter: ChatFilter;
   onFilterChange: (value: ChatFilter) => void;
   unreadCount: number;
+  repliedCount: number;
   filteredCount: number;
   loadingInstances: boolean;
   loadingChats: boolean;
@@ -249,7 +251,9 @@ export function ChatSidebarHeader({
       <div
         style={{
           display: 'flex',
-          padding: '0 0.85rem 0.25rem',
+          flexWrap: 'wrap',
+          gap: 6,
+          padding: '0.2rem 0.85rem 0.55rem',
           flexShrink: 0,
           borderBottom: '1px solid rgba(255,255,255,0.04)',
         }}
@@ -260,48 +264,59 @@ export function ChatSidebarHeader({
             { id: 'unread', label: 'Não lidas', count: unreadCount },
             { id: 'groups', label: 'Grupos' },
             { id: 'ai', label: 'IA Ativa' },
-            { id: 'replied', label: 'Responderam' },
+            { id: 'replied', label: 'Responderam', count: repliedCount },
           ] as Array<{ id: ChatFilter; label: string; count?: number }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            className="wa-filter-tab"
-            onClick={() => onFilterChange(tab.id)}
-            style={{
-              flex: 1,
-              padding: '0.45rem 0',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              color: filter === tab.id ? C.green : 'rgba(255,255,255,0.4)',
-              borderBottom:
-                filter === tab.id
-                  ? `2px solid ${C.green}`
-                  : '2px solid transparent',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 4,
-            }}
-          >
-            <span>{tab.label}</span>
-            {tab.count !== undefined && tab.count > 0 && (
-              <span
-                style={{
-                  background:
-                    filter === tab.id ? C.green : 'rgba(59, 130, 246,0.2)',
-                  color: filter === tab.id ? '#101114' : C.green,
-                  fontSize: '0.58rem',
-                  fontWeight: 800,
-                  padding: '0 5px',
-                  borderRadius: 8,
-                  minWidth: 14,
-                }}
-              >
-                {tab.count}
-              </span>
-            )}
-          </button>
-        ))}
+        ).map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`wa-filter-tab${active ? ' is-active' : ''}`}
+              onClick={() => onFilterChange(tab.id)}
+              style={{
+                padding: '5px 11px',
+                borderRadius: 999,
+                fontSize: '0.72rem',
+                fontWeight: 600,
+                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                background: active
+                  ? 'linear-gradient(135deg, #3b82f6, #2563eb)'
+                  : 'rgba(255,255,255,0.05)',
+                color: active ? '#ffffff' : 'rgba(255,255,255,0.68)',
+                border: active
+                  ? '1px solid rgba(96, 165, 250, 0.5)'
+                  : '1px solid rgba(255,255,255,0.07)',
+                boxShadow: active
+                  ? '0 2px 10px rgba(59, 130, 246, 0.35)'
+                  : '2px 2px 4px rgba(0,0,0,0.35), -1px -1px 3px rgba(255,255,255,0.03)',
+              }}
+            >
+              <span>{tab.label}</span>
+              {tab.count !== undefined && tab.count > 0 && (
+                <span
+                  style={{
+                    background: active
+                      ? 'rgba(255,255,255,0.22)'
+                      : 'rgba(59, 130, 246, 0.18)',
+                    color: active ? '#ffffff' : '#60a5fa',
+                    fontSize: '0.62rem',
+                    fontWeight: 800,
+                    padding: '1px 6px',
+                    borderRadius: 999,
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       <div
