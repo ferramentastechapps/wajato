@@ -5,6 +5,7 @@ import {
   PAID_DURATION_OPTIONS,
   SCREEN_OPTIONS,
   SubscriptionFormState,
+  type SubscriptionInstanceOption,
   TRIAL_DURATION_OPTIONS,
   buildPlanLabel,
   computeExpiresAtFromPreset,
@@ -239,11 +240,14 @@ export function SubscriptionPlanSelectors({
 
 export function SubscriptionBillingFields({
   form,
+  instances = [],
   onPatchForm,
 }: {
   form: SubscriptionFormState;
+  instances?: SubscriptionInstanceOption[];
   onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
 }) {
+  const selectedChip = form.preferredInstanceName || '';
   return (
     <>
       <div
@@ -279,25 +283,58 @@ export function SubscriptionBillingFields({
         </div>
       </div>
 
-      <div>
-        <label style={LABEL_STYLE}>Link de pagamento (renovação)</label>
-        <input
-          value={form.payUrl}
-          onChange={(e) => onPatchForm({ payUrl: e.target.value })}
-          placeholder="https://painelplus.site/#/checkout/..."
-          className="input-control"
-        />
-        <p
-          style={{
-            fontSize: '0.76rem',
-            color: '#94a3b8',
-            marginTop: '0.3rem',
-          }}
-        >
-          Só assinaturas <strong>Ativas</strong> recebem aviso automático 3 dias
-          antes do vencimento com esse link.
-        </p>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '1fr 1fr',
+          gap: '0.9rem',
+        }}
+      >
+        <div>
+          <label style={LABEL_STYLE}>Link de pagamento (renovação)</label>
+          <input
+            value={form.payUrl}
+            onChange={(e) => onPatchForm({ payUrl: e.target.value })}
+            placeholder="https://painelplus.site/#/checkout/..."
+            className="input-control"
+          />
+        </div>
+        <div>
+          <label style={LABEL_STYLE}>Chip para notificações</label>
+          <select
+            value={selectedChip}
+            onChange={(e) =>
+              onPatchForm({ preferredInstanceName: e.target.value })
+            }
+            className="input-control"
+          >
+            <option value="">Automático (conversa / oficial)</option>
+            {instances.map((inst) => (
+              <option key={inst.name} value={inst.name}>
+                {inst.name}
+                {inst.isOfficial ? ' (Oficial)' : ''}
+                {inst.status !== 'CONNECTED' ? ' (Desconectado)' : ''}
+              </option>
+            ))}
+            {selectedChip &&
+              !instances.some((i) => i.name === selectedChip) && (
+                <option value={selectedChip}>
+                  {selectedChip} (não encontrado)
+                </option>
+              )}
+          </select>
+        </div>
       </div>
+      <p
+        style={{
+          fontSize: '0.76rem',
+          color: '#94a3b8',
+          marginTop: '-0.45rem',
+        }}
+      >
+        As notificações automáticas saem pelo chip em que o lead conversou (ou
+        pelo chip escolhido ao lado).
+      </p>
     </>
   );
 }

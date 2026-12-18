@@ -25,6 +25,7 @@ import {
   resolveCompany,
 } from './chatbot/company-and-rules';
 import { runChatbotAiResponse } from './chatbot/ai-response-pipeline';
+import { enrichInboundTextWithMedia } from './chatbot/media-understanding';
 
 export {
   setChatbotCooldown,
@@ -132,6 +133,8 @@ async function dispatchAiFallback(params: {
   contactRecord: ContactRecordLike | null;
   config: Awaited<ReturnType<typeof resolveChatbotConfig>>;
   companyId?: string | null;
+  mediaAttachments?: ProcessorOptions['mediaAttachments'];
+  unparsedAudioCount?: number;
 }): Promise<void> {
   const {
     phone,
@@ -160,6 +163,8 @@ async function dispatchAiFallback(params: {
     company,
     config,
     apiKey,
+    mediaAttachments: params.mediaAttachments,
+    unparsedAudioCount: params.unparsedAudioCount,
   });
 }
 
@@ -188,36 +193,48 @@ async function processRulesOrAi(params: {
     return;
   }
 
+  const enriched = await enrichInboundTextWithMedia({
+    text,
+    mediaAttachments: opts.mediaAttachments,
+    aiApiKey: config.geminiApiKey || process.env.GEMINI_API_KEY,
+  });
+  const effectiveText = enriched.text || text;
+  const effectiveCleanText = effectiveText.trim().toLowerCase() || cleanText;
+
   const rules = await prisma.chatbotRule.findMany({
     where: { isActive: true },
     orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
   });
 
   const matchedRule =
-    rules.find((rule: ChatbotRuleLike) => matchesRule(cleanText, rule)) || null;
+    rules.find((rule: ChatbotRuleLike) =>
+      matchesRule(effectiveCleanText, rule)
+    ) || null;
   if (matchedRule) {
     await executeMatchedRuleAction({
       matchedRule,
       phone,
       contactName,
-      text,
+      text: effectiveText,
       instanceName,
     });
     return;
   }
 
-  if (detectOptIn(text) && !contactRecord?.optOut) {
+  if (detectOptIn(effectiveText) && !contactRecord?.optOut) {
     await applyTagsToContact(phone, ['interessado']);
   }
 
   await dispatchAiFallback({
     phone,
-    text,
+    text: effectiveText,
     instanceName,
     contactName,
     contactRecord,
     config,
     companyId: opts.companyId,
+    mediaAttachments: opts.mediaAttachments,
+    unparsedAudioCount: enriched.unparsedAudioCount,
   });
 }
 
@@ -236,7 +253,7 @@ export async function handleChatbotIncoming(
 ): Promise<void> {
   const normPhone = phone.replace(/\D/g, '');
   const cleanText = text.trim().toLowerCase();
-  if (!cleanText) return;
+  if (!cleanText && !opts.mediaAttachments?.length) return;
 
   if (!(await acquireIncomingSlot(normPhone, text))) return;
 

@@ -12,6 +12,7 @@ import {
 import {
   type CampaignLead,
   type Subscription,
+  type SubscriptionInstanceOption,
   formatDateTimeBR,
   formatPhoneDisplay,
   isPhoneLikeName,
@@ -22,10 +23,13 @@ interface CampaignLeadsPanelProps {
   loading: boolean;
   leads: CampaignLead[];
   convertedSubscriptions: Subscription[];
+  instances: SubscriptionInstanceOption[];
   onMarkLeadSignedUp: (lead: CampaignLead) => void;
   onConfirmPayment: (sub: Subscription) => void;
   onSendNotice: (sub: Subscription) => void;
   sendingNoticeId: string | null;
+  onChangeInstance: (sub: Subscription, instanceName: string) => void;
+  updatingInstanceId: string | null;
   onEdit: (sub: Subscription) => void;
   onRequestDelete: (sub: Subscription) => void;
   onCreate: () => void;
@@ -205,10 +209,13 @@ export function CampaignLeadsPanel({
   loading,
   leads,
   convertedSubscriptions,
+  instances,
   onMarkLeadSignedUp,
   onConfirmPayment,
   onSendNotice,
   sendingNoticeId,
+  onChangeInstance,
+  updatingInstanceId,
   onEdit,
   onRequestDelete,
   onCreate,
@@ -301,10 +308,13 @@ export function CampaignLeadsPanel({
         <SubscriptionsTable
           loading={false}
           subscriptions={convertedSubscriptions}
+          instances={instances}
           onCreate={onCreate}
           onConfirmPayment={onConfirmPayment}
           onSendNotice={onSendNotice}
           sendingNoticeId={sendingNoticeId}
+          onChangeInstance={onChangeInstance}
+          updatingInstanceId={updatingInstanceId}
           onEdit={onEdit}
           onRequestDelete={onRequestDelete}
         />

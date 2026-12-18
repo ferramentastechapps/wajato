@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { loadUploadMediaAsBase64 } from '@/lib/chat-media';
 import { evolutionApi } from '@/lib/evolution';
+import { findChatMessageMedia } from '@/lib/repositories/chat-repository';
 
 export async function GET(req: NextRequest) {
   try {
@@ -14,6 +16,21 @@ export async function GET(req: NextRequest) {
         { error: 'Parâmetros ausentes' },
         { status: 400 }
       );
+    }
+
+    const stored = await findChatMessageMedia(instanceName, messageId).catch(
+      () => null
+    );
+    if (stored?.mediaUrl) {
+      const local = loadUploadMediaAsBase64(stored.mediaUrl, stored.mimeType);
+      if (local) {
+        return new NextResponse(Buffer.from(local.base64, 'base64'), {
+          headers: {
+            'Content-Type': local.mimeType,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          },
+        });
+      }
     }
 
     const data = await evolutionApi.getBase64Media(instanceName, {

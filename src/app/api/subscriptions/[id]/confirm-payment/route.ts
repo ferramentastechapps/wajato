@@ -31,6 +31,7 @@ interface ConfirmPaymentPayload {
   username?: unknown;
   panel?: unknown;
   sendConfirmation?: unknown;
+  preferredInstanceName?: unknown;
 }
 
 function optionalStr(val: unknown): string | undefined {
@@ -76,6 +77,10 @@ function parsePaymentConfirmationBody(body: ConfirmPaymentPayload | null) {
     username: optionalStr(body?.username),
     name: optionalStr(body?.name),
     sendConfirmation: body?.sendConfirmation !== false,
+    preferredInstanceName:
+      body?.preferredInstanceName !== undefined
+        ? (optionalStr(body.preferredInstanceName) ?? null)
+        : undefined,
   };
 }
 
@@ -84,14 +89,18 @@ async function syncPaymentContact(params: {
   phone: string;
   contactId: string | null;
   name?: string;
+  preferredInstanceName?: string | null;
   companyId: string | null;
 }) {
-  if (!params.name && params.contactId) return;
+  const hasPreferredUpdate = params.preferredInstanceName !== undefined;
+  if (!params.name && !hasPreferredUpdate && params.contactId) return;
   const contactId = await upsertContactForSubscription({
     phone: params.phone,
     name: params.name,
     companyId: params.companyId,
     explicitName: Boolean(params.name),
+    preferredInstanceName: params.preferredInstanceName,
+    explicitPreferredInstance: hasPreferredUpdate,
   });
   if (!params.contactId) {
     await updateSubscriptionRecord(params.subId, {
@@ -136,6 +145,7 @@ export async function POST(
       phone: sub.phone,
       contactId: sub.contactId,
       name: parsed.name,
+      preferredInstanceName: parsed.preferredInstanceName,
       companyId: user.companyId ?? null,
     });
 
@@ -156,6 +166,7 @@ export async function POST(
       connections: parsed.connections,
       source: 'manual',
       sendConfirmation: parsed.sendConfirmation,
+      preferredInstanceName: parsed.preferredInstanceName,
     });
 
     return NextResponse.json({

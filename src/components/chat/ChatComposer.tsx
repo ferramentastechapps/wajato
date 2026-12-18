@@ -1,13 +1,24 @@
 'use client';
 
 import React from 'react';
-import { Gift, Loader2, Paperclip, Send, Smile, X, Zap } from 'lucide-react';
+import {
+  Gift,
+  Loader2,
+  Mic,
+  Paperclip,
+  Send,
+  Smile,
+  X,
+  Zap,
+} from 'lucide-react';
+import { AudioRecorderBar } from './AudioRecorderBar';
 import {
   EmojiPickerPopover,
   GenerateTrialPopover,
   QuickRepliesPopover,
   type TrialFeedbackState,
 } from './ChatComposerPopovers';
+import type { AudioRecorderControls } from './useAudioRecorder';
 import { CHAT_COLORS } from './chat-styles';
 import {
   getMsgText,
@@ -42,6 +53,8 @@ interface ChatComposerProps {
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   onAttachClick: () => void;
   onSend: (e?: React.FormEvent) => void;
+  audioRecorder: AudioRecorderControls;
+  onSendRecordedAudio: () => void;
 }
 
 export function ChatComposer({
@@ -70,9 +83,13 @@ export function ChatComposer({
   inputRef,
   onAttachClick,
   onSend,
+  audioRecorder,
+  onSendRecordedAudio,
 }: ChatComposerProps) {
   const C = CHAT_COLORS;
   const isGroup = selChat.id.endsWith('@g.us');
+  const showAudioBar =
+    audioRecorder.isRecording || Boolean(audioRecorder.recordedBlob);
 
   const handleKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -248,102 +265,78 @@ export function ChatComposer({
           </div>
         )}
 
-        <form
-          onSubmit={onSend}
-          className="wa-composer"
-          style={{
-            padding: '0.5rem 1rem',
-            display: 'flex',
-            alignItems: 'flex-end',
-            gap: '0.7rem',
-          }}
-        >
-          <div
+        {showAudioBar ? (
+          <AudioRecorderBar
+            recorder={audioRecorder}
+            onSendAudio={onSendRecordedAudio}
+          />
+        ) : (
+          <form
+            onSubmit={onSend}
+            className="wa-composer"
             style={{
+              padding: '0.5rem 1rem',
               display: 'flex',
-              gap: '0.65rem',
-              color: 'rgba(255,255,255,0.48)',
-              paddingBottom: '0.3rem',
-              alignItems: 'center',
+              alignItems: 'flex-end',
+              gap: '0.7rem',
             }}
           >
-            <button
-              type="button"
-              data-emoji-btn
-              onClick={onToggleEmoji}
+            <div
               style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: showEmoji ? C.green : 'rgba(255,255,255,0.5)',
                 display: 'flex',
+                gap: '0.65rem',
+                color: 'rgba(255,255,255,0.48)',
+                paddingBottom: '0.3rem',
                 alignItems: 'center',
-                padding: 2,
               }}
             >
-              <Smile size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={onAttachClick}
-              title="Anexar arquivo, foto ou documento"
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'rgba(255,255,255,0.5)',
-                display: 'flex',
-                alignItems: 'center',
-                padding: 2,
-              }}
-            >
-              <Paperclip size={20} />
-            </button>
-            <button
-              type="button"
-              data-quick-btn
-              onClick={onToggleQuickReplies}
-              title="Respostas Rápidas / Templates"
-              style={{
-                background: showQuickReplies
-                  ? 'rgba(59, 130, 246,0.15)'
-                  : 'rgba(255,255,255,0.05)',
-                border: showQuickReplies
-                  ? '1px solid rgba(59, 130, 246,0.3)'
-                  : '1px solid rgba(255,255,255,0.1)',
-                borderRadius: 8,
-                cursor: 'pointer',
-                color: showQuickReplies ? C.green : 'rgba(255,255,255,0.7)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '3px 8px',
-                fontSize: '0.74rem',
-                fontWeight: 600,
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <Zap size={13} color={showQuickReplies ? C.green : '#fbbf24'} />
-              <span className="wa-quick-label">Rápidas</span>
-            </button>
-            {!isGroup && (
               <button
                 type="button"
-                data-trial-btn
-                onClick={onToggleTrialPopover}
-                title="Gerar e enviar teste grátis"
+                data-emoji-btn
+                onClick={onToggleEmoji}
                 style={{
-                  background: showTrialPopover
-                    ? 'rgba(52, 211, 153, 0.18)'
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: showEmoji ? C.green : 'rgba(255,255,255,0.5)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 2,
+                }}
+              >
+                <Smile size={20} />
+              </button>
+              <button
+                type="button"
+                onClick={onAttachClick}
+                title="Anexar arquivo, foto ou documento"
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'rgba(255,255,255,0.5)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 2,
+                }}
+              >
+                <Paperclip size={20} />
+              </button>
+              <button
+                type="button"
+                data-quick-btn
+                onClick={onToggleQuickReplies}
+                title="Respostas Rápidas / Templates"
+                style={{
+                  background: showQuickReplies
+                    ? 'rgba(59, 130, 246,0.15)'
                     : 'rgba(255,255,255,0.05)',
-                  border: showTrialPopover
-                    ? '1px solid rgba(52, 211, 153, 0.4)'
+                  border: showQuickReplies
+                    ? '1px solid rgba(59, 130, 246,0.3)'
                     : '1px solid rgba(255,255,255,0.1)',
                   borderRadius: 8,
                   cursor: 'pointer',
-                  color: showTrialPopover
-                    ? '#34d399'
-                    : 'rgba(255,255,255,0.78)',
+                  color: showQuickReplies ? C.green : 'rgba(255,255,255,0.7)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 4,
@@ -353,72 +346,125 @@ export function ChatComposer({
                   transition: 'all 0.15s ease',
                 }}
               >
-                {generatingTrial ? (
-                  <Loader2 size={13} className="animate-spin" color="#34d399" />
-                ) : (
-                  <Gift size={13} color="#34d399" />
-                )}
-                <span className="wa-quick-label">Teste</span>
+                <Zap size={13} color={showQuickReplies ? C.green : '#fbbf24'} />
+                <span className="wa-quick-label">Rápidas</span>
               </button>
-            )}
-          </div>
-          <textarea
-            ref={inputRef}
-            value={newMsg}
-            onChange={(e) => {
-              const val = e.target.value;
-              onNewMsgChange(val);
-              if (val.startsWith('/') && val.length > 1) {
-                if (!showQuickReplies) onToggleQuickReplies();
-                onQuickSearchChange(val.slice(1));
-              }
-            }}
-            onKeyDown={handleKey}
-            placeholder="Mensagem... (Enter para enviar, Shift+Enter para quebra de linha)"
-            disabled={sending}
-            rows={1}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              padding: '0.5rem 1rem',
-              background: C.input,
-              border: 'none',
-              borderRadius: 24,
-              boxShadow:
-                'inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.04)',
-              color: 'white',
-              fontSize: '0.85rem',
-              outline: 'none',
-              lineHeight: 1.45,
-              maxHeight: 120,
-              overflowY: 'auto',
-            }}
-            onInput={(e) => {
-              const t = e.currentTarget;
-              t.style.height = 'auto';
-              t.style.height = Math.min(t.scrollHeight, 120) + 'px';
-            }}
-          />
-          <button
-            type="submit"
-            disabled={!newMsg.trim() || sending}
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: newMsg.trim() && !sending ? 'pointer' : 'default',
-              opacity: newMsg.trim() && !sending ? 1 : 0.32,
-              display: 'flex',
-              alignItems: 'center',
-              padding: '2px 2px 5px',
-            }}
-          >
-            {sending ? (
-              <Loader2 size={19} className="animate-spin" color={C.green} />
-            ) : (
-              <Send size={19} color={newMsg.trim() ? C.green : '#8696a0'} />
-            )}
-          </button>
-        </form>
+              {!isGroup && (
+                <button
+                  type="button"
+                  data-trial-btn
+                  onClick={onToggleTrialPopover}
+                  title="Gerar e enviar teste grátis"
+                  style={{
+                    background: showTrialPopover
+                      ? 'rgba(52, 211, 153, 0.18)'
+                      : 'rgba(255,255,255,0.05)',
+                    border: showTrialPopover
+                      ? '1px solid rgba(52, 211, 153, 0.4)'
+                      : '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: 8,
+                    cursor: 'pointer',
+                    color: showTrialPopover
+                      ? '#34d399'
+                      : 'rgba(255,255,255,0.78)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    padding: '3px 8px',
+                    fontSize: '0.74rem',
+                    fontWeight: 600,
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  {generatingTrial ? (
+                    <Loader2
+                      size={13}
+                      className="animate-spin"
+                      color="#34d399"
+                    />
+                  ) : (
+                    <Gift size={13} color="#34d399" />
+                  )}
+                  <span className="wa-quick-label">Teste</span>
+                </button>
+              )}
+            </div>
+            <textarea
+              ref={inputRef}
+              value={newMsg}
+              onChange={(e) => {
+                const val = e.target.value;
+                onNewMsgChange(val);
+                if (val.startsWith('/') && val.length > 1) {
+                  if (!showQuickReplies) onToggleQuickReplies();
+                  onQuickSearchChange(val.slice(1));
+                }
+              }}
+              onKeyDown={handleKey}
+              placeholder="Mensagem... (Enter para enviar, Shift+Enter para quebra de linha)"
+              disabled={sending}
+              rows={1}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: '0.5rem 1rem',
+                background: C.input,
+                border: 'none',
+                borderRadius: 24,
+                boxShadow:
+                  'inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.04)',
+                color: 'white',
+                fontSize: '0.85rem',
+                outline: 'none',
+                lineHeight: 1.45,
+                maxHeight: 120,
+                overflowY: 'auto',
+              }}
+              onInput={(e) => {
+                const t = e.currentTarget;
+                t.style.height = 'auto';
+                t.style.height = Math.min(t.scrollHeight, 120) + 'px';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => void audioRecorder.startRecording()}
+              disabled={sending || audioRecorder.sendingAudio}
+              title="Gravar áudio"
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor:
+                  sending || audioRecorder.sendingAudio ? 'default' : 'pointer',
+                color: 'rgba(255,255,255,0.65)',
+                display: 'flex',
+                alignItems: 'center',
+                padding: '2px 2px 5px',
+              }}
+            >
+              <Mic size={19} />
+            </button>
+            <button
+              type="submit"
+              disabled={!newMsg.trim() || sending}
+              style={{
+                background: 'none',
+                border: 'none',
+                cursor: newMsg.trim() && !sending ? 'pointer' : 'default',
+                opacity: newMsg.trim() && !sending ? 1 : 0.32,
+                display: 'flex',
+                alignItems: 'center',
+                padding: '2px 2px 5px',
+              }}
+            >
+              {sending ? (
+                <Loader2 size={19} className="animate-spin" color={C.green} />
+              ) : (
+                <Send size={19} color={newMsg.trim() ? C.green : '#8696a0'} />
+              )}
+            </button>
+          </form>
+        )}
       </div>
     </>
   );

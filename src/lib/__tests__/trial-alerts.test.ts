@@ -290,4 +290,50 @@ describe('runTrialExpiryAlerts', () => {
     });
     expect(sendSystemAlert).not.toHaveBeenCalled();
   });
+
+  it('envia alerta de fim de teste pelo chip em que o lead conversou, não pelo oficial', async () => {
+    vi.mocked(prisma.subscription.findMany)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: 'sub-spoken',
+          phone: '5511999998888',
+          username: 'teste_chip',
+          createdAt: new Date(BASE_NOW.getTime() - 4 * 60 * 60_000),
+          expiresAt: new Date(BASE_NOW.getTime() - 5 * 60_000),
+          payUrl: 'https://painelplus.site/#/checkout/chip/1',
+          contact: {
+            phone: '5511999998888',
+            name: 'Lucas',
+            companyId: 'comp-1',
+            optOut: false,
+            preferredInstanceName: 'chip-vendedor-2',
+          },
+        } as never,
+      ])
+      .mockResolvedValueOnce([]);
+
+    vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValue([
+      { name: 'chip-oficial', isOfficial: true, healthScore: 100 } as never,
+      {
+        name: 'chip-vendedor-2',
+        isOfficial: false,
+        healthScore: 80,
+      } as never,
+    ]);
+
+    const res = await runTrialExpiryAlerts(BASE_NOW);
+
+    expect(res).toEqual({
+      endingSoonSent: 0,
+      expiredSent: 1,
+      skipped: 0,
+      failed: 0,
+    });
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
+      'chip-vendedor-2',
+      '5511999998888',
+      expect.stringContaining('https://painelplus.site/#/checkout/chip/1')
+    );
+  });
 });

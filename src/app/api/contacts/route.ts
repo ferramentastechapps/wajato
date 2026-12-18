@@ -161,6 +161,7 @@ export async function POST(request: Request) {
       value: data.value,
       notes: data.notes,
       targetCompanyId,
+      preferredInstanceName: data.preferredInstanceName,
       optOut: data.optOut,
       chatbotPausedUntil: data.chatbotPausedUntil,
     });

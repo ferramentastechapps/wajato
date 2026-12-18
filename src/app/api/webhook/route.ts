@@ -1,15 +1,29 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { handleChatbotIncomingDebounced, isPhoneInCampaignCooldown, setChatbotCooldown } from '@/lib/chatbot-processor';
-import { queueWarmupMessage, cancelCampaignWarmupJobs } from '@/lib/warmup-queue';
+import { getPhoneCandidates } from '@/lib/repositories/subscription-repository';
+import {
+  handleChatbotIncomingDebounced,
+  isPhoneInCampaignCooldown,
+  setChatbotCooldown,
+} from '@/lib/chatbot-processor';
+import {
+  queueWarmupMessage,
+  cancelCampaignWarmupJobs,
+} from '@/lib/warmup-queue';
 import { lidResolver } from '@/lib/lid-resolver';
 import { sentMessagesCache } from '@/lib/sent-messages-cache';
 import { reportChipSuccess } from '@/lib/chip-router';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
+import { extractInboundMediaMeta, persistInboundMedia } from '@/lib/chat-media';
+import type { ChatbotMediaAttachment } from '@/lib/chatbot/types';
 import { detectOptOutRequest } from '@/lib/opt-out';
-import { decideOwnerAlert, resolveOwnerAlertPhoneChain, buildOwnerAlertMessage } from '@/lib/owner-alert';
+import {
+  decideOwnerAlert,
+  resolveOwnerAlertPhoneChain,
+  buildOwnerAlertMessage,
+} from '@/lib/owner-alert';
 import { formatReactionBody } from '@/lib/chatbot/reactions';
 import {
   handleConnectionUpdateEvent,
@@ -34,23 +48,25 @@ function normalizePhone(raw: string): string {
 function matchBrazilianPhone(phone1: string, phone2: string): boolean {
   const p1 = phone1.replace(/\D/g, '');
   const p2 = phone2.replace(/\D/g, '');
-  
+
   if (p1 === p2) return true;
-  
+
   // Extrai o DDD + número (remove o prefixo 55 se houver)
   const clean1 = p1.startsWith('55') ? p1.slice(2) : p1;
   const clean2 = p2.startsWith('55') ? p2.slice(2) : p2;
-  
+
   if (clean1.length >= 10 && clean2.length >= 10) {
     const ddd1 = clean1.slice(0, 2);
     const num1 = clean1.slice(2);
     const ddd2 = clean2.slice(0, 2);
     const num2 = clean2.slice(2);
-    
+
     if (ddd1 === ddd2) {
       // Normaliza removendo o '9' se o número tiver 9 dígitos e começar com '9'
-      const norm1 = num1.length === 9 && num1.startsWith('9') ? num1.slice(1) : num1;
-      const norm2 = num2.length === 9 && num2.startsWith('9') ? num2.slice(1) : num2;
+      const norm1 =
+        num1.length === 9 && num1.startsWith('9') ? num1.slice(1) : num1;
+      const norm2 =
+        num2.length === 9 && num2.startsWith('9') ? num2.slice(1) : num2;
       return norm1 === norm2;
     }
   }
@@ -158,7 +174,11 @@ async function notifyOwnerOfCampaignReply(args: {
   });
 
   const { evolutionApi } = await import('@/lib/evolution');
-  await evolutionApi.sendTextMessage(decision.senderInstanceName, decision.ownerPhone, text);
+  await evolutionApi.sendTextMessage(
+    decision.senderInstanceName,
+    decision.ownerPhone,
+    text
+  );
   console.log(
     `[OwnerAlert] Alerta enviado ao dono (${decision.ownerPhone}) via ${decision.senderInstanceName}: resposta de ${args.contactPhone} na campanha "${args.campaignName}"`
   );
@@ -177,7 +197,9 @@ export async function POST(request: Request) {
       payload.name,
       data?.name,
     ]);
-    console.log(`[Webhook] Evento recebido: ${event}${rawInstance ? ` (${rawInstance})` : ''}`);
+    console.log(
+      `[Webhook] Evento recebido: ${event}${rawInstance ? ` (${rawInstance})` : ''}`
+    );
 
     const eventUpper = String(event).toUpperCase().replace('.', '_');
 
@@ -189,21 +211,24 @@ export async function POST(request: Request) {
       // 3. data como array → array direto
       const messagesArray: any[] = Array.isArray(data?.messages)
         ? data.messages
-        : data?.key  // objeto mensagem direto (tem key, message, pushName no mesmo nível)
+        : data?.key // objeto mensagem direto (tem key, message, pushName no mesmo nível)
           ? [data]
           : Array.isArray(data)
             ? data
             : [data];
 
-      let instanceName = payload.instance || data?.instance || payload.instanceName || data?.instanceName || payload.name || data?.name;
+      let instanceName =
+        payload.instance ||
+        data?.instance ||
+        payload.instanceName ||
+        data?.instanceName ||
+        payload.name ||
+        data?.name;
       if (instanceName) {
         try {
           const dbInst = await prisma.whatsAppInstance.findFirst({
             where: {
-              OR: [
-                { name: instanceName },
-                { id: instanceName },
-              ],
+              OR: [{ name: instanceName }, { id: instanceName }],
             },
             select: { name: true },
           });
@@ -222,55 +247,140 @@ export async function POST(request: Request) {
         } catch {}
       }
 
-      console.log(`[Webhook Debug] MESSAGES_UPSERT - instance: ${instanceName}, mensagens: ${messagesArray.length}`);
+      console.log(
+        `[Webhook Debug] MESSAGES_UPSERT - instance: ${instanceName}, mensagens: ${messagesArray.length}`
+      );
 
       for (const messageData of messagesArray) {
         const info = messageData?.Info || messageData?.info;
         const msg = messageData?.Message || messageData?.message;
 
-        const isFromMe = messageData?.key?.fromMe === true || messageData?.fromMe === true || info?.IsFromMe === true || info?.fromMe === true;
-        const remoteJid = info?.Chat || info?.Sender || messageData?.key?.remoteJid || messageData?.remoteJid || messageData?.from || '';
-        const incomingMessageId = info?.ID || info?.id || messageData?.key?.id || messageData?.id;
+        const isFromMe =
+          messageData?.key?.fromMe === true ||
+          messageData?.fromMe === true ||
+          info?.IsFromMe === true ||
+          info?.fromMe === true;
+        const remoteJid =
+          info?.Chat ||
+          info?.Sender ||
+          messageData?.key?.remoteJid ||
+          messageData?.remoteJid ||
+          messageData?.from ||
+          '';
+        const incomingMessageId =
+          info?.ID || info?.id || messageData?.key?.id || messageData?.id;
 
         const isGroupMessage = remoteJid.endsWith('@g.us');
-        const isDirectMessage = remoteJid.endsWith('@s.whatsapp.net') || (!remoteJid.includes('@') && remoteJid.length >= 8);
+        const isDirectMessage =
+          remoteJid.endsWith('@s.whatsapp.net') ||
+          (!remoteJid.includes('@') && remoteJid.length >= 8);
         const isLidMessage = remoteJid.endsWith('@lid');
         const isStatusUpdate = remoteJid === 'status@broadcast';
 
-        console.log(`[Webhook Details] isFromMe:${isFromMe}, remoteJid:${remoteJid}, isDirect:${isDirectMessage}, isLid:${isLidMessage}, isGroup:${isGroupMessage}, instanceName:${instanceName}`);
+        console.log(
+          `[Webhook Details] isFromMe:${isFromMe}, remoteJid:${remoteJid}, isDirect:${isDirectMessage}, isLid:${isLidMessage}, isGroup:${isGroupMessage}, instanceName:${instanceName}`
+        );
 
         // Registra a mensagem no histórico local de conversas (entrada e saída).
         // A tela de Conversas lê deste histórico quando a Evolution não
         // devolve os chats/mensagens da instância.
-        if (instanceName && remoteJid && !isStatusUpdate && (isDirectMessage || isLidMessage || isGroupMessage)) {
-          const isReactionRemoval = Boolean(msg?.reactionMessage) && !String(msg?.reactionMessage?.text || '').trim();
+        const mediaMeta = extractInboundMediaMeta({ msg, messageData, data });
+        let persistedMedia: Awaited<ReturnType<typeof persistInboundMedia>> =
+          null;
+        if (
+          instanceName &&
+          remoteJid &&
+          !isStatusUpdate &&
+          (isDirectMessage || isLidMessage || isGroupMessage)
+        ) {
+          const isReactionRemoval =
+            Boolean(msg?.reactionMessage) &&
+            !String(msg?.reactionMessage?.text || '').trim();
           const reactionBody = msg?.reactionMessage?.text
             ? formatReactionBody(String(msg.reactionMessage.text))
             : '';
+          if (!isReactionRemoval && mediaMeta) {
+            try {
+              persistedMedia = await persistInboundMedia({
+                instanceName,
+                messageId: incomingMessageId,
+                remoteJid,
+                isFromMe,
+                msg,
+                messageData,
+                data,
+              });
+            } catch (mediaErr: any) {
+              console.error(
+                '[Webhook] Erro ao persistir mídia recebida:',
+                mediaErr?.message
+              );
+            }
+          }
+          const mediaFallbackLabel =
+            mediaMeta?.mediaType === 'audio'
+              ? '[Áudio]'
+              : mediaMeta?.mediaType === 'image'
+                ? '[Imagem]'
+                : mediaMeta?.mediaType === 'video'
+                  ? '[Vídeo]'
+                  : mediaMeta?.mediaType === 'sticker'
+                    ? '[Figurinha]'
+                    : mediaMeta?.mediaType === 'document'
+                      ? '[Documento]'
+                      : '';
           const recordBody =
             (typeof msg === 'string' ? msg : '') ||
             msg?.conversation ||
             msg?.extendedTextMessage?.text ||
             msg?.imageMessage?.caption ||
             msg?.videoMessage?.caption ||
+            mediaMeta?.caption ||
             reactionBody ||
             (msg?.audioMessage ? '[Áudio]' : '') ||
             (msg?.imageMessage ? '[Imagem]' : '') ||
             (msg?.videoMessage ? '[Vídeo]' : '') ||
             (msg?.stickerMessage ? '[Figurinha]' : '') ||
             (msg?.documentMessage ? '[Documento]' : '') ||
+            mediaFallbackLabel ||
             messageData?.text ||
             messageData?.body ||
             '';
-          const recordTimestamp = Number(messageData?.messageTimestamp || info?.Timestamp || 0);
-          if (!isReactionRemoval) {
+          const recordTimestamp = Number(
+            messageData?.messageTimestamp || info?.Timestamp || 0
+          );
+          let shouldRecordHistory = !isReactionRemoval;
+          if (shouldRecordHistory && incomingMessageId) {
+            try {
+              const historyDedupKey = `wajato:chat_record:${instanceName}:${incomingMessageId}`;
+              const claimed = await redisConnection.set(
+                historyDedupKey,
+                '1',
+                'EX',
+                60,
+                'NX'
+              );
+              if (!claimed) shouldRecordHistory = false;
+            } catch {}
+          }
+          if (shouldRecordHistory) {
             void recordChatMessage({
               instanceName,
               remoteJid,
-              phone: remoteJid.endsWith('@s.whatsapp.net') ? normalizePhone(remoteJid.split('@')[0]) : null,
-              pushName: info?.PushName || info?.pushName || messageData?.pushName || null,
+              phone: remoteJid.endsWith('@s.whatsapp.net')
+                ? normalizePhone(remoteJid.split('@')[0])
+                : null,
+              pushName:
+                info?.PushName ||
+                info?.pushName ||
+                messageData?.pushName ||
+                null,
               fromMe: isFromMe,
               body: recordBody,
+              mediaUrl: persistedMedia?.mediaUrl || null,
+              mediaType: mediaMeta?.mediaType || null,
+              mimeType: mediaMeta?.mimeType || null,
+              fileName: mediaMeta?.fileName || null,
               messageId: incomingMessageId || null,
               timestamp: recordTimestamp > 0 ? recordTimestamp : undefined,
             });
@@ -280,25 +390,49 @@ export async function POST(request: Request) {
           // alternativo vier na mensagem (recebidas e enviadas) — é esse
           // mapeamento que unifica o chat @lid com o do telefone na lista
           try {
-            const altJid = messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
+            const altJid =
+              messageData?.key?.remoteJidAlt ||
+              messageData?.key?.participantAlt;
             if (altJid && remoteJid) {
-              if (remoteJid.endsWith('@lid') && String(altJid).endsWith('@s.whatsapp.net')) {
+              if (
+                remoteJid.endsWith('@lid') &&
+                String(altJid).endsWith('@s.whatsapp.net')
+              ) {
                 lidResolver.addMapping(remoteJid, String(altJid));
-              } else if (remoteJid.endsWith('@s.whatsapp.net') && String(altJid).endsWith('@lid')) {
+              } else if (
+                remoteJid.endsWith('@s.whatsapp.net') &&
+                String(altJid).endsWith('@lid')
+              ) {
                 lidResolver.addMapping(String(altJid), remoteJid);
               }
             }
           } catch {}
         }
 
-        if (!isFromMe && remoteJid && (isDirectMessage || isLidMessage || isGroupMessage || isStatusUpdate) && instanceName) {
+        if (
+          !isFromMe &&
+          remoteJid &&
+          (isDirectMessage ||
+            isLidMessage ||
+            isGroupMessage ||
+            isStatusUpdate) &&
+          instanceName
+        ) {
           // Desduplicação de webhook: ignora mensagens repetidas com o mesmo ID nos últimos 60 segundos
           if (incomingMessageId) {
             try {
               const dedupKey = `wajato:msg_dedup:${incomingMessageId}`;
-              const isFirst = await redisConnection.set(dedupKey, '1', 'EX', 60, 'NX');
+              const isFirst = await redisConnection.set(
+                dedupKey,
+                '1',
+                'EX',
+                60,
+                'NX'
+              );
               if (!isFirst) {
-                console.log(`[Webhook] Mensagem duplicada ignorada (ID: ${incomingMessageId})`);
+                console.log(
+                  `[Webhook] Mensagem duplicada ignorada (ID: ${incomingMessageId})`
+                );
                 continue;
               }
             } catch (dedupErr) {
@@ -307,10 +441,16 @@ export async function POST(request: Request) {
           }
 
           // Se for mensagem direta e tiver altJid (LID), prefere o altJid para obter o número real em vez do ID interno
-          const altJid = info?.SenderAlt || messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
-          const senderJid = (isGroupMessage || isStatusUpdate)
-            ? (info?.Sender || messageData?.key?.participant || remoteJid)
-            : (altJid && altJid.includes('@s.whatsapp.net') ? altJid : (info?.Sender || remoteJid));
+          const altJid =
+            info?.SenderAlt ||
+            messageData?.key?.remoteJidAlt ||
+            messageData?.key?.participantAlt;
+          const senderJid =
+            isGroupMessage || isStatusUpdate
+              ? info?.Sender || messageData?.key?.participant || remoteJid
+              : altJid && altJid.includes('@s.whatsapp.net')
+                ? altJid
+                : info?.Sender || remoteJid;
 
           let phone = normalizePhone(senderJid.split('@')[0]);
           if (senderJid.endsWith('@lid')) {
@@ -332,12 +472,16 @@ export async function POST(request: Request) {
               data: { unrepliedMsgCount: 0 },
             });
           } catch (err: any) {
-            console.error(`[Webhook] Erro ao resetar unrepliedMsgCount para ${instanceName}:`, err.message);
+            console.error(
+              `[Webhook] Erro ao resetar unrepliedMsgCount para ${instanceName}:`,
+              err.message
+            );
           }
 
-          const isReaction = !!(msg?.reactionMessage);
-          const isSticker = !!(msg?.stickerMessage);
-          const isAudio = !!(msg?.audioMessage);
+          const isReaction = !!msg?.reactionMessage;
+          const isSticker = !!msg?.stickerMessage;
+          const isAudio =
+            !!msg?.audioMessage || mediaMeta?.mediaType === 'audio';
 
           const messageText =
             (typeof msg === 'string' ? msg : '') ||
@@ -345,10 +489,26 @@ export async function POST(request: Request) {
             msg?.extendedTextMessage?.text ||
             msg?.imageMessage?.caption ||
             msg?.videoMessage?.caption ||
+            mediaMeta?.caption ||
             msg?.reactionMessage?.text ||
             messageData?.text ||
             messageData?.body ||
             '';
+
+          const inboundMediaAttachments: ChatbotMediaAttachment[] = mediaMeta
+            ? [
+                {
+                  mediaType: mediaMeta.mediaType,
+                  mimeType: mediaMeta.mimeType,
+                  base64: persistedMedia?.base64 || mediaMeta.base64,
+                  mediaUrl: persistedMedia?.mediaUrl,
+                  fileName: mediaMeta.fileName,
+                  caption: mediaMeta.caption,
+                  seconds: mediaMeta.seconds,
+                },
+              ]
+            : [];
+          const hasInboundMedia = inboundMediaAttachments.length > 0;
 
           // Nome do contato/grupo recebido pelo webhook
           const pushName =
@@ -359,13 +519,15 @@ export async function POST(request: Request) {
             data?.pushName ||
             payload?.pushName ||
             null;
-            messageData?.pushName ||
+          messageData?.pushName ||
             messageData?.notifyName ||
             data?.pushName ||
             payload?.pushName ||
             null;
 
-          console.log(`[Webhook Debug] Mensagem de ${phone} (isFromMe:${isFromMe}, grupo:${isGroupMessage}, status:${isStatusUpdate}): "${messageText}" pushName:"${pushName}"`);
+          console.log(
+            `[Webhook Debug] Mensagem de ${phone} (isFromMe:${isFromMe}, grupo:${isGroupMessage}, status:${isStatusUpdate}): "${messageText}" pushName:"${pushName}"`
+          );
 
           // Se for uma atualização de Status do WhatsApp, salva e continua
           if (isStatusUpdate) {
@@ -398,9 +560,14 @@ export async function POST(request: Request) {
                   mediaUrl,
                 },
               });
-              console.log(`[Webhook] Novo status de ${pushName || phone} salvo para a instância ${instanceName}`);
+              console.log(
+                `[Webhook] Novo status de ${pushName || phone} salvo para a instância ${instanceName}`
+              );
             } catch (err: any) {
-              console.error('[Webhook] Erro ao processar atualização de status:', err.message);
+              console.error(
+                '[Webhook] Erro ao processar atualização de status:',
+                err.message
+              );
             }
             continue;
           }
@@ -408,17 +575,17 @@ export async function POST(request: Request) {
           // Salva ou atualiza o contato no banco de dados local com isolamento por empresa
           if ((isDirectMessage || isLidMessage) && phone) {
             try {
+              const allInstances = await prisma.whatsAppInstance.findMany({
+                select: { name: true, phone: true, companyId: true },
+              });
+              const isLocalSender = allInstances.some(
+                (inst) => inst.phone && matchBrazilianPhone(phone, inst.phone)
+              );
+
               // 1. Resolve a empresa vinculada à instância ou a empresa padrão
-              let assignedCompanyId: string | null = null;
-              if (instanceName) {
-                const instRecord = await prisma.whatsAppInstance.findUnique({
-                  where: { name: instanceName },
-                  select: { companyId: true },
-                });
-                if (instRecord?.companyId) {
-                  assignedCompanyId = instRecord.companyId;
-                }
-              }
+              let assignedCompanyId: string | null =
+                allInstances.find((inst) => inst.name === instanceName)
+                  ?.companyId || null;
 
               if (!assignedCompanyId) {
                 const defaultComp = await prisma.company.findFirst({
@@ -428,41 +595,71 @@ export async function POST(request: Request) {
                 assignedCompanyId = defaultComp?.id || null;
               }
 
-              const validName = pushName && !pushName.includes('@') ? pushName.trim() : null;
-              const contact = await prisma.contact.findUnique({ where: { phone } });
+              const validName =
+                pushName && !pushName.includes('@') ? pushName.trim() : null;
+              const phoneCandidates = getPhoneCandidates(phone);
+              const contact =
+                (await prisma.contact.findUnique({ where: { phone } })) ||
+                (phoneCandidates.length > 1
+                  ? await prisma.contact.findFirst({
+                      where: { phone: { in: phoneCandidates } },
+                    })
+                  : null);
 
               if (!contact) {
-                await prisma.contact.create({
-                  data: {
-                    phone,
-                    name: validName,
-                    companyId: assignedCompanyId,
-                    tags: ['inbound', 'whatsapp'],
-                  },
-                });
-                console.log(`[Webhook] Contato ${phone} cadastrado automaticamente (empresa: ${assignedCompanyId}, nome: ${validName || 'Sem nome'})`);
+                if (!isLocalSender) {
+                  await prisma.contact.create({
+                    data: {
+                      phone,
+                      name: validName,
+                      companyId: assignedCompanyId,
+                      preferredInstanceName: instanceName || null,
+                      tags: ['inbound', 'whatsapp'],
+                    },
+                  });
+                  console.log(
+                    `[Webhook] Contato ${phone} cadastrado automaticamente (empresa: ${assignedCompanyId}, chip: ${instanceName}, nome: ${validName || 'Sem nome'})`
+                  );
+                }
               } else {
-                const dataToUpdate: any = {};
+                const dataToUpdate: {
+                  name?: string;
+                  companyId?: string;
+                  preferredInstanceName?: string;
+                } = {};
                 if (!contact.name && validName) {
                   dataToUpdate.name = validName;
                 }
                 if (!contact.companyId && assignedCompanyId) {
                   dataToUpdate.companyId = assignedCompanyId;
                 }
+                if (
+                  !isLocalSender &&
+                  instanceName &&
+                  contact.preferredInstanceName !== instanceName
+                ) {
+                  dataToUpdate.preferredInstanceName = instanceName;
+                }
                 if (Object.keys(dataToUpdate).length > 0) {
                   await prisma.contact.update({
                     where: { id: contact.id },
                     data: dataToUpdate,
                   });
-                  console.log(`[Webhook] Contato ${phone} atualizado:`, dataToUpdate);
+                  console.log(
+                    `[Webhook] Contato ${phone} atualizado:`,
+                    dataToUpdate
+                  );
                 }
               }
             } catch (err: any) {
-              console.error(`[Webhook] Erro ao cadastrar/atualizar contato ${phone}:`, err.message);
+              console.error(
+                `[Webhook] Erro ao cadastrar/atualizar contato ${phone}:`,
+                err.message
+              );
             }
           }
 
-          if (messageText || isGroupMessage) {
+          if (messageText || hasInboundMedia || isGroupMessage) {
             // Verifica se o remetente é uma de nossas instâncias locais (para evitar loop bidirecional)
             const instances = await prisma.whatsAppInstance.findMany({
               select: { phone: true },
@@ -476,32 +673,50 @@ export async function POST(request: Request) {
               ? await prisma.warmupCampaign.findMany({
                   where: {
                     sourceInstance: instanceName,
-                    status: 'RUNNING'
-                  }
+                    status: 'RUNNING',
+                  },
                 })
               : [];
 
             // Encontra a campanha correspondente usando comparação flexível
-            const warmupCampaign = runningCampaigns.find(camp => {
-              const target = camp.targetPhone;
-              const targetPhones = camp.targetPhones || '';
-              if (isGroupMessage) {
-                return target === remoteJid || targetPhones.includes(remoteJid);
-              }
-              return matchBrazilianPhone(phone, target) || targetPhones.split(',').some(p => matchBrazilianPhone(phone, p));
-            }) || null;
+            const warmupCampaign =
+              runningCampaigns.find((camp) => {
+                const target = camp.targetPhone;
+                const targetPhones = camp.targetPhones || '';
+                if (isGroupMessage) {
+                  return (
+                    target === remoteJid || targetPhones.includes(remoteJid)
+                  );
+                }
+                return (
+                  matchBrazilianPhone(phone, target) ||
+                  targetPhones
+                    .split(',')
+                    .some((p) => matchBrazilianPhone(phone, p))
+                );
+              }) || null;
 
-            if (warmupCampaign && messageText) {
-              console.log(`[Webhook] ✅ Resposta de aquecimento de ${phone} (grupo: ${isGroupMessage}) mapeada para campanha ${warmupCampaign.id} (${warmupCampaign.targetPhone})`);
+            if (warmupCampaign && (messageText || hasInboundMedia)) {
+              console.log(
+                `[Webhook] ✅ Resposta de aquecimento de ${phone} (grupo: ${isGroupMessage}) mapeada para campanha ${warmupCampaign.id} (${warmupCampaign.targetPhone})`
+              );
 
               // Salva no WarmupLog como mensagem recebida
               await prisma.warmupLog.create({
                 data: {
                   campaignId: warmupCampaign.id,
-                  fromInstance: isGroupMessage ? phone : warmupCampaign.targetPhone,
+                  fromInstance: isGroupMessage
+                    ? phone
+                    : warmupCampaign.targetPhone,
                   toPhone: instanceName,
-                  message: messageText,
-                  messageType: isReaction ? 'REACTION' : isSticker ? 'STICKER' : isAudio ? 'AUDIO' : 'TEXT',
+                  message: messageText || (isAudio ? '[Áudio]' : '[Mídia]'),
+                  messageType: isReaction
+                    ? 'REACTION'
+                    : isSticker
+                      ? 'STICKER'
+                      : isAudio
+                        ? 'AUDIO'
+                        : 'TEXT',
                   status: 'READ',
                   delayUsed: 0,
                   messageId: incomingMessageId || null,
@@ -519,9 +734,14 @@ export async function POST(request: Request) {
                   isFirstMessageOfDay: false,
                 },
                 60000, // média 60s
-                20000  // desvio 20s
+                20000 // desvio 20s
               );
-            } else if (!warmupCampaign && !isLocalInstance && messageText && (isDirectMessage || isLidMessage)) {
+            } else if (
+              !warmupCampaign &&
+              !isLocalInstance &&
+              (messageText || hasInboundMedia) &&
+              (isDirectMessage || isLidMessage)
+            ) {
               // ── Atribuição de resposta à campanha (estatística por variação) ──
               // Marca a última mensagem de campanha enviada a este contato (últimos 7 dias)
               // como respondida, para medir qual variação gera mais respostas.
@@ -530,7 +750,10 @@ export async function POST(request: Request) {
                   where: {
                     contact: { phone },
                     repliedAt: null,
-                    sentAt: { not: null, gte: new Date(Date.now() - 7 * 24 * 3600 * 1000) },
+                    sentAt: {
+                      not: null,
+                      gte: new Date(Date.now() - 7 * 24 * 3600 * 1000),
+                    },
                   },
                   orderBy: { sentAt: 'desc' },
                   select: {
@@ -550,16 +773,23 @@ export async function POST(request: Request) {
                   // não awaita e qualquer falha é só logada — nunca afeta o webhook)
                   notifyOwnerOfCampaignReply({
                     contactPhone: phone,
-                    contactName: pushName && !String(pushName).includes('@') ? String(pushName).trim() : null,
+                    contactName:
+                      pushName && !String(pushName).includes('@')
+                        ? String(pushName).trim()
+                        : null,
                     contactId: lastSentLog.contactId,
                     campaignId: lastSentLog.campaignId,
                     campaignName: lastSentLog.campaign.name,
                     campaignCompanyId: lastSentLog.campaign.companyId,
                     attributedLogId: lastSentLog.id,
-                    replyText: messageText,
+                    replyText:
+                      messageText || (isAudio ? '[Áudio]' : '[Imagem/Mídia]'),
                     receivingInstanceName: instanceName,
                   }).catch((err: any) => {
-                    console.error('[OwnerAlert] Erro ao alertar o dono:', err.message);
+                    console.error(
+                      '[OwnerAlert] Erro ao alertar o dono:',
+                      err.message
+                    );
                   });
                 }
               } catch {}
@@ -581,7 +811,10 @@ export async function POST(request: Request) {
                     } else {
                       // Busca pela última campanha
                       const lastLog = await prisma.messageLog.findFirst({
-                        where: { contact: { phone }, campaign: { companyId: { not: null } } },
+                        where: {
+                          contact: { phone },
+                          campaign: { companyId: { not: null } },
+                        },
                         include: { campaign: { include: { company: true } } },
                         orderBy: { updatedAt: 'desc' },
                       });
@@ -595,7 +828,12 @@ export async function POST(request: Request) {
                   const existingContact = await (prisma.contact as any).upsert({
                     where: { phone },
                     update: { optOut: true, optOutAt: new Date() },
-                    create: { phone, name: pushName || null, optOut: true, optOutAt: new Date() },
+                    create: {
+                      phone,
+                      name: pushName || null,
+                      optOut: true,
+                      optOutAt: new Date(),
+                    },
                   });
 
                   // Adiciona a tag 'opt-out' ao array de tags do contato
@@ -608,7 +846,10 @@ export async function POST(request: Request) {
                       });
                     }
                   } catch (tagErr: any) {
-                    console.error(`[Webhook] Erro ao adicionar tag opt-out para ${phone}:`, tagErr.message);
+                    console.error(
+                      `[Webhook] Erro ao adicionar tag opt-out para ${phone}:`,
+                      tagErr.message
+                    );
                   }
 
                   // Envia mensagem de confirmação personalizada
@@ -616,13 +857,24 @@ export async function POST(request: Request) {
                     ? `✅ Tudo bem! Você foi removido da lista da *${companyName}* e não receberá mais mensagens. Se mudar de ideia, é só responder "quero receber" aqui mesmo! 😊`
                     : `✅ Você foi removido da nossa lista de contatos e não receberá mais mensagens. Se mudar de ideia, é só responder "quero receber" aqui mesmo! 😊`;
 
-                  await import('@/lib/evolution').then(async ({ evolutionApi }) => {
-                    await evolutionApi.sendTextMessage(instanceName, phone, confirmMsg);
-                  });
+                  await import('@/lib/evolution').then(
+                    async ({ evolutionApi }) => {
+                      await evolutionApi.sendTextMessage(
+                        instanceName,
+                        phone,
+                        confirmMsg
+                      );
+                    }
+                  );
 
-                  console.log(`[Webhook] Opt-out automático registrado para ${phone} (palavra-chave: "${messageText}")`);
+                  console.log(
+                    `[Webhook] Opt-out automático registrado para ${phone} (palavra-chave: "${messageText}")`
+                  );
                 } catch (optErr: any) {
-                  console.error(`[Webhook] Erro ao registrar opt-out para ${phone}:`, optErr.message);
+                  console.error(
+                    `[Webhook] Erro ao registrar opt-out para ${phone}:`,
+                    optErr.message
+                  );
                 }
               } else {
                 // ── Detecção de Resposta a Mensagem Prévia (Hook Anti-Bloqueio) ──────
@@ -632,7 +884,9 @@ export async function POST(request: Request) {
                 const isCooldownActive = await isPhoneInCampaignCooldown(phone);
                 if (isCooldownActive) {
                   hookHandled = true;
-                  console.log(`[Webhook] 🔇 Contato ${phone} enviou mensagem durante a janela pós-gancho ("${messageText}"). Chatbot suprimido para evitar mensagens duplicadas.`);
+                  console.log(
+                    `[Webhook] 🔇 Contato ${phone} enviou mensagem durante a janela pós-gancho ("${messageText}"). Chatbot suprimido para evitar mensagens duplicadas.`
+                  );
                 } else {
                   try {
                     const pendingHookLog = await prisma.messageLog.findFirst({
@@ -653,22 +907,35 @@ export async function POST(request: Request) {
                       orderBy: { hookSentAt: 'desc' },
                     });
 
-                    if (pendingHookLog && pendingHookLog.campaign.status === 'SENDING') {
+                    if (
+                      pendingHookLog &&
+                      pendingHookLog.campaign.status === 'SENDING'
+                    ) {
                       // Lock atômico distribuído no Redis para prevenir disparo duplicado caso 2 requisições cheguem em paralelo
                       const lockKey = `wajato:lock:hook:${phone}`;
                       let lockAcquired = false;
                       try {
-                        const lockRes = await redisConnection.set(lockKey, '1', 'EX', 15, 'NX');
+                        const lockRes = await redisConnection.set(
+                          lockKey,
+                          '1',
+                          'EX',
+                          15,
+                          'NX'
+                        );
                         lockAcquired = lockRes === 'OK';
                       } catch {
                         lockAcquired = true;
                       }
 
                       if (!lockAcquired) {
-                        console.log(`[Webhook] ⏳ Resposta ao gancho de ${phone} já está sendo processada por outra requisição simultânea.`);
+                        console.log(
+                          `[Webhook] ⏳ Resposta ao gancho de ${phone} já está sendo processada por outra requisição simultânea.`
+                        );
                         hookHandled = true;
                       } else {
-                        console.log(`[Webhook] 🎯 Contato ${phone} respondeu à mensagem prévia! Disparando template principal...`);
+                        console.log(
+                          `[Webhook] 🎯 Contato ${phone} respondeu à mensagem prévia! Disparando template principal...`
+                        );
                         hookHandled = true;
 
                         // Ativa imediatamente o cooldown de resguardo para este contato
@@ -685,15 +952,26 @@ export async function POST(request: Request) {
 
                         // Monta o texto do template principal
                         const template = pendingHookLog.campaign.template;
-                        const contactName = pendingHookLog.contact.name || pushName || 'Cliente';
-                        const groupLink = pendingHookLog.campaign.group?.description || '';
+                        const contactName =
+                          pendingHookLog.contact.name || pushName || 'Cliente';
+                        const groupLink =
+                          pendingHookLog.campaign.group?.description || '';
 
-                        const allVariants = [template.body, ...(pendingHookLog.campaign.messageVariants || [])];
-                        const chosenVariantIndex = Math.floor(Math.random() * allVariants.length);
+                        const allVariants = [
+                          template.body,
+                          ...(pendingHookLog.campaign.messageVariants || []),
+                        ];
+                        const chosenVariantIndex = Math.floor(
+                          Math.random() * allVariants.length
+                        );
                         const chosenVariant = allVariants[chosenVariantIndex];
-                        const mainMessageText = formatMessageText(chosenVariant, { name: contactName, link: groupLink });
+                        const mainMessageText = formatMessageText(
+                          chosenVariant,
+                          { name: contactName, link: groupLink }
+                        );
 
-                        const { evolutionApi, extractSentMessageId } = await import('@/lib/evolution');
+                        const { evolutionApi, extractSentMessageId } =
+                          await import('@/lib/evolution');
                         let mainSendRes: any = null;
                         if (template.imageUrl) {
                           mainSendRes = await evolutionApi.sendMediaMessage(
@@ -704,7 +982,11 @@ export async function POST(request: Request) {
                             mainMessageText
                           );
                         } else {
-                          mainSendRes = await evolutionApi.sendTextMessage(instanceName, phone, mainMessageText);
+                          mainSendRes = await evolutionApi.sendTextMessage(
+                            instanceName,
+                            phone,
+                            mainMessageText
+                          );
                         }
                         const mainMessageId = extractSentMessageId(mainSendRes);
 
@@ -718,13 +1000,17 @@ export async function POST(request: Request) {
                             variantIndex: chosenVariantIndex,
                             variantText: chosenVariant,
                             error: null,
-                            ...(mainMessageId ? { messageId: mainMessageId } : {}),
+                            ...(mainMessageId
+                              ? { messageId: mainMessageId }
+                              : {}),
                           },
                         });
 
                         await reportChipSuccess(instanceName);
 
-                        console.log(`[Webhook] ✅ Template principal entregue com sucesso para ${phone} pós-resposta.`);
+                        console.log(
+                          `[Webhook] ✅ Template principal entregue com sucesso para ${phone} pós-resposta.`
+                        );
 
                         try {
                           await redisConnection.del(lockKey);
@@ -732,7 +1018,10 @@ export async function POST(request: Request) {
                       }
                     }
                   } catch (hookDeliverErr: any) {
-                    console.error(`[Webhook] Erro ao entregar template principal pós-resposta para ${phone}:`, hookDeliverErr?.message);
+                    console.error(
+                      `[Webhook] Erro ao entregar template principal pós-resposta para ${phone}:`,
+                      hookDeliverErr?.message
+                    );
                   }
                 }
 
@@ -748,18 +1037,34 @@ export async function POST(request: Request) {
                     contactCompanyId = contactRow?.companyId || null;
                   } catch {}
 
-                  // Debounce de 45s: agrupa as mensagens picadas do cliente
+                  // Debounce: agrupa as mensagens picadas (e mídias) do cliente
                   // e o agente responde uma vez só, com a conversa completa.
-                  handleChatbotIncomingDebounced(phone, messageText, instanceName, { companyId: contactCompanyId });
+                  handleChatbotIncomingDebounced(
+                    phone,
+                    messageText,
+                    instanceName,
+                    {
+                      companyId: contactCompanyId,
+                      mediaAttachments: hasInboundMedia
+                        ? inboundMediaAttachments
+                        : undefined,
+                    }
+                  );
                 }
               }
             }
-
           }
-        } else if (isFromMe && remoteJid && (isDirectMessage || isLidMessage) && instanceName) {
+        } else if (
+          isFromMe &&
+          remoteJid &&
+          (isDirectMessage || isLidMessage) &&
+          instanceName
+        ) {
           // Mensagem enviada a partir da nossa própria instância
-          const altJid = messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
-          const senderJid = altJid && altJid.includes('@s.whatsapp.net') ? altJid : remoteJid;
+          const altJid =
+            messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
+          const senderJid =
+            altJid && altJid.includes('@s.whatsapp.net') ? altJid : remoteJid;
           let phone = normalizePhone(senderJid.split('@')[0]);
           if (senderJid.endsWith('@lid')) {
             const resolved = lidResolver.getPhone(senderJid);
@@ -777,11 +1082,20 @@ export async function POST(request: Request) {
               await prisma.contact.upsert({
                 where: { phone },
                 update: { chatbotPausedUntil: pausedUntil },
-                create: { phone, name: `+${phone}`, chatbotPausedUntil: pausedUntil },
+                create: {
+                  phone,
+                  name: `+${phone}`,
+                  chatbotPausedUntil: pausedUntil,
+                },
               });
-              console.log(`[Webhook] Chatbot pausado para ${phone} até ${pausedUntil.toISOString()} devido a resposta manual.`);
+              console.log(
+                `[Webhook] Chatbot pausado para ${phone} até ${pausedUntil.toISOString()} devido a resposta manual.`
+              );
             } catch (err: any) {
-              console.error(`[Webhook] Erro ao pausar chatbot para ${phone}:`, err.message);
+              console.error(
+                `[Webhook] Erro ao pausar chatbot para ${phone}:`,
+                err.message
+              );
             }
           } else {
             // Deleta do cache do Redis para não acumular
@@ -808,7 +1122,11 @@ export async function POST(request: Request) {
     }
 
     // ── CONNECTION_UPDATE / CONNECTED / DISCONNECTED: estado da conexão da instância ───
-    if (eventUpper === 'CONNECTION_UPDATE' || eventUpper === 'CONNECTED' || eventUpper === 'DISCONNECTED') {
+    if (
+      eventUpper === 'CONNECTION_UPDATE' ||
+      eventUpper === 'CONNECTED' ||
+      eventUpper === 'DISCONNECTED'
+    ) {
       await handleConnectionUpdateEvent(eventUpper, payload, data);
     }
 

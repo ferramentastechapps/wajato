@@ -116,6 +116,7 @@ export async function enrichAndSortChats(
           value: dbInfo.value || 0,
           optOut: dbInfo.optOut || false,
           chatbotPausedUntil: dbInfo.chatbotPausedUntil || null,
+          preferredInstanceName: dbInfo.preferredInstanceName || null,
         }
       : null;
 

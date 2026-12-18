@@ -36,14 +36,15 @@ model PushSubscription {
 }
 
 model Contact {
-  id                 String         @id @default(uuid())
-  name               String?
-  phone              String         @unique
-  tags               String[]       @default([])
-  groupId            String?
-  stageId            String?
-  companyId          String?
-  chatbotPausedUntil DateTime?
+  id                    String         @id @default(uuid())
+  name                  String?
+  phone                 String         @unique
+  tags                  String[]       @default([])
+  groupId               String?
+  stageId               String?
+  companyId             String?
+  preferredInstanceName String?
+  chatbotPausedUntil    DateTime?
   optOut             Boolean        @default(false)
   optOutAt           DateTime?
   notes              String?
@@ -337,6 +338,10 @@ model ChatMessage {
   pushName     String?
   fromMe       Boolean  @default(false)
   body         String
+  mediaUrl     String?
+  mediaType    String?
+  mimeType     String?
+  fileName     String?
   messageId    String?
   timestamp    Int
   createdAt    DateTime @default(now())

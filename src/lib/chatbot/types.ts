@@ -1,3 +1,13 @@
+export interface ChatbotMediaAttachment {
+  mediaType: 'image' | 'audio' | 'video' | 'sticker' | 'document';
+  mimeType: string;
+  base64?: string;
+  mediaUrl?: string;
+  fileName?: string;
+  caption?: string;
+  seconds?: number;
+}
+
 export interface ChatbotRuleLike {
   id?: string;
   trigger: string;

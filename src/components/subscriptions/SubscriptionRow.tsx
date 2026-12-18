@@ -16,6 +16,7 @@ import {
   STATUS_BADGE,
   STATUS_LABELS,
   Subscription,
+  type SubscriptionInstanceOption,
   formatDateBR,
   formatDateTimeBR,
   formatPhoneDisplay,
@@ -26,11 +27,14 @@ import {
 
 interface SubscriptionRowProps {
   sub: Subscription;
+  instances: SubscriptionInstanceOption[];
   copiedKey: string | null;
   onCopy: (key: string, text: string) => void;
   onConfirmPayment: (sub: Subscription) => void;
   onSendNotice: (sub: Subscription) => void;
   isSendingNotice: boolean;
+  onChangeInstance: (sub: Subscription, instanceName: string) => void;
+  isUpdatingInstance: boolean;
   onEdit: (sub: Subscription) => void;
   onRequestDelete: (sub: Subscription) => void;
 }
@@ -294,8 +298,23 @@ function PlanCell({ sub }: { sub: Subscription }) {
 }
 
 export function SubscriptionRow(props: SubscriptionRowProps) {
-  const { sub, copiedKey, onCopy, onEdit } = props;
+  const {
+    sub,
+    instances,
+    copiedKey,
+    onCopy,
+    onEdit,
+    onChangeInstance,
+    isUpdatingInstance,
+  } = props;
   const expiryBadge = getExpiryBadge(sub.expiresAt, sub.status);
+  const selectedChip = sub.contact?.preferredInstanceName || '';
+  const selectedChipObj = selectedChip
+    ? instances.find((i) => i.name === selectedChip)
+    : undefined;
+  const isChipDisconnected = Boolean(
+    selectedChip && (!selectedChipObj || selectedChipObj.status !== 'CONNECTED')
+  );
 
   return (
     <tr>
@@ -356,6 +375,43 @@ export function SubscriptionRow(props: SubscriptionRowProps) {
               ? `Aviso: ${formatDateBR(sub.warnedAt)}`
               : 'Sem aviso'}
           </span>
+          <select
+            value={selectedChip}
+            disabled={isUpdatingInstance}
+            onChange={(e) => onChangeInstance(sub, e.target.value)}
+            title={
+              isChipDisconnected
+                ? `Chip "${selectedChip}" está desconectado (o sistema usará outro chip conectado como fallback até você trocar ou reconectar)`
+                : 'Chip usado para enviar notificações para este lead'
+            }
+            style={{
+              maxWidth: 165,
+              padding: '0.2rem 0.4rem',
+              borderRadius: 6,
+              fontSize: '0.72rem',
+              background: isChipDisconnected
+                ? 'rgba(245, 158, 11, 0.14)'
+                : 'rgba(255, 255, 255, 0.05)',
+              border: isChipDisconnected
+                ? '1px solid rgba(245, 158, 11, 0.45)'
+                : '1px solid rgba(255, 255, 255, 0.12)',
+              color: isChipDisconnected ? '#fcd34d' : '#cbd5e1',
+              cursor: isUpdatingInstance ? 'wait' : 'pointer',
+              outline: 'none',
+            }}
+          >
+            <option value="">Chip: Automático</option>
+            {instances.map((inst) => (
+              <option key={inst.name} value={inst.name}>
+                📱 {inst.name}
+                {inst.isOfficial ? ' ★' : ''}
+                {inst.status !== 'CONNECTED' ? ' (off)' : ''}
+              </option>
+            ))}
+            {selectedChip && !selectedChipObj && (
+              <option value={selectedChip}>📱 {selectedChip} (off)</option>
+            )}
+          </select>
         </div>
       </td>
       <td>

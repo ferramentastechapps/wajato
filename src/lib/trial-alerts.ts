@@ -2,7 +2,7 @@ import { prisma } from './prisma';
 import { evolutionApi } from './evolution';
 import { logger } from './logger';
 import { sendSystemAlert } from './system-alert';
-import { pickInstanceForContact } from './subscriptions-warnings';
+import { pickInstanceWithFallback } from './subscriptions-warnings';
 import {
   buildTrialEndingSoonMessage,
   buildTrialExpiredMessage,
@@ -33,6 +33,7 @@ interface TrialAlertRow {
     name: string | null;
     companyId: string | null;
     optOut: boolean;
+    preferredInstanceName?: string | null;
   } | null;
 }
 
@@ -43,40 +44,17 @@ export interface TrialAlertsResult {
   failed: number;
 }
 
-async function pickFallbackConnectedInstance(
-  phone: string
-): Promise<string | null> {
-  const connected = await prisma.whatsAppInstance.findMany({
-    where: { status: 'CONNECTED' },
-    orderBy: [
-      { isOfficial: 'desc' },
-      { healthScore: 'desc' },
-      { dailyMsgCount: 'asc' },
-    ],
-    select: { name: true },
-  });
-  if (connected.length === 0) return null;
-
-  const lastChat = await prisma.chatMessage.findFirst({
-    where: {
-      instanceName: { in: connected.map((i) => i.name) },
-      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
-    },
-    orderBy: { timestamp: 'desc' },
-    select: { instanceName: true },
-  });
-  return lastChat?.instanceName || connected[0].name;
-}
-
 export async function pickTrialInstance(
   companyId: string | null | undefined,
-  phone: string
+  phone: string,
+  preferredInstanceName?: string | null
 ): Promise<string | null> {
-  if (companyId) {
-    const companyInst = await pickInstanceForContact(companyId, phone);
-    if (companyInst) return companyInst.name;
-  }
-  return pickFallbackConnectedInstance(phone);
+  const instance = await pickInstanceWithFallback(
+    companyId,
+    phone,
+    preferredInstanceName
+  );
+  return instance?.name ?? null;
 }
 
 async function loadActivePaidPhones(
@@ -146,7 +124,11 @@ async function dispatchTrialAlertMessage(params: {
   const phone = getEligiblePhone(sub, activePaidPhones);
   if (!phone) return 'skipped';
 
-  const instanceName = await pickTrialInstance(sub.contact?.companyId, phone);
+  const instanceName = await pickTrialInstance(
+    sub.contact?.companyId,
+    phone,
+    sub.contact?.preferredInstanceName ?? null
+  );
   if (!instanceName) {
     logger.warn('[TrialAlerts] Nenhuma instância conectada para envio', {
       subscriptionId: sub.id,
@@ -268,7 +250,13 @@ export async function runTrialExpiryAlerts(
 
   try {
     const contactSelect = {
-      select: { phone: true, name: true, companyId: true, optOut: true },
+      select: {
+        phone: true,
+        name: true,
+        companyId: true,
+        optOut: true,
+        preferredInstanceName: true,
+      },
     };
     const [expiringSoon, justExpired] = await Promise.all([
       prisma.subscription.findMany({

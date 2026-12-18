@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, Loader2, MessageSquare } from 'lucide-react';
 import { ChatComposer } from './ChatComposer';
 import type { TrialFeedbackState } from './ChatComposerPopovers';
+import type { AudioRecorderControls } from './useAudioRecorder';
 import { ChatEmptyState } from './ChatEmptyState';
 import { ChatHeaderBar } from './ChatHeaderBar';
 import { ChatMessageBubble } from './ChatMessageBubble';
@@ -59,6 +60,8 @@ interface ChatMessagesPaneProps {
   msgAreaRef: React.RefObject<HTMLDivElement | null>;
   onAttachClick: () => void;
   onSend: (e?: React.FormEvent) => void;
+  audioRecorder: AudioRecorderControls;
+  onSendRecordedAudio: () => void;
   onOpenLightbox: (media: LightboxMedia) => void;
   onOpenDirectChat: (phone: string, name: string) => void;
   onContextMenu: (ctx: { x: number; y: number; msg: Message } | null) => void;
@@ -105,6 +108,7 @@ export function ChatMessagesPane(props: ChatMessagesPaneProps) {
 
   const isGroup = selChat.id.endsWith('@g.us');
   const mediaUrl = (msg: Message) => {
+    if (msg.mediaUrl) return msg.mediaUrl;
     const instName = selChat.instanceName || selInstance || 'all';
     return `/api/chat/media?instanceName=${instName}&messageId=${msg.key.id}&fromMe=${msg.key.fromMe}&remoteJid=${selChat.id}`;
   };
@@ -280,6 +284,8 @@ export function ChatMessagesPane(props: ChatMessagesPaneProps) {
         inputRef={inputRef}
         onAttachClick={props.onAttachClick}
         onSend={props.onSend}
+        audioRecorder={props.audioRecorder}
+        onSendRecordedAudio={props.onSendRecordedAudio}
       />
     </div>
   );

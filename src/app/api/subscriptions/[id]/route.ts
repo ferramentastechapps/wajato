@@ -115,8 +115,11 @@ async function attachContactUpdateIfNeeded(params: {
   data: Prisma.SubscriptionUpdateInput;
 }) {
   const hasExplicitName = params.body.name !== undefined;
+  const hasExplicitPreferredInstance =
+    params.body.preferredInstanceName !== undefined;
   if (
     !hasExplicitName &&
+    !hasExplicitPreferredInstance &&
     params.nextPhone === undefined &&
     params.existing.contactId
   ) {
@@ -127,6 +130,10 @@ async function attachContactUpdateIfNeeded(params: {
     name: hasExplicitName ? buildOptionalString(params.body.name) : undefined,
     companyId: params.companyId,
     explicitName: hasExplicitName,
+    preferredInstanceName: hasExplicitPreferredInstance
+      ? buildOptionalString(params.body.preferredInstanceName)
+      : undefined,
+    explicitPreferredInstance: hasExplicitPreferredInstance,
   });
   params.data.contact = { connect: { id: contactId } };
 }

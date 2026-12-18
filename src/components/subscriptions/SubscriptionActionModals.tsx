@@ -8,6 +8,7 @@ import {
 } from '@/components/subscriptions/ConfirmPaymentModal';
 import {
   Subscription,
+  type SubscriptionInstanceOption,
   formatPhoneDisplay,
 } from '@/components/subscriptions/subscriptions-types';
 
@@ -18,6 +19,7 @@ interface SubscriptionActionModalsProps {
   onCloseDelete: () => void;
   onConfirmDelete: () => void;
   paymentDraft: PaymentConfirmationDraft | null;
+  instances: SubscriptionInstanceOption[];
   onPatchPaymentDraft: (patch: Partial<PaymentConfirmationDraft>) => void;
   isConfirming: boolean;
   onClosePayment: () => void;
@@ -89,6 +91,7 @@ export function SubscriptionActionModals({
   onCloseDelete,
   onConfirmDelete,
   paymentDraft,
+  instances,
   onPatchPaymentDraft,
   isConfirming,
   onClosePayment,
@@ -106,6 +109,7 @@ export function SubscriptionActionModals({
       {paymentDraft && (
         <ConfirmPaymentModal
           draft={paymentDraft}
+          instances={instances}
           onPatch={onPatchPaymentDraft}
           isConfirming={isConfirming}
           onClose={onClosePayment}

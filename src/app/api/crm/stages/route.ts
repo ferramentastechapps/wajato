@@ -36,6 +36,10 @@ const updateContactSchema = z.object({
   notes: z.string().nullable().optional(),
   stageId: z.string().uuid('ID de estágio inválido').nullable().optional(),
   groupId: z.string().uuid('ID de grupo inválido').nullable().optional(),
+  preferredInstanceName: z.preprocess(
+    (val) => (val === '' ? null : val),
+    z.string().trim().nullable().optional()
+  ),
 });
 
 const quickAddLeadSchema = z.object({
@@ -46,6 +50,10 @@ const quickAddLeadSchema = z.object({
   notes: z.string().nullable().optional(),
   stageId: z.string().uuid('ID de estágio inválido').nullable().optional(),
   groupId: z.string().uuid('ID de grupo inválido').nullable().optional(),
+  preferredInstanceName: z.preprocess(
+    (val) => (val === '' ? null : val),
+    z.string().trim().nullable().optional()
+  ),
 });
 
 const reorderSchema = z.object({
@@ -121,14 +129,26 @@ async function handleUpdateContactAction(body: unknown): Promise<NextResponse> {
       { status: 400 }
     );
   }
-  const { contactId, name, phone, value, tags, notes, stageId, groupId } =
-    result.data;
+  const {
+    contactId,
+    name,
+    phone,
+    value,
+    tags,
+    notes,
+    stageId,
+    groupId,
+    preferredInstanceName,
+  } = result.data;
   const updateData: Prisma.ContactUpdateInput = {};
   if (name !== undefined) updateData.name = name || null;
   if (phone !== undefined) updateData.phone = evolutionApi.formatPhone(phone);
   if (value !== undefined) updateData.value = value;
   if (tags !== undefined) updateData.tags = tags;
   if (notes !== undefined) updateData.notes = notes || null;
+  if (preferredInstanceName !== undefined) {
+    updateData.preferredInstanceName = preferredInstanceName || null;
+  }
   const stageRel = buildRelationUpdate(stageId);
   if (stageRel) updateData.stage = stageRel;
   const groupRel = buildRelationUpdate(groupId);
@@ -150,7 +170,16 @@ async function handleQuickAddLeadAction(
     );
   }
 
-  const { name, phone, value, tags, notes, stageId, groupId } = result.data;
+  const {
+    name,
+    phone,
+    value,
+    tags,
+    notes,
+    stageId,
+    groupId,
+    preferredInstanceName,
+  } = result.data;
   const cleanPhone = evolutionApi.formatPhone(phone);
   const contact = await upsertCrmQuickLead({
     cleanPhone,
@@ -160,6 +189,7 @@ async function handleQuickAddLeadAction(
     notes,
     stageId,
     groupId,
+    preferredInstanceName,
     companyId: user.role !== 'ADMIN' ? user.companyId || null : null,
   });
   return NextResponse.json({ success: true, contact });

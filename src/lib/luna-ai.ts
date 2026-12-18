@@ -30,14 +30,20 @@ export function isLunaProvider(): boolean {
 export function getLunaBaseUrl(): string {
   const baseUrl = (process.env.LUNA_BASE_URL || '').trim().replace(/\/+$/, '');
   if (!baseUrl) {
-    throw new Error('LUNA_BASE_URL não configurada — defina a URL do proxy teamsoclo no ambiente.');
+    throw new Error(
+      'LUNA_BASE_URL não configurada — defina a URL do proxy teamsoclo no ambiente.'
+    );
   }
   return baseUrl;
 }
 
+export type LunaMessageContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface LunaChatMessage {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | LunaMessageContentPart[];
 }
 
 export interface LunaChatOptions {
@@ -81,7 +87,10 @@ export async function callLunaChatCompletions(
     });
 
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error?.message || `Erro na API Luna (${res.status})`);
+    if (!res.ok)
+      throw new Error(
+        data.error?.message || `Erro na API Luna (${res.status})`
+      );
     return String(data.choices?.[0]?.message?.content || '').trim();
   } finally {
     clearTimeout(timer);

@@ -1,31 +1,36 @@
 'use client';
 
 import React from 'react';
-import { Bot, Columns, DollarSign } from 'lucide-react';
-import type { CrmContactData, CrmStage } from './chat-types';
+import { Bot, Columns, DollarSign, Smartphone } from 'lucide-react';
+import type { CrmContactData, CrmStage, WhatsAppInstance } from './chat-types';
 
 export function ChatCrmFunnelCards({
   crmStages,
   crmData,
+  instances,
   savingCrm,
   valueDraft,
   onValueDraftChange,
   onUpdateStage,
+  onUpdatePreferredInstance,
   onSaveValue,
   onPauseChatbot,
 }: {
   crmStages: CrmStage[];
   crmData: CrmContactData | null;
+  instances: WhatsAppInstance[];
   savingCrm: boolean;
   valueDraft: number | '';
   onValueDraftChange: (v: number | '') => void;
   onUpdateStage: (stageId: string | null) => void;
+  onUpdatePreferredInstance: (instanceName: string | null) => void;
   onSaveValue: () => void;
   onPauseChatbot: (minutes: number | null) => void;
 }) {
   const paused =
     crmData?.chatbotPausedUntil &&
     new Date(crmData.chatbotPausedUntil) > new Date();
+  const selectedChip = crmData?.preferredInstanceName || '';
 
   return (
     <>
@@ -75,6 +80,61 @@ export function ChatCrmFunnelCards({
               ● {s.name}
             </option>
           ))}
+        </select>
+      </div>
+
+      <div
+        style={{
+          background: 'rgba(255,255,255,0.03)',
+          padding: '0.85rem',
+          borderRadius: 10,
+          border: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            fontSize: '0.7rem',
+            color: '#10b981',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px',
+            marginBottom: 6,
+          }}
+        >
+          <Smartphone size={13} />
+          Chip para Notificações
+        </label>
+        <select
+          disabled={savingCrm}
+          value={selectedChip}
+          onChange={(e) => onUpdatePreferredInstance(e.target.value || null)}
+          style={{
+            width: '100%',
+            padding: '0.5rem',
+            borderRadius: 8,
+            background: '#26282D',
+            border: '1px solid rgba(255,255,255,0.1)',
+            color: 'white',
+            fontSize: '0.82rem',
+            outline: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          <option value="">Automático (conversa / oficial)</option>
+          {instances.map((inst) => (
+            <option key={inst.name} value={inst.name}>
+              📱 {inst.name}
+              {inst.isOfficial ? ' (Oficial)' : ''}
+            </option>
+          ))}
+          {selectedChip && !instances.some((i) => i.name === selectedChip) && (
+            <option value={selectedChip}>
+              📱 {selectedChip} (desconectado)
+            </option>
+          )}
         </select>
       </div>
 

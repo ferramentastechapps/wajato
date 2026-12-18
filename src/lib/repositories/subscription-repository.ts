@@ -9,6 +9,7 @@ export const SUBSCRIPTION_CONTACT_INCLUDE = {
       phone: true,
       companyId: true,
       optOut: true,
+      preferredInstanceName: true,
     },
   },
 } as const;
@@ -53,18 +54,30 @@ export async function upsertContactForSubscription(params: {
   name?: string | null;
   companyId?: string | null;
   explicitName?: boolean;
+  preferredInstanceName?: string | null;
+  explicitPreferredInstance?: boolean;
 }): Promise<string> {
   const candidates = getPhoneCandidates(params.phone);
   const existing = candidates.length
     ? await prisma.contact.findFirst({
         where: { phone: { in: candidates } },
-        select: { id: true, name: true, companyId: true },
+        select: {
+          id: true,
+          name: true,
+          companyId: true,
+          preferredInstanceName: true,
+        },
       })
     : null;
 
   const trimmedName =
     typeof params.name === 'string' && params.name.trim()
       ? params.name.trim()
+      : null;
+  const trimmedPreferred =
+    typeof params.preferredInstanceName === 'string' &&
+    params.preferredInstanceName.trim()
+      ? params.preferredInstanceName.trim()
       : null;
 
   if (existing) {
@@ -73,6 +86,11 @@ export async function upsertContactForSubscription(params: {
       updateData.name = trimmedName;
     } else if (trimmedName && trimmedName !== existing.name) {
       updateData.name = trimmedName;
+    }
+    if (params.explicitPreferredInstance) {
+      updateData.preferredInstanceName = trimmedPreferred;
+    } else if (trimmedPreferred && !existing.preferredInstanceName) {
+      updateData.preferredInstanceName = trimmedPreferred;
     }
     if (!existing.companyId) {
       const fallbackCompanyId = await resolveDefaultCompanyId(params.companyId);
@@ -95,6 +113,7 @@ export async function upsertContactForSubscription(params: {
       phone: normalizeBrPhone(params.phone),
       name: trimmedName,
       companyId: fallbackCompanyId,
+      ...(trimmedPreferred ? { preferredInstanceName: trimmedPreferred } : {}),
     },
     select: { id: true },
   });
@@ -108,10 +127,22 @@ export async function listSubscriptions() {
   });
 }
 
+export async function listSubscriptionInstanceOptions(
+  companyId?: string | null
+) {
+  return prisma.whatsAppInstance.findMany({
+    where:
+      companyId !== undefined ? { companyId: companyId || '__none__' } : {},
+    select: { name: true, status: true, isOfficial: true },
+    orderBy: [{ status: 'asc' }, { isOfficial: 'desc' }, { name: 'asc' }],
+  });
+}
+
 export async function createSubscriptionRecord(data: {
   phone: string;
   name?: string | null;
   companyId?: string | null;
+  preferredInstanceName?: string | null;
   panel: string;
   username: string;
   planName: string | null;
@@ -125,6 +156,8 @@ export async function createSubscriptionRecord(data: {
     name: data.name,
     companyId: data.companyId,
     explicitName: Boolean(data.name && data.name.trim()),
+    preferredInstanceName: data.preferredInstanceName,
+    explicitPreferredInstance: data.preferredInstanceName !== undefined,
   });
 
   return prisma.subscription.create({

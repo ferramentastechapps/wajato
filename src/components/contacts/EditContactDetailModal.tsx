@@ -62,6 +62,7 @@ export function EditContactDetailModal({
           phone: contact.phone,
           tags: tagsArray,
           groupId: contact.groupId || null,
+          preferredInstanceName: contact.preferredInstanceName || null,
           optOut: contact.optOut,
         }),
       });
@@ -90,7 +91,15 @@ export function EditContactDetailModal({
 
   return (
     <div className="modal-overlay">
-      <div className="modal-content" style={{ maxWidth: 540, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
+      <div
+        className="modal-content"
+        style={{
+          maxWidth: 540,
+          maxHeight: '90vh',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
         <div className="modal-header">
           <div
             style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}
@@ -167,7 +176,15 @@ export function EditContactDetailModal({
         </div>
 
         {tab === 'info' && (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
             <div className="modal-body" style={{ overflowY: 'auto', flex: 1 }}>
               <div className="form-group">
                 <label className="form-label">Nome (Opcional)</label>
@@ -209,6 +226,34 @@ export function EditContactDetailModal({
                       {g.name}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Chip para Notificações</label>
+                <select
+                  className="input-control"
+                  value={contact.preferredInstanceName || ''}
+                  onChange={(e) =>
+                    setContact({
+                      ...contact,
+                      preferredInstanceName: e.target.value || null,
+                    })
+                  }
+                >
+                  <option value="">Automático (conversa / oficial)</option>
+                  {instances.map((inst) => (
+                    <option key={inst.name} value={inst.name}>
+                      {inst.name}
+                    </option>
+                  ))}
+                  {contact.preferredInstanceName &&
+                    !instances.some(
+                      (i) => i.name === contact.preferredInstanceName
+                    ) && (
+                      <option value={contact.preferredInstanceName}>
+                        {contact.preferredInstanceName} (desconectado)
+                      </option>
+                    )}
                 </select>
               </div>
               <div className="form-group">

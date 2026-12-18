@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
+import { convertAudioBufferToOggOpus } from '@/lib/audio-transcode';
 import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 
@@ -13,9 +14,11 @@ const ALLOWED_UPLOAD_TYPES = new Set([
   'audio/mpeg',
   'audio/mp3',
   'audio/ogg',
+  'audio/opus',
   'audio/wav',
   'audio/mp4',
   'audio/aac',
+  'audio/webm',
   'video/mp4',
   'video/quicktime',
   'video/webm',
@@ -29,12 +32,14 @@ const ALLOWED_UPLOAD_TYPES = new Set([
 ]);
 
 const ALLOWED_EXT_REGEX =
-  /\.(webp|jpg|jpeg|png|gif|mp3|ogg|wav|m4a|aac|mp4|mov|webm|pdf|doc|docx|txt|xls|xlsx)$/i;
+  /\.(webp|jpg|jpeg|png|gif|mp3|ogg|oga|opus|wav|m4a|aac|mp4|mov|webm|pdf|doc|docx|txt|xls|xlsx)$/i;
 
 function resolveUploadExtension(file: File): string {
   const ext = path.extname(file.name);
   if (ext && ext !== '.') return ext;
   if (file.type.startsWith('image/')) return '.jpg';
+  if (file.type.includes('ogg') || file.type.includes('opus')) return '.ogg';
+  if (file.type.includes('webm')) return '.webm';
   if (file.type.startsWith('audio/')) return '.mp3';
   if (file.type.startsWith('video/')) return '.mp4';
   if (file.type === 'application/pdf') return '.pdf';
@@ -52,8 +57,24 @@ function buildPublicUploadUrl(req: NextRequest, filename: string): string {
   return `${configuredBase.replace(/\/$/, '')}/api/uploads/${filename}`;
 }
 
-async function persistUploadedFile(file: File) {
-  const extension = resolveUploadExtension(file);
+async function persistUploadedFile(file: File, convertAudioToOgg: boolean) {
+  let extension = resolveUploadExtension(file);
+  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+  let mimeType = file.type || 'image/webp';
+
+  const baseMime = mimeType.split(';')[0].trim().toLowerCase();
+  const isAudioUpload =
+    baseMime.startsWith('audio/') ||
+    (convertAudioToOgg && (baseMime === 'video/webm' || extension === '.webm'));
+  if (isAudioUpload && (convertAudioToOgg || extension !== '.ogg')) {
+    const ogg = await convertAudioBufferToOggOpus(buffer);
+    if (ogg) {
+      buffer = ogg;
+      extension = '.ogg';
+      mimeType = 'audio/ogg';
+    }
+  }
+
   const randomSuffix = Math.random().toString(36).substring(2, 9);
   const filename = `media_${Date.now()}_${randomSuffix}${extension}`;
 
@@ -62,9 +83,8 @@ async function persistUploadedFile(file: File) {
     fs.mkdirSync(uploadDir, { recursive: true });
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   fs.writeFileSync(path.join(uploadDir, filename), buffer);
-  return { filename, size: buffer.length };
+  return { filename, size: buffer.length, mimeType };
 }
 
 /**
@@ -80,6 +100,7 @@ export async function POST(req: NextRequest) {
 
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
+    const convertAudioToOgg = formData.get('convertToOgg') === 'true';
     if (!file) {
       return NextResponse.json(
         { message: 'Nenhum arquivo enviado' },
@@ -87,8 +108,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const baseType = file.type.split(';')[0].trim().toLowerCase();
     if (
-      !ALLOWED_UPLOAD_TYPES.has(file.type) &&
+      !ALLOWED_UPLOAD_TYPES.has(baseType) &&
       !ALLOWED_EXT_REGEX.test(file.name)
     ) {
       return NextResponse.json(
@@ -97,7 +119,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { filename, size } = await persistUploadedFile(file);
+    const { filename, size, mimeType } = await persistUploadedFile(
+      file,
+      convertAudioToOgg
+    );
 
     return NextResponse.json({
       success: true,
@@ -105,7 +130,7 @@ export async function POST(req: NextRequest) {
       relativeUrl: `/api/uploads/${filename}`,
       filename,
       size,
-      type: file.type || 'image/webp',
+      type: mimeType,
     });
   } catch (error: unknown) {
     logger.error(

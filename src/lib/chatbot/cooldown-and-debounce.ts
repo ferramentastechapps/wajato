@@ -1,10 +1,15 @@
 import { prisma } from '../prisma';
 import { logger } from '../logger';
 import { redisConnection } from '../redis';
+import type { ChatbotMediaAttachment } from './types';
 
 export interface ProcessorOptions {
   /** companyId prioritário vindo da campanha associada ao contato (via message-worker) */
   companyId?: string | null;
+  /** Mídias anexadas na mensagem ou acumuladas durante o debounce */
+  mediaAttachments?: ChatbotMediaAttachment[];
+  /** Quantidade de áudios que não puderam ser transcritos automaticamente */
+  unparsedAudioCount?: number;
 }
 
 const lastResponseMap = new Map<string, number>();
@@ -162,7 +167,7 @@ export function enqueueDebouncedMessage(params: {
 }): void {
   const { phone, text, instanceName, opts, onFlush } = params;
   const normPhone = phone.replace(/\D/g, '');
-  if (!text.trim()) return;
+  if (!text.trim() && !opts.mediaAttachments?.length) return;
 
   const schedule = () => {
     const entry = debouncePending.get(normPhone);
@@ -184,9 +189,19 @@ export function enqueueDebouncedMessage(params: {
   const existing = debouncePending.get(normPhone);
   if (existing) {
     existing.phone = phone;
-    existing.text = text;
+    existing.text = [existing.text, text]
+      .filter((part) => part && part.trim().length > 0)
+      .join('\n');
     existing.instanceName = instanceName;
-    existing.opts = opts;
+    existing.opts = {
+      ...existing.opts,
+      ...opts,
+      companyId: opts.companyId ?? existing.opts.companyId,
+      mediaAttachments: [
+        ...(existing.opts.mediaAttachments || []),
+        ...(opts.mediaAttachments || []),
+      ],
+    };
     schedule();
     return;
   }

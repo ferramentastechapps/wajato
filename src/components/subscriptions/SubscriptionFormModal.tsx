@@ -16,12 +16,14 @@ import {
 import type {
   Subscription,
   SubscriptionFormState,
+  SubscriptionInstanceOption,
 } from '@/components/subscriptions/subscriptions-types';
 
 interface SubscriptionFormModalProps {
   isOpen: boolean;
   editing: Subscription | null;
   form: SubscriptionFormState;
+  instances: SubscriptionInstanceOption[];
   onPatchForm: (patch: Partial<SubscriptionFormState>) => void;
   errorMsg: string;
   isSubmitting: boolean;
@@ -33,6 +35,7 @@ export function SubscriptionFormModal({
   isOpen,
   editing,
   form,
+  instances,
   onPatchForm,
   errorMsg,
   isSubmitting,
@@ -122,7 +125,11 @@ export function SubscriptionFormModal({
 
             <SubscriptionIdentityFields form={form} onPatchForm={onPatchForm} />
             <SubscriptionPlanSelectors form={form} onPatchForm={onPatchForm} />
-            <SubscriptionBillingFields form={form} onPatchForm={onPatchForm} />
+            <SubscriptionBillingFields
+              form={form}
+              instances={instances}
+              onPatchForm={onPatchForm}
+            />
           </div>
 
           <div

@@ -18,6 +18,7 @@ function buildContactLookupMap(
     phone: string;
     companyId: string | null;
     optOut: boolean;
+    preferredInstanceName: string | null;
   }>
 ) {
   const byPhone = new Map<string, (typeof contacts)[number]>();
@@ -83,6 +84,7 @@ export async function listSubscriptionsWithOrigin() {
           phone: true,
           companyId: true,
           optOut: true,
+          preferredInstanceName: true,
         },
       })
     : [];

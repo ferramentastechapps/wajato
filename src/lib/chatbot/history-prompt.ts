@@ -14,6 +14,9 @@ interface HistoryMessageLike {
     extendedTextMessage?: { text?: string };
     imageMessage?: { caption?: string };
     videoMessage?: { caption?: string };
+    audioMessage?: Record<string, unknown>;
+    stickerMessage?: Record<string, unknown>;
+    documentMessage?: { fileName?: string; title?: string };
     reactionMessage?: { text?: string };
   };
   text?: string;
@@ -98,11 +101,27 @@ function normalizeHistoryMessages(
     const reactionText = msgObj?.reactionMessage?.text
       ? formatReactionBody(msgObj.reactionMessage.text)
       : '';
+    const mediaText = msgObj?.imageMessage
+      ? msgObj.imageMessage.caption
+        ? `[Imagem]: ${msgObj.imageMessage.caption}`
+        : '[Imagem]'
+      : msgObj?.videoMessage
+        ? msgObj.videoMessage.caption
+          ? `[Vídeo]: ${msgObj.videoMessage.caption}`
+          : '[Vídeo]'
+        : msgObj?.audioMessage
+          ? m.text
+            ? `[Áudio]: ${m.text}`
+            : '[Áudio]'
+          : msgObj?.stickerMessage
+            ? '[Figurinha]'
+            : msgObj?.documentMessage
+              ? `[Documento${msgObj.documentMessage.fileName ? `: ${msgObj.documentMessage.fileName}` : ''}]`
+              : '';
     const rawText =
       msgObj?.conversation ||
       msgObj?.extendedTextMessage?.text ||
-      msgObj?.imageMessage?.caption ||
-      msgObj?.videoMessage?.caption ||
+      mediaText ||
       reactionText ||
       m.text ||
       '';

@@ -6,6 +6,7 @@ import {
   PLAN_OPTIONS,
   SCREEN_OPTIONS,
   Subscription,
+  type SubscriptionInstanceOption,
   addMonthsSafe,
   formatDateBR,
   formatPhoneDisplay,
@@ -19,6 +20,7 @@ export interface PaymentConfirmationDraft {
   username: string;
   panel: string;
   sendConfirmation: boolean;
+  preferredInstanceName: string;
 }
 
 const LABEL_STYLE = {
@@ -48,9 +50,11 @@ function pillStyle(active: boolean) {
 
 function PaymentPlanOptionsFields({
   draft,
+  instances,
   onPatch,
 }: {
   draft: PaymentConfirmationDraft;
+  instances: SubscriptionInstanceOption[];
   onPatch: (patch: Partial<PaymentConfirmationDraft>) => void;
 }) {
   const { sub } = draft;
@@ -107,6 +111,30 @@ function PaymentPlanOptionsFields({
         </div>
       </div>
 
+      <div>
+        <label style={LABEL_STYLE}>Chip para notificações e confirmação</label>
+        <select
+          value={draft.preferredInstanceName}
+          onChange={(e) => onPatch({ preferredInstanceName: e.target.value })}
+          className="input-control"
+        >
+          <option value="">Automático (última conversa / oficial)</option>
+          {instances.map((inst) => (
+            <option key={inst.name} value={inst.name}>
+              {inst.name}
+              {inst.isOfficial ? ' (Oficial)' : ''}
+              {inst.status !== 'CONNECTED' ? ' (Desconectado)' : ''}
+            </option>
+          ))}
+          {draft.preferredInstanceName &&
+            !instances.some((i) => i.name === draft.preferredInstanceName) && (
+              <option value={draft.preferredInstanceName}>
+                {draft.preferredInstanceName} (não encontrado)
+              </option>
+            )}
+        </select>
+      </div>
+
       <label
         style={{
           display: 'flex',
@@ -130,12 +158,14 @@ function PaymentPlanOptionsFields({
 
 export function ConfirmPaymentModal({
   draft,
+  instances,
   onPatch,
   isConfirming,
   onClose,
   onConfirm,
 }: {
   draft: PaymentConfirmationDraft;
+  instances: SubscriptionInstanceOption[];
   onPatch: (patch: Partial<PaymentConfirmationDraft>) => void;
   isConfirming: boolean;
   onClose: () => void;
@@ -261,7 +291,11 @@ export function ConfirmPaymentModal({
             </div>
           </div>
 
-          <PaymentPlanOptionsFields draft={draft} onPatch={onPatch} />
+          <PaymentPlanOptionsFields
+            draft={draft}
+            instances={instances}
+            onPatch={onPatch}
+          />
         </div>
 
         <div

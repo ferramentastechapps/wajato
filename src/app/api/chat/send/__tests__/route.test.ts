@@ -10,6 +10,7 @@ vi.mock('@/lib/evolution', () => {
       formatPhone: (p: string) => (p.includes('@') ? p : p.replace(/\D/g, '')),
       sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.999' } }),
       sendMediaMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.998' } }),
+      sendAudioUrl: vi.fn().mockResolvedValue({ key: { id: 'wamid.997' } }),
     },
   };
 });
@@ -93,5 +94,27 @@ describe('POST /api/chat/send', () => {
     const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
     expect(arg.remoteJid).toBe('120363012345@g.us');
     expect(arg.phone).toBeNull();
+  });
+
+  it('envio de áudio grava mídia de áudio e dispara sendAudioUrl', async () => {
+    const res = await POST(
+      postRequest({
+        instanceName: 'diogo',
+        remoteJid: '554196723153@s.whatsapp.net',
+        mediaUrl: '/api/uploads/media_test.ogg',
+        mediaType: 'audio',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(evolutionApi.sendAudioUrl).toHaveBeenCalledWith(
+      'diogo',
+      '554196723153@s.whatsapp.net',
+      '/api/uploads/media_test.ogg'
+    );
+    const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
+    expect(arg.mediaUrl).toBe('/api/uploads/media_test.ogg');
+    expect(arg.mediaType).toBe('audio');
+    expect(arg.mimeType).toBe('audio/ogg');
   });
 });

@@ -11,6 +11,13 @@ export interface SubscriptionContactInfo {
   phone: string;
   companyId?: string | null;
   optOut?: boolean;
+  preferredInstanceName?: string | null;
+}
+
+export interface SubscriptionInstanceOption {
+  name: string;
+  status: string;
+  isOfficial: boolean;
 }
 
 export interface Subscription {
@@ -66,6 +73,7 @@ export interface SubscriptionFormState {
   expiresAt: string;
   payUrl: string;
   status: string;
+  preferredInstanceName?: string;
   campaignHint?: string;
 }
 
@@ -175,6 +183,7 @@ export function createDefaultManualForm(): SubscriptionFormState {
     expiresAt: computeExpiresAtFromPreset('1m'),
     payUrl: '',
     status: 'active',
+    preferredInstanceName: '',
   };
 }
 

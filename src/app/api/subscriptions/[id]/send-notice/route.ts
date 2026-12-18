@@ -4,7 +4,7 @@ import { logger } from '@/lib/logger';
 import { sendManualSubscriptionNotice } from '@/lib/subscriptions-warnings';
 
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -14,7 +14,20 @@ export async function POST(
     }
 
     const { id } = await params;
-    const outcome = await sendManualSubscriptionNotice(id);
+    const body = (await request.json().catch(() => null)) as {
+      instanceName?: unknown;
+    } | null;
+    const overrideInstanceName =
+      body && body.instanceName !== undefined
+        ? typeof body.instanceName === 'string' && body.instanceName.trim()
+          ? body.instanceName.trim()
+          : null
+        : undefined;
+
+    const outcome = await sendManualSubscriptionNotice(
+      id,
+      overrideInstanceName
+    );
 
     if (outcome.result === 'not_found') {
       return NextResponse.json(

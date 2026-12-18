@@ -49,6 +49,7 @@ export function useChatCrm(selChat: Chat | null) {
             tags: found.tags || [],
             optOut: found.optOut || false,
             chatbotPausedUntil: found.chatbotPausedUntil || null,
+            preferredInstanceName: found.preferredInstanceName || null,
           });
           setNotesDraft(found.notes || '');
           setValueDraft(found.value ?? '');
@@ -60,6 +61,7 @@ export function useChatCrm(selChat: Chat | null) {
             tags: [],
             optOut: false,
             chatbotPausedUntil: null,
+            preferredInstanceName: null,
           });
           setNotesDraft('');
           setValueDraft('');
@@ -78,6 +80,7 @@ export function useChatCrm(selChat: Chat | null) {
       value: number;
       tags: string[];
       notes: string | null;
+      preferredInstanceName: string | null;
     }>,
     patchLocal: Partial<CrmContactData>,
     toastMessage: string
@@ -111,6 +114,9 @@ export function useChatCrm(selChat: Chat | null) {
             overrides.notes !== undefined
               ? overrides.notes
               : notesDraft || null,
+          ...(overrides.preferredInstanceName !== undefined
+            ? { preferredInstanceName: overrides.preferredInstanceName }
+            : {}),
         }),
       });
       if (res.ok) {
@@ -177,6 +183,15 @@ export function useChatCrm(selChat: Chat | null) {
       'Tag removida!'
     );
   };
+
+  const handleUpdatePreferredInstance = (nextInstanceName: string | null) =>
+    saveCrmFields(
+      { preferredInstanceName: nextInstanceName },
+      { preferredInstanceName: nextInstanceName },
+      nextInstanceName
+        ? `Notificações definidas para ${nextInstanceName}!`
+        : 'Chip de notificações definido para Automático!'
+    );
 
   const handleToggleOptOut = async () => {
     if (!selChat) return;
@@ -255,6 +270,7 @@ export function useChatCrm(selChat: Chat | null) {
     handleSaveCrmNotes,
     handleAddCrmTag,
     handleRemoveCrmTag,
+    handleUpdatePreferredInstance,
     handleToggleOptOut,
     handlePauseChatbot,
   };

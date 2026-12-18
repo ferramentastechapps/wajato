@@ -7,6 +7,7 @@ export interface Contact {
   optOut: boolean;
   optOutAt?: string | null;
   notes?: string | null;
+  preferredInstanceName?: string | null;
   group?: { id: string; name: string };
 }
 

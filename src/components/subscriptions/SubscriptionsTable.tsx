@@ -2,16 +2,22 @@
 
 import React, { useState } from 'react';
 import { CalendarClock, Plus } from 'lucide-react';
-import type { Subscription } from '@/components/subscriptions/subscriptions-types';
+import type {
+  Subscription,
+  SubscriptionInstanceOption,
+} from '@/components/subscriptions/subscriptions-types';
 import { SubscriptionRow } from '@/components/subscriptions/SubscriptionRow';
 
 interface SubscriptionsTableProps {
   loading: boolean;
   subscriptions: Subscription[];
+  instances: SubscriptionInstanceOption[];
   onCreate: () => void;
   onConfirmPayment: (sub: Subscription) => void;
   onSendNotice: (sub: Subscription) => void;
   sendingNoticeId: string | null;
+  onChangeInstance: (sub: Subscription, instanceName: string) => void;
+  updatingInstanceId: string | null;
   onEdit: (sub: Subscription) => void;
   onRequestDelete: (sub: Subscription) => void;
 }
@@ -19,10 +25,13 @@ interface SubscriptionsTableProps {
 export function SubscriptionsTable({
   loading,
   subscriptions,
+  instances,
   onCreate,
   onConfirmPayment,
   onSendNotice,
   sendingNoticeId,
+  onChangeInstance,
+  updatingInstanceId,
   onEdit,
   onRequestDelete,
 }: SubscriptionsTableProps) {
@@ -97,11 +106,14 @@ export function SubscriptionsTable({
               <SubscriptionRow
                 key={sub.id}
                 sub={sub}
+                instances={instances}
                 copiedKey={copiedKey}
                 onCopy={handleCopy}
                 onConfirmPayment={onConfirmPayment}
                 onSendNotice={onSendNotice}
                 isSendingNotice={sendingNoticeId === sub.id}
+                onChangeInstance={onChangeInstance}
+                isUpdatingInstance={updatingInstanceId === sub.id}
                 onEdit={onEdit}
                 onRequestDelete={onRequestDelete}
               />

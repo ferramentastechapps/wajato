@@ -126,19 +126,27 @@ export async function upsertInboundContact(params: {
           phone,
           name: validName,
           companyId: assignedCompanyId,
+          preferredInstanceName: instanceName || null,
           tags: ['inbound', 'whatsapp'],
         },
       });
       logger.info(
-        `[Webhook] Contato ${phone} cadastrado automaticamente (empresa: ${assignedCompanyId}, nome: ${validName || 'Sem nome'})`
+        `[Webhook] Contato ${phone} cadastrado automaticamente (empresa: ${assignedCompanyId}, chip: ${instanceName}, nome: ${validName || 'Sem nome'})`
       );
       return;
     }
 
-    const dataToUpdate: { name?: string; companyId?: string } = {};
+    const dataToUpdate: {
+      name?: string;
+      companyId?: string;
+      preferredInstanceName?: string;
+    } = {};
     if (!contact.name && validName) dataToUpdate.name = validName;
     if (!contact.companyId && assignedCompanyId) {
       dataToUpdate.companyId = assignedCompanyId;
+    }
+    if (instanceName && contact.preferredInstanceName !== instanceName) {
+      dataToUpdate.preferredInstanceName = instanceName;
     }
     if (Object.keys(dataToUpdate).length > 0) {
       await prisma.contact.update({

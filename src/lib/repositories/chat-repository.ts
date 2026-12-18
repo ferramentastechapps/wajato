@@ -19,6 +19,19 @@ export async function findContactCompanyIdByPhone(
   return row?.companyId ?? null;
 }
 
+export async function assignDefaultPreferredInstanceIfMissing(
+  phone: string,
+  instanceName: string
+): Promise<void> {
+  if (!phone || !instanceName) return;
+  try {
+    await prisma.contact.updateMany({
+      where: { phone, preferredInstanceName: null },
+      data: { preferredInstanceName: instanceName },
+    });
+  } catch {}
+}
+
 export async function recordManualPanelTrialLog(params: {
   phone: string;
   appInput: string;
@@ -60,6 +73,7 @@ export async function findContactsByPhonesForChat(normalizedPhones: string[]) {
       value: true,
       optOut: true,
       chatbotPausedUntil: true,
+      preferredInstanceName: true,
       stage: { select: { id: true, name: true, color: true } },
     },
   });
@@ -128,4 +142,14 @@ export async function findPhonesWithReplies(
     select: { phone: true },
   });
   return contacts.map((c) => c.phone);
+}
+
+export async function findChatMessageMedia(
+  instanceName: string,
+  messageId: string
+): Promise<{ mediaUrl: string | null; mimeType: string | null } | null> {
+  return prisma.chatMessage.findFirst({
+    where: { instanceName, messageId, mediaUrl: { not: null } },
+    select: { mediaUrl: true, mimeType: true },
+  });
 }

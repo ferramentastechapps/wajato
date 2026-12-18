@@ -6,6 +6,7 @@ import { evolutionApi, extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
 import { logger } from '@/lib/logger';
 import {
+  assignDefaultPreferredInstanceIfMissing,
   findContactCompanyIdByPhone,
   findFirstConnectedInstanceName,
   recordManualPanelTrialLog,
@@ -68,6 +69,9 @@ async function dispatchTrialToChat(params: {
     appInput,
     messageOut: message,
   });
+  if (typeof assignDefaultPreferredInstanceIfMissing === 'function') {
+    await assignDefaultPreferredInstanceIfMissing(phone, activeInstance);
+  }
 
   return messageId;
 }

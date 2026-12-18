@@ -14,18 +14,36 @@ export interface ChatMessageLike {
   message?: {
     conversation?: string | null;
     extendedTextMessage?: { text?: string | null } | null;
+    imageMessage?: { caption?: string | null } | null;
+    videoMessage?: { caption?: string | null } | null;
+    audioMessage?: Record<string, unknown> | null;
+    stickerMessage?: Record<string, unknown> | null;
+    documentMessage?: {
+      fileName?: string | null;
+      title?: string | null;
+    } | null;
   } | null;
+  mediaUrl?: string | null;
   text?: string | null;
   messageTimestamp?: number | string | null;
 }
 
 export function chatMessageText(m: ChatMessageLike): string {
-  return (
+  const baseText =
     m?.message?.conversation ||
     m?.message?.extendedTextMessage?.text ||
+    m?.message?.imageMessage?.caption ||
+    m?.message?.videoMessage?.caption ||
+    m?.message?.documentMessage?.fileName ||
+    m?.message?.documentMessage?.title ||
     m?.text ||
-    ''
-  );
+    '';
+  if (m?.mediaUrl) return `${m.mediaUrl}|${baseText}`;
+  if (m?.message?.audioMessage) return `[audio]|${baseText}`;
+  if (m?.message?.stickerMessage) return `[sticker]|${baseText}`;
+  if (m?.message?.imageMessage) return `[image]|${baseText}`;
+  if (m?.message?.videoMessage) return `[video]|${baseText}`;
+  return baseText;
 }
 
 export function dedupeChatMessages<T extends ChatMessageLike>(

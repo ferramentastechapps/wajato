@@ -8,6 +8,7 @@ import {
 import {
   createSubscriptionRecord,
   getPhoneCandidates,
+  listSubscriptionInstanceOptions,
   normalizeBrPhone,
 } from '@/lib/repositories/subscription-repository';
 
@@ -76,6 +77,13 @@ function parseSubscriptionBody(body: Record<string, unknown>) {
       expiresAt,
       payUrl: optionalTrimmedStr(body.payUrl),
       status,
+      ...(body.preferredInstanceName !== undefined
+        ? {
+            preferredInstanceName: optionalTrimmedStr(
+              body.preferredInstanceName
+            ),
+          }
+        : {}),
     },
   };
 }
@@ -87,7 +95,12 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const subscriptions = await listSubscriptionsWithOrigin();
+    const [subscriptions, instances] = await Promise.all([
+      listSubscriptionsWithOrigin(),
+      listSubscriptionInstanceOptions(
+        user.role !== 'ADMIN' ? user.companyId : undefined
+      ),
+    ]);
     const activePhoneCandidates = new Set<string>();
     for (const sub of subscriptions) {
       if (sub.status === 'active') {
@@ -100,7 +113,12 @@ export async function GET() {
       activePhoneCandidates
     );
 
-    return NextResponse.json({ success: true, subscriptions, campaignLeads });
+    return NextResponse.json({
+      success: true,
+      subscriptions,
+      campaignLeads,
+      instances,
+    });
   } catch (error: unknown) {
     logger.error(
       'Erro ao listar assinaturas:',

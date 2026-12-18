@@ -5,6 +5,7 @@ export interface WhatsAppInstance {
   phone: string | null;
   profileName: string | null;
   profilePicUrl: string | null;
+  isOfficial?: boolean;
 }
 
 export interface Chat {
@@ -50,6 +51,7 @@ export interface Message {
     participant?: string;
   };
   message?: MessageContent;
+  mediaUrl?: string;
   text?: string;
   messageTimestamp?: number;
   pushName?: string;
@@ -71,6 +73,7 @@ export interface CrmContactData {
   tags?: string[];
   optOut?: boolean;
   chatbotPausedUntil?: string | null;
+  preferredInstanceName?: string | null;
 }
 
 export interface QuickTemplate {

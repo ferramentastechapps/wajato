@@ -3,6 +3,7 @@
 import type React from 'react';
 import { useState } from 'react';
 import type { Chat, Message } from './chat-types';
+import { useAudioRecorder } from './useAudioRecorder';
 
 interface UseChatActionsArgs {
   selChat: Chat | null;
@@ -37,6 +38,7 @@ export function useChatActions({
   const [attachmentPreview, setAttachmentPreview] = useState('');
   const [attachmentCaption, setAttachmentCaption] = useState('');
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const audioRecorder = useAudioRecorder(selChat?.id);
 
   const openDirectChat = (phone: string, name: string) => {
     const jid = phone.includes('@') ? phone : `${phone}@s.whatsapp.net`;
@@ -245,6 +247,64 @@ export function useChatActions({
     }
   };
 
+  const handleSendRecordedAudio = async () => {
+    if (!selChat) return;
+    await audioRecorder.sendAudio(async (blob) => {
+      const ext = blob.type.includes('ogg')
+        ? 'ogg'
+        : blob.type.includes('mp4')
+          ? 'm4a'
+          : 'webm';
+      const file = new File([blob], `gravacao_${Date.now()}.${ext}`, {
+        type: blob.type || 'audio/webm',
+      });
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('convertToOgg', 'true');
+
+      const res = await fetch('/api/uploads', {
+        method: 'POST',
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.message || 'Erro ao enviar áudio.');
+        return;
+      }
+      const uploadData = await res.json();
+      const mediaUrl = uploadData.relativeUrl || uploadData.url;
+      const instName = selChat.instanceName || selInstance || 'all';
+      const sendRes = await fetch('/api/chat/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          instanceName: instName,
+          remoteJid: selChat.id,
+          mediaUrl,
+          mediaType: 'audio',
+          message: '',
+        }),
+      });
+      if (!sendRes.ok) {
+        const err = await sendRes.json().catch(() => ({}));
+        alert(err.error || 'Erro ao enviar áudio para o WhatsApp.');
+        return;
+      }
+
+      const r = await fetch(
+        `/api/chat/messages?instanceName=${instName}&remoteJid=${selChat.id}`
+      );
+      if (r.ok) {
+        const d = await r.json();
+        setMessages(Array.isArray(d) ? d.reverse() : []);
+      }
+      setTimeout(
+        () => msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }),
+        50
+      );
+    });
+  };
+
   return {
     newMsg,
     setNewMsg,
@@ -265,5 +325,7 @@ export function useChatActions({
     handleSend,
     handleFileSelected,
     handleSendAttachment,
+    audioRecorder,
+    handleSendRecordedAudio,
   };
 }

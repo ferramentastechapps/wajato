@@ -1,48 +1,144 @@
 import { prisma } from './prisma';
 import { logger } from './logger';
 import { evolutionApi } from './evolution';
+import { getPhoneCandidates } from './repositories/subscription-repository';
 
-/**
- * Escolhe a instância que manda mensagens pro cliente:
- * 1. A instância OFICIAL da empresa.
- * 2. A instância com conversa mais recente com o telefone.
- * 3. A conectada de maior saúde.
- */
-export async function pickInstanceForContact(companyId: string, phone: string) {
-  const instances = await prisma.whatsAppInstance.findMany({
-    where: { companyId, status: 'CONNECTED' },
-    orderBy: { healthScore: 'desc' },
+async function resolvePreferredInstanceName(
+  phone: string,
+  preferredInstanceName?: string | null
+): Promise<string | null> {
+  if (preferredInstanceName !== undefined) {
+    const trimmed = preferredInstanceName?.trim();
+    return trimmed || null;
+  }
+  const candidates = getPhoneCandidates(phone);
+  if (candidates.length === 0) return null;
+  const contact = await prisma.contact?.findFirst?.({
+    where: {
+      phone: { in: candidates },
+      preferredInstanceName: { not: null },
+    },
+    select: { preferredInstanceName: true },
   });
+  return contact?.preferredInstanceName?.trim() || null;
+}
+
+async function findConnectedInstanceByName<T extends { name: string }>(
+  name: string,
+  pool: T[] = []
+): Promise<T | null> {
+  const fromPool = pool.find((i) => i.name === name);
+  if (fromPool) return fromPool;
+
+  const found = await prisma.whatsAppInstance.findMany({
+    where: { name, status: 'CONNECTED' },
+    take: 1,
+  });
+  return (found[0] as unknown as T) ?? null;
+}
+
+async function findLastChatInstance<T extends { name: string }>(
+  instances: T[],
+  phone: string
+): Promise<T | null> {
   if (instances.length === 0) return null;
+  const candidates = getPhoneCandidates(phone);
+  const phones = candidates.length > 0 ? candidates : [phone];
+  const phoneOrJidFilter = [
+    { phone: { in: phones } },
+    ...phones.map((p) => ({ remoteJid: `${p}@s.whatsapp.net` })),
+  ];
+  const instanceNames = instances.map((i) => i.name);
 
-  const official = instances.find((i) => i.isOfficial);
-  if (official) return official;
-
-  if (instances.length === 1) return instances[0];
+  const lastInbound = await prisma.chatMessage.findFirst({
+    where: {
+      instanceName: { in: instanceNames },
+      fromMe: false,
+      OR: phoneOrJidFilter,
+    },
+    orderBy: { timestamp: 'desc' },
+    select: { instanceName: true },
+  });
+  if (lastInbound) {
+    const match = instances.find((i) => i.name === lastInbound.instanceName);
+    if (match) return match;
+  }
 
   const lastChat = await prisma.chatMessage.findFirst({
     where: {
-      instanceName: { in: instances.map((i) => i.name) },
-      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
+      instanceName: { in: instanceNames },
+      OR: phoneOrJidFilter,
     },
     orderBy: { timestamp: 'desc' },
     select: { instanceName: true },
   });
   if (lastChat) {
-    return (
-      instances.find((i) => i.name === lastChat.instanceName) ?? instances[0]
-    );
+    return instances.find((i) => i.name === lastChat.instanceName) ?? null;
   }
+  return null;
+}
+
+/**
+ * Escolhe a instância que manda mensagens/notificações pro cliente:
+ * 1. O chip com o qual o lead conversou / configurado manualmente (se conectado).
+ * 2. A instância conectada com conversa mais recente com o telefone (priorizando msgs recebidas).
+ * 3. A instância OFICIAL da empresa.
+ * 4. A conectada de maior saúde.
+ */
+export async function pickInstanceForContact(
+  companyId: string,
+  phone: string,
+  preferredInstanceName?: string | null
+) {
+  const resolvedPreferred = await resolvePreferredInstanceName(
+    phone,
+    preferredInstanceName
+  );
+  const instances = await prisma.whatsAppInstance.findMany({
+    where: { companyId, status: 'CONNECTED' },
+    orderBy: [{ healthScore: 'desc' }, { dailyMsgCount: 'asc' }],
+  });
+
+  if (resolvedPreferred) {
+    const preferred = await findConnectedInstanceByName(
+      resolvedPreferred,
+      instances
+    );
+    if (preferred) return preferred;
+  }
+
+  if (instances.length === 0) return null;
+  if (instances.length === 1) return instances[0];
+
+  const lastChatInst = await findLastChatInstance(instances, phone);
+  if (lastChatInst) return lastChatInst;
+
+  const official = instances.find((i) => i.isOfficial);
+  if (official) return official;
+
   return instances[0];
 }
 
 export async function pickInstanceWithFallback(
   companyId: string | null | undefined,
-  phone: string
+  phone: string,
+  preferredInstanceName?: string | null
 ) {
+  const resolvedPreferred = await resolvePreferredInstanceName(
+    phone,
+    preferredInstanceName
+  );
+
   if (companyId) {
-    const companyInst = await pickInstanceForContact(companyId, phone);
+    const companyInst = await pickInstanceForContact(
+      companyId,
+      phone,
+      resolvedPreferred
+    );
     if (companyInst) return companyInst;
+  } else if (resolvedPreferred) {
+    const preferred = await findConnectedInstanceByName(resolvedPreferred);
+    if (preferred) return preferred;
   }
 
   const connected = await prisma.whatsAppInstance.findMany({
@@ -54,20 +150,14 @@ export async function pickInstanceWithFallback(
     ],
   });
   if (connected.length === 0) return null;
+  if (connected.length === 1) return connected[0];
 
-  const lastChat = await prisma.chatMessage.findFirst({
-    where: {
-      instanceName: { in: connected.map((i) => i.name) },
-      OR: [{ phone }, { remoteJid: `${phone}@s.whatsapp.net` }],
-    },
-    orderBy: { timestamp: 'desc' },
-    select: { instanceName: true },
-  });
-  if (lastChat) {
-    return (
-      connected.find((i) => i.name === lastChat.instanceName) ?? connected[0]
-    );
-  }
+  const lastChatInst = await findLastChatInstance(connected, phone);
+  if (lastChatInst) return lastChatInst;
+
+  const official = connected.find((i) => i.isOfficial);
+  if (official) return official;
+
   return connected[0];
 }
 
@@ -90,6 +180,7 @@ interface DueSubscriptionRow {
     id: string;
     companyId: string | null;
     optOut: boolean;
+    preferredInstanceName?: string | null;
   } | null;
 }
 
@@ -108,7 +199,8 @@ async function resolveWarningInstance(sub: DueSubscriptionRow) {
   }
 
   const companyId = sub.contact?.companyId;
-  if (!companyId) {
+  const preferredInstanceName = sub.contact?.preferredInstanceName ?? null;
+  if (!companyId && !preferredInstanceName) {
     logger.warn(
       '[Assinaturas] Assinatura sem empresa vinculada (contato sem companyId) — aviso pulado',
       { subscriptionId: sub.id, phone: sub.phone }
@@ -116,7 +208,9 @@ async function resolveWarningInstance(sub: DueSubscriptionRow) {
     return null;
   }
 
-  const instance = await pickInstanceForContact(companyId, sub.phone);
+  const instance = companyId
+    ? await pickInstanceForContact(companyId, sub.phone, preferredInstanceName)
+    : await pickInstanceWithFallback(null, sub.phone, preferredInstanceName);
   if (!instance) {
     logger.warn(
       '[Assinaturas] Sem instância WhatsApp conectada para a empresa — aviso pulado',
@@ -188,7 +282,14 @@ export async function runExpiryWarnings(): Promise<{
         expiresAt: { gt: now, lte: windowEnd },
       },
       include: {
-        contact: { select: { id: true, companyId: true, optOut: true } },
+        contact: {
+          select: {
+            id: true,
+            companyId: true,
+            optOut: true,
+            preferredInstanceName: true,
+          },
+        },
       },
       orderBy: { expiresAt: 'asc' },
     });
@@ -234,7 +335,8 @@ function buildManualNoticeText(params: {
 }
 
 export async function sendManualSubscriptionNotice(
-  subscriptionId: string
+  subscriptionId: string,
+  overrideInstanceName?: string | null
 ): Promise<{
   result: 'sent' | 'not_found' | 'opt_out' | 'no_instance';
   instanceName?: string;
@@ -242,15 +344,27 @@ export async function sendManualSubscriptionNotice(
   const sub = await prisma.subscription.findUnique({
     where: { id: subscriptionId },
     include: {
-      contact: { select: { companyId: true, optOut: true } },
+      contact: {
+        select: {
+          companyId: true,
+          optOut: true,
+          preferredInstanceName: true,
+        },
+      },
     },
   });
   if (!sub) return { result: 'not_found' };
   if (sub.contact?.optOut) return { result: 'opt_out' };
 
+  const preferredInstanceName =
+    overrideInstanceName !== undefined
+      ? overrideInstanceName
+      : (sub.contact?.preferredInstanceName ?? null);
+
   const instance = await pickInstanceWithFallback(
     sub.contact?.companyId,
-    sub.phone
+    sub.phone,
+    preferredInstanceName
   );
   if (!instance) return { result: 'no_instance' };
 

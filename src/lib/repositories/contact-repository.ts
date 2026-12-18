@@ -10,6 +10,7 @@ export interface UpsertSingleContactInput {
   value?: number | null;
   notes?: string | null;
   targetCompanyId: string | null;
+  preferredInstanceName?: string | null;
   optOut?: boolean;
   chatbotPausedUntil?: string | Date | null;
 }
@@ -70,6 +71,9 @@ function buildOptionalCrmUpdateFields(input: UpsertSingleContactInput) {
     ...(input.targetCompanyId !== undefined
       ? { companyId: input.targetCompanyId }
       : {}),
+    ...(input.preferredInstanceName !== undefined
+      ? { preferredInstanceName: input.preferredInstanceName || null }
+      : {}),
     ...optOutFields,
     ...pausedAt,
   };
@@ -94,6 +98,7 @@ function buildContactCreateData(input: UpsertSingleContactInput) {
     value: input.value || 0,
     notes: input.notes || null,
     companyId: input.targetCompanyId,
+    preferredInstanceName: input.preferredInstanceName || null,
     optOut: input.optOut ?? false,
     optOutAt: input.optOut ? new Date() : null,
     chatbotPausedUntil: input.chatbotPausedUntil

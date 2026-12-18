@@ -187,6 +187,58 @@ describe('getLocalMessages', () => {
     const sent = out.find((m) => m.key.fromMe);
     expect(sent?.key.remoteJid).toBe('554196723153@s.whatsapp.net');
   });
+
+  it('reconstrói imageMessage, audioMessage e mediaUrl para mídias salvas localmente', async () => {
+    chatMessage.findMany.mockResolvedValue([
+      {
+        id: 'local-img',
+        remoteJid: '554196723153@s.whatsapp.net',
+        fromMe: false,
+        body: '[Imagem]',
+        mediaUrl: '/api/uploads/chat_img1.jpg',
+        mediaType: 'image',
+        mimeType: 'image/jpeg',
+        fileName: null,
+        messageId: 'wamid.img1',
+        timestamp: 300,
+        pushName: 'Cliente',
+      },
+      {
+        id: 'local-aud',
+        remoteJid: '554196723153@s.whatsapp.net',
+        fromMe: false,
+        body: '[Áudio]',
+        mediaUrl: '/api/uploads/chat_aud1.ogg',
+        mediaType: 'audio',
+        mimeType: 'audio/ogg',
+        fileName: null,
+        messageId: 'wamid.aud1',
+        timestamp: 250,
+        pushName: 'Cliente',
+      },
+    ]);
+
+    const out = (await getLocalMessages(
+      'diogo',
+      '554196723153@s.whatsapp.net',
+      100
+    )) as Array<{
+      mediaUrl?: string;
+      message?: {
+        imageMessage?: { caption?: string; mimetype?: string };
+        audioMessage?: { mimetype?: string };
+      };
+    }>;
+
+    expect(out).toHaveLength(2);
+    expect(out[0].mediaUrl).toBe('/api/uploads/chat_img1.jpg');
+    expect(out[0].message?.imageMessage).toEqual({
+      caption: undefined,
+      mimetype: 'image/jpeg',
+    });
+    expect(out[1].mediaUrl).toBe('/api/uploads/chat_aud1.ogg');
+    expect(out[1].message?.audioMessage).toEqual({ mimetype: 'audio/ogg' });
+  });
 });
 
 describe('getLocalChatSummaries', () => {

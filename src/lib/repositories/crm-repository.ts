@@ -9,6 +9,7 @@ const CRM_CONTACT_SELECT = {
   value: true,
   notes: true,
   optOut: true,
+  preferredInstanceName: true,
   createdAt: true,
   updatedAt: true,
   group: { select: { id: true, name: true } },
@@ -87,10 +88,20 @@ export async function upsertCrmQuickLead(params: {
   notes?: string | null;
   stageId?: string | null;
   groupId?: string | null;
+  preferredInstanceName?: string | null;
   companyId: string | null;
 }) {
-  const { cleanPhone, name, value, tags, notes, stageId, groupId, companyId } =
-    params;
+  const {
+    cleanPhone,
+    name,
+    value,
+    tags,
+    notes,
+    stageId,
+    groupId,
+    preferredInstanceName,
+    companyId,
+  } = params;
 
   return prisma.contact.upsert({
     where: { phone: cleanPhone },
@@ -101,6 +112,9 @@ export async function upsertCrmQuickLead(params: {
       notes: notes || null,
       stageId: stageId || null,
       groupId: groupId || null,
+      ...(preferredInstanceName !== undefined
+        ? { preferredInstanceName: preferredInstanceName || null }
+        : {}),
     },
     create: {
       phone: cleanPhone,
@@ -110,6 +124,7 @@ export async function upsertCrmQuickLead(params: {
       notes: notes || null,
       stageId: stageId || null,
       groupId: groupId || null,
+      preferredInstanceName: preferredInstanceName || null,
       companyId,
     },
     select: CRM_CONTACT_SELECT,

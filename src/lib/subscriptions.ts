@@ -142,6 +142,7 @@ export interface PaidRenewalInput {
   connections?: number | null;
   source?: PaidRenewalSource;
   sendConfirmation?: boolean;
+  preferredInstanceName?: string | null;
 }
 
 async function sendRenewalConfirmation(params: {
@@ -151,6 +152,7 @@ async function sendRenewalConfirmation(params: {
   planName: string | null;
   companyId?: string | null;
   optOut?: boolean | null;
+  preferredInstanceName?: string | null;
   expiresAt: Date | null;
   source: PaidRenewalSource;
 }): Promise<'sent' | 'updated'> {
@@ -161,6 +163,7 @@ async function sendRenewalConfirmation(params: {
     planName,
     companyId,
     optOut,
+    preferredInstanceName,
     expiresAt,
     source,
   } = params;
@@ -173,7 +176,11 @@ async function sendRenewalConfirmation(params: {
     return 'updated';
   }
 
-  const instance = await pickInstanceWithFallback(companyId, phone);
+  const instance = await pickInstanceWithFallback(
+    companyId,
+    phone,
+    preferredInstanceName
+  );
   if (!instance) {
     logger.warn(
       '[Assinaturas] Renovação registrada, mas sem instância WhatsApp conectada — confirmação não enviada',
@@ -231,7 +238,14 @@ async function findSubscriptionForRenewal(
   username: string
 ) {
   const contactSelect = {
-    contact: { select: { id: true, companyId: true, optOut: true } },
+    contact: {
+      select: {
+        id: true,
+        companyId: true,
+        optOut: true,
+        preferredInstanceName: true,
+      },
+    },
   };
   if (subscriptionId) {
     return prisma.subscription.findUnique({
@@ -296,6 +310,10 @@ export async function recordPaidRenewal(
       planName: input.planName || existing.planName,
       companyId: existing.contact?.companyId,
       optOut: existing.contact?.optOut,
+      preferredInstanceName:
+        input.preferredInstanceName !== undefined
+          ? input.preferredInstanceName
+          : (existing.contact?.preferredInstanceName ?? null),
       expiresAt,
       source,
     });

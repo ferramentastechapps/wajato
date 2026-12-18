@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Plus, Smartphone } from 'lucide-react';
+import { Plus, RefreshCw, Smartphone, X } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { EditProfileModal } from '@/components/connections/EditProfileModal';
 import { InstanceCard } from '@/components/connections/InstanceCard';
@@ -128,11 +128,66 @@ function ConnectionsStyles() {
   );
 }
 
+function ReconnectBanner({
+  feedback,
+  onClose,
+}: {
+  feedback: NonNullable<
+    ReturnType<typeof useConnectionsData>['reconnectFeedback']
+  >;
+  onClose: () => void;
+}) {
+  const palette =
+    feedback.type === 'success'
+      ? { bg: 'rgba(16,185,129,0.12)', border: '#10b981', text: '#6ee7b7' }
+      : feedback.type === 'warning'
+        ? { bg: 'rgba(245,158,11,0.12)', border: '#f59e0b', text: '#fcd34d' }
+        : { bg: 'rgba(239,68,68,0.12)', border: '#ef4444', text: '#fca5a5' };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.75rem',
+        padding: '0.75rem 1rem',
+        marginBottom: '1rem',
+        borderRadius: '0.75rem',
+        background: palette.bg,
+        border: `1px solid ${palette.border}40`,
+        color: palette.text,
+        fontSize: '0.875rem',
+      }}
+    >
+      <span>{feedback.message}</span>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Fechar aviso"
+        style={{
+          background: 'transparent',
+          border: 'none',
+          color: 'inherit',
+          cursor: 'pointer',
+          padding: '0.2rem',
+          display: 'flex',
+        }}
+      >
+        <X size={16} />
+      </button>
+    </div>
+  );
+}
+
 export default function ConnectionsPage() {
   const data = useConnectionsData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProfileInstance, setEditingProfileInstance] =
     useState<Instance | null>(null);
+  const disconnectedCount = data.instances.filter(
+    (i) => i.status !== 'CONNECTED'
+  ).length;
 
   return (
     <AppLayout title="Conexões WhatsApp">
@@ -149,14 +204,43 @@ export default function ConnectionsPage() {
             Gerencie múltiplos chips com proteção anti-ban inteligente.
           </p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => setIsModalOpen(true)}
-        >
-          <Plus size={18} />
-          <span>Nova Conexão</span>
-        </button>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {data.instances.length > 0 && (
+            <button
+              className="btn btn-secondary"
+              onClick={data.handleReconnectAll}
+              disabled={data.reconnectingAll}
+              title="Reinicia o gateway Evolution e reconecta chips desconectados sem precisar de novo QR code"
+            >
+              <RefreshCw
+                size={16}
+                className={data.reconnectingAll ? 'spin' : ''}
+              />
+              <span>
+                {data.reconnectingAll
+                  ? 'Reconectando...'
+                  : disconnectedCount > 0
+                    ? `Reconectar Chips (${disconnectedCount})`
+                    : 'Reconectar Chips'}
+              </span>
+            </button>
+          )}
+          <button
+            className="btn btn-primary"
+            onClick={() => setIsModalOpen(true)}
+          >
+            <Plus size={18} />
+            <span>Nova Conexão</span>
+          </button>
+        </div>
       </div>
+
+      {data.reconnectFeedback && (
+        <ReconnectBanner
+          feedback={data.reconnectFeedback}
+          onClose={data.clearReconnectFeedback}
+        />
+      )}
 
       <ProtectionOverview instances={data.instances} />
 

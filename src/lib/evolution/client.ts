@@ -152,6 +152,34 @@ export async function recordSentChatMessage(
   });
 }
 
+export async function recordSentMediaChatMessage(params: {
+  instanceName: string;
+  formattedPhone: string;
+  text: string;
+  data: unknown;
+  mediaUrl: string;
+  mediaType: string;
+  mimeType?: string;
+  fileName?: string;
+}) {
+  const first = Array.isArray(params.data) ? params.data[0] : params.data;
+  const messageId = extractSentMessageId(first);
+  await recordChatMessage({
+    instanceName: params.instanceName,
+    remoteJid: params.formattedPhone.includes('@')
+      ? params.formattedPhone
+      : `${params.formattedPhone}@s.whatsapp.net`,
+    phone: params.formattedPhone.includes('@') ? null : params.formattedPhone,
+    fromMe: true,
+    body: params.text,
+    mediaUrl: params.mediaUrl,
+    mediaType: params.mediaType,
+    mimeType: params.mimeType || null,
+    fileName: params.fileName || null,
+    messageId,
+  });
+}
+
 function formatMessageValue(val: unknown): string | null {
   if (Array.isArray(val) && val.length > 0) {
     const joined = val.filter(Boolean).join(', ');

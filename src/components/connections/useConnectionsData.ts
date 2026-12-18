@@ -74,12 +74,53 @@ async function loadActiveProxiesList(): Promise<ProxyOption[] | null> {
   }
 }
 
+type ReconnectFeedback = {
+  type: 'success' | 'warning' | 'error';
+  message: string;
+};
+
+async function requestReconnectAll(): Promise<{
+  ok: boolean;
+  feedback: ReconnectFeedback;
+}> {
+  const res = await fetch('/api/whatsapp/reconnect-all', { method: 'POST' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return {
+      ok: false,
+      feedback: {
+        type: 'error',
+        message: data?.message || 'Erro ao reconectar os chips.',
+      },
+    };
+  }
+  const total = Number(data.total || 0);
+  const connectedCount = Number(data.connectedCount || 0);
+  const disconnectedNames: string[] = Array.isArray(data.disconnectedNames)
+    ? data.disconnectedNames
+    : [];
+  const feedback: ReconnectFeedback =
+    disconnectedNames.length === 0
+      ? {
+          type: 'success',
+          message: `${connectedCount} de ${total} chips conectados com sucesso.`,
+        }
+      : {
+          type: 'warning',
+          message: `${connectedCount} de ${total} conectados. Ainda desconectados: ${disconnectedNames.join(', ')}.`,
+        };
+  return { ok: true, feedback };
+}
+
 export function useConnectionsData() {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [loading, setLoading] = useState(true);
   const [availableProxies, setAvailableProxies] = useState<ProxyOption[]>([]);
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [reconnectingAll, setReconnectingAll] = useState(false);
+  const [reconnectFeedback, setReconnectFeedback] =
+    useState<ReconnectFeedback | null>(null);
 
   const fetchInstances = async () => {
     try {
@@ -203,12 +244,38 @@ export function useConnectionsData() {
     }
   };
 
+  const handleReconnectAll = async () => {
+    const hasOffline = instances.some((i) => i.status !== 'CONNECTED');
+    const confirmMsg =
+      'Todos os chips já constam como conectados. Deseja reiniciar o gateway e reconectar mesmo assim?';
+    if (!hasOffline && !confirm(confirmMsg)) return;
+
+    setReconnectingAll(true);
+    setReconnectFeedback(null);
+    try {
+      const { ok, feedback } = await requestReconnectAll();
+      if (ok) await fetchInstances();
+      setReconnectFeedback(feedback);
+    } catch (err) {
+      logger.error('Erro ao reconectar chips:', toLogError(err));
+      setReconnectFeedback({
+        type: 'error',
+        message: 'Erro de conexão ao tentar reconectar os chips.',
+      });
+    } finally {
+      setReconnectingAll(false);
+    }
+  };
+
   return {
     instances,
     loading,
     availableProxies,
     companies,
     actionLoading,
+    reconnectingAll,
+    reconnectFeedback,
+    clearReconnectFeedback: () => setReconnectFeedback(null),
     ...pairing,
     ...toggles,
     fetchInstances,
@@ -218,5 +285,6 @@ export function useConnectionsData() {
     handleLogout,
     handleDelete,
     handleForceSync,
+    handleReconnectAll,
   };
 }

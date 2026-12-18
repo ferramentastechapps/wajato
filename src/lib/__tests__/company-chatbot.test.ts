@@ -73,7 +73,8 @@ vi.mock('../warmup-schedule', () => {
 // Mock do Google Generative AI (Gemini)
 const mockGenerateContent = vi.fn().mockResolvedValue({
   response: {
-    text: () => 'Olá! Nosso plano Pro custa R$ 199/mês e aceitamos PIX com 5% de desconto.',
+    text: () =>
+      'Olá! Nosso plano Pro custa R$ 199/mês e aceitamos PIX com 5% de desconto.',
   },
 });
 
@@ -102,7 +103,11 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
       companyId: null,
       aiEnabled: true,
       aiContext: 'Você é um vendedor humano da nossa equipe.',
-      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null, aiModel: null,
+      flowScript: null,
+      trialPanelConfig: null,
+      agentMedia: null,
+      ownerAlertPhone: null,
+      aiModel: null,
       geminiApiKey: null,
       businessHoursOnly: false,
       startHour: 8,
@@ -120,6 +125,7 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
       groupId: null,
       stageId: null,
       companyId: 'company-acme',
+      preferredInstanceName: null,
       chatbotPausedUntil: null,
       optOut: false,
       optOutAt: null,
@@ -135,12 +141,15 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
       name: 'Acme Calçados e Esportes',
       segment: 'Moda Esportiva',
       description: 'Lojas de calçados premium há mais de 15 anos no mercado.',
-      productsServices: '- Tênis Velocity Pro: R$ 299,00\n- Meia DryFit: R$ 29,90',
+      productsServices:
+        '- Tênis Velocity Pro: R$ 299,00\n- Meia DryFit: R$ 29,90',
       faq: 'P: Entrega no mesmo dia?\nR: Sim, para a capital.',
       policies: 'PIX com 5% OFF. Cartão em 10x sem juros.',
-      contactInfo: 'WhatsApp de Suporte Humano: (11) 97777-6666\nSite: https://acme.com.br',
+      contactInfo:
+        'WhatsApp de Suporte Humano: (11) 97777-6666\nSite: https://acme.com.br',
       toneOfVoice: 'Descontraído, esportivo e muito ágil',
-      aiInstructions: 'Sempre destaque que o Tênis Velocity Pro tem amortecimento em gel.',
+      aiInstructions:
+        'Sempre destaque que o Tênis Velocity Pro tem amortecimento em gel.',
       ownerAlertPhone: null,
       isDefault: true,
       createdAt: new Date(),
@@ -150,7 +159,11 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
     vi.mocked(prisma.company.findUnique).mockResolvedValueOnce(mockCompany);
     vi.mocked(prisma.chatbotRule.findMany).mockResolvedValueOnce([]); // Sem regras manuais para ir para IA
 
-    await handleChatbotIncoming('5511988887777', 'Qual o preço do Tênis Velocity e formas de pagamento?', 'instance-1');
+    await handleChatbotIncoming(
+      '5511988887777',
+      'Qual o preço do Tênis Velocity e formas de pagamento?',
+      'instance-1'
+    );
 
     expect(prisma.company.findUnique).toHaveBeenCalledWith({
       where: { id: 'company-acme' },
@@ -174,7 +187,11 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
       companyId: null,
       aiEnabled: true,
       aiContext: 'Você é um assistente virtual prestativo.',
-      flowScript: null, trialPanelConfig: null, agentMedia: null, ownerAlertPhone: null, aiModel: null,
+      flowScript: null,
+      trialPanelConfig: null,
+      agentMedia: null,
+      ownerAlertPhone: null,
+      aiModel: null,
       geminiApiKey: null,
       businessHoursOnly: false,
       startHour: 8,
@@ -192,6 +209,7 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
       groupId: null,
       stageId: null,
       companyId: null,
+      preferredInstanceName: null,
       chatbotPausedUntil: null,
       optOut: false,
       optOutAt: null,
@@ -225,7 +243,11 @@ describe('Company Knowledge Base & Chatbot Integration Tests', () => {
     vi.mocked(prisma.company.findFirst).mockResolvedValueOnce(defaultCompany);
     vi.mocked(prisma.chatbotRule.findMany).mockResolvedValueOnce([]);
 
-    await handleChatbotIncoming('5511977776666', 'Olá, quais planos vocês têm?', 'instance-1');
+    await handleChatbotIncoming(
+      '5511977776666',
+      'Olá, quais planos vocês têm?',
+      'instance-1'
+    );
 
     expect(prisma.company.findFirst).toHaveBeenCalledWith({
       where: { isDefault: true },

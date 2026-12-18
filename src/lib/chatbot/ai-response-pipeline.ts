@@ -1,8 +1,18 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { prisma } from '../prisma';
 import { evolutionApi } from '../evolution';
-import { isLunaProvider, callLunaChatCompletions } from '../luna-ai';
+import {
+  isLunaProvider,
+  callLunaChatCompletions,
+  type LunaMessageContentPart,
+} from '../luna-ai';
 import { logger } from '../logger';
+import { collectAiImageParts, type AiImagePart } from './media-understanding';
+import {
+  containsCopyableLinksOrCredentials,
+  synthesizeReplyAudio,
+} from './audio-tts';
+import type { ChatbotMediaAttachment } from './types';
 import {
   getContactMemory,
   formatMemoryForPrompt,
@@ -61,10 +71,25 @@ interface OpenAiCompatPayload {
   choices?: Array<{ message?: { content?: string } }>;
 }
 
+function buildOpenAiContent(
+  prompt: string,
+  images: AiImagePart[]
+): string | LunaMessageContentPart[] {
+  if (images.length === 0) return prompt;
+  return [
+    { type: 'text', text: prompt },
+    ...images.map((img) => ({
+      type: 'image_url' as const,
+      image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+    })),
+  ];
+}
+
 async function callOpenAiCompatProvider(
   prompt: string,
   apiKey: string,
-  isGroq: boolean
+  isGroq: boolean,
+  images: AiImagePart[] = []
 ): Promise<string> {
   const url = isGroq
     ? 'https://api.groq.com/openai/v1/chat/completions'
@@ -80,12 +105,13 @@ async function callOpenAiCompatProvider(
     headers['X-Title'] = 'WaJato';
   }
 
+  const content = isGroq ? prompt : buildOpenAiContent(prompt, images);
   const res = await fetch(url, {
     method: 'POST',
     headers,
     body: JSON.stringify({
       model: modelName,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content }],
       temperature: 0.7,
       max_tokens: isGroq ? 180 : 1000,
     }),
@@ -101,19 +127,20 @@ async function callOpenAiCompatProvider(
 async function generateProviderCompletion(
   prompt: string,
   apiKey: string,
-  aiModel?: string
+  aiModel?: string,
+  images: AiImagePart[] = []
 ): Promise<string> {
   if (isLunaProvider()) {
     return callLunaChatCompletions(
       apiKey,
-      [{ role: 'user', content: prompt }],
+      [{ role: 'user', content: buildOpenAiContent(prompt, images) }],
       { temperature: 0.7, maxTokens: 1000, model: aiModel }
     );
   }
 
   const isGroq = apiKey.startsWith('gsk_');
   if (isGroq || apiKey.startsWith('sk-or-')) {
-    return callOpenAiCompatProvider(prompt, apiKey, isGroq);
+    return callOpenAiCompatProvider(prompt, apiKey, isGroq, images);
   }
 
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -121,7 +148,15 @@ async function generateProviderCompletion(
     model: 'gemini-2.0-flash',
     generationConfig: { temperature: 0.7, maxOutputTokens: 180 },
   });
-  const result = await model.generateContent(prompt);
+  const result =
+    images.length > 0
+      ? await model.generateContent([
+          { text: prompt },
+          ...images.map((img) => ({
+            inlineData: { mimeType: img.mimeType, data: img.base64 },
+          })),
+        ])
+      : await model.generateContent(prompt);
   return result.response.text().trim();
 }
 
@@ -296,8 +331,19 @@ async function buildChatbotPrompt(params: {
   company: CompanyRecordLike | null;
   config: ChatbotConfigRecordLike;
   apiKey: string;
+  images?: AiImagePart[];
+  unparsedAudioCount?: number;
 }): Promise<string> {
-  const { phone, text, instanceName, company, config, apiKey } = params;
+  const {
+    phone,
+    text,
+    instanceName,
+    company,
+    config,
+    apiKey,
+    images = [],
+    unparsedAudioCount = 0,
+  } = params;
   const companyKnowledgeSection = buildCompanyKnowledgeSection(company);
   const contactMemory = await getContactMemory(phone);
   const memoryPromptSection = formatMemoryForPrompt(contactMemory);
@@ -320,12 +366,26 @@ O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), q
 - Se a sua última mensagem no histórico perguntava se ele já baixou ou tem o aplicativo instalado (ou dizia "se sim, me avisa que libero seu teste grátis"), esta reação positiva É A CONFIRMAÇÃO ("Sim, já baixei/instalei!"). GERE O TESTE GRÁTIS IMEDIATAMENTE nesta resposta usando [[SIGMA_ACTION:CREATE_TRIAL:<aplicativo>]] (use "zuxo" se o app mencionado foi Zuxo Player/Zuxo ou se nenhum outro app específico foi escolhido). NÃO pergunte novamente se ele já baixou ou instalou!
 - Se a sua última mensagem no histórico apenas perguntava se ele quer conhecer ou experimentar (sem ter perguntado ainda se ele já instalou o app), siga o roteiro perguntando se ele já tem o *Zuxo Player* instalado para liberar o teste grátis.\n`
     : '';
+  const mediaHintParts: string[] = [];
+  if (images.length > 0) {
+    mediaHintParts.push(
+      `[IMAGENS ANEXADAS (${images.length})]: As imagens enviadas pelo cliente estão anexadas diretamente nesta mensagem (as mais recentes ou do histórico recente da conversa). Analise-as visualmente com atenção (ex.: telas de aplicativo, botões, mensagens de erro, comprovantes) e oriente o cliente de forma precisa com base no que está vendo na imagem.`
+    );
+  }
+  if (unparsedAudioCount > 0) {
+    mediaHintParts.push(
+      `[ÁUDIO SEM TRANSCRIÇÃO]: O cliente enviou uma mensagem de voz (áudio), mas o áudio não pôde ser transcrito no momento. Peça educadamente para ele escrever em texto o que precisa ou, se preferir, chame um atendente com [[SIGMA_ACTION:HUMAN_HANDOFF:Cliente enviou áudio]]. Nunca invente o que está no áudio.`
+    );
+  }
+  const mediaHint =
+    mediaHintParts.length > 0 ? `\n${mediaHintParts.join('\n')}\n` : '';
   return `${baseInstruction}
 ${HUMAN_EMULATION_RULES}
 ${flowSection}
 ${companyKnowledgeSection}
 ${memoryPromptSection}
 ${reactionHint}
+${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
 
@@ -347,6 +407,54 @@ function parseAiReplyAndActions(aiResponse: string): {
   return { cleanResponse, actions };
 }
 
+async function trySendVoiceReply(params: {
+  instanceName: string;
+  phone: string;
+  cleanResponse: string;
+  actionResult: string;
+  mediaBeforeResult: boolean;
+}): Promise<boolean> {
+  const {
+    instanceName,
+    phone,
+    cleanResponse,
+    actionResult,
+    mediaBeforeResult,
+  } = params;
+  if (
+    !cleanResponse ||
+    typeof evolutionApi.sendAudioUrl !== 'function' ||
+    containsCopyableLinksOrCredentials(cleanResponse)
+  ) {
+    return false;
+  }
+
+  try {
+    const tts = await synthesizeReplyAudio(cleanResponse);
+    if (!tts) return false;
+
+    await evolutionApi.sendAudioUrl(
+      instanceName,
+      phone,
+      tts.mediaUrl,
+      cleanResponse
+    );
+    if (actionResult && !mediaBeforeResult) {
+      await evolutionApi.sendTextMessage(instanceName, phone, actionResult);
+    }
+    return true;
+  } catch (err: unknown) {
+    logger.warn(
+      '[ChatbotTTS] Falha ao enviar resposta em áudio, usando texto',
+      {
+        phone,
+        error: err instanceof Error ? err.message : String(err),
+      }
+    );
+    return false;
+  }
+}
+
 export async function runChatbotAiResponse(params: {
   phone: string;
   text: string;
@@ -355,13 +463,27 @@ export async function runChatbotAiResponse(params: {
   company: CompanyRecordLike | null;
   config: ChatbotConfigRecordLike;
   apiKey: string;
+  mediaAttachments?: ChatbotMediaAttachment[];
+  unparsedAudioCount?: number;
 }): Promise<void> {
   const { phone, text, instanceName, contactName, config, apiKey } = params;
-  const prompt = await buildChatbotPrompt(params);
+  const hasInboundAudio = Boolean(
+    params.mediaAttachments?.some((att) => att.mediaType === 'audio')
+  );
+  const images = await collectAiImageParts({
+    instanceName,
+    phone,
+    mediaAttachments: params.mediaAttachments,
+  });
+  const prompt = await buildChatbotPrompt({
+    ...params,
+    images,
+  });
   const aiResponse = await generateProviderCompletion(
     prompt,
     apiKey,
-    config.aiModel || undefined
+    config.aiModel || undefined,
+    images
   );
   if (!aiResponse) return;
 
@@ -384,11 +506,23 @@ export async function runChatbotAiResponse(params: {
     : actionResult;
   const fullResponse = actionResult ? combined : cleanResponse;
 
-  await sendNaturalResponseParts(
-    instanceName,
-    phone,
-    actionResult && !mediaBeforeResult ? combined : cleanResponse
-  );
+  const sentAsVoice = hasInboundAudio
+    ? await trySendVoiceReply({
+        instanceName,
+        phone,
+        cleanResponse,
+        actionResult,
+        mediaBeforeResult,
+      })
+    : false;
+
+  if (!sentAsVoice) {
+    await sendNaturalResponseParts(
+      instanceName,
+      phone,
+      actionResult && !mediaBeforeResult ? combined : cleanResponse
+    );
+  }
   await sendRequestedMediaAssets({
     mediaAssets,
     agentMediaRaw: config.agentMedia,

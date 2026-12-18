@@ -168,7 +168,14 @@ export function ChatMessageContent({
     );
   }
 
-  if (txt && !messageObj?.imageMessage && !messageObj?.videoMessage) {
+  if (
+    txt &&
+    !messageObj?.imageMessage &&
+    !messageObj?.videoMessage &&
+    !messageObj?.audioMessage &&
+    !messageObj?.documentMessage &&
+    !messageObj?.stickerMessage
+  ) {
     return (
       <div
         style={{

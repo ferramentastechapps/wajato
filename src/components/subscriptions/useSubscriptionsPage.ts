@@ -14,6 +14,7 @@ import {
   type CampaignLead,
   type Subscription,
   type SubscriptionFormState,
+  type SubscriptionInstanceOption,
   type SubscriptionSort,
   type SubscriptionTab,
   buildPlanLabel,
@@ -74,6 +75,7 @@ function usePaymentConfirmation(
       username: sub.username,
       panel: sub.panel,
       sendConfirmation: true,
+      preferredInstanceName: sub.contact?.preferredInstanceName || '',
     });
     setNotice(null);
   };
@@ -98,6 +100,7 @@ function usePaymentConfirmation(
             username: paymentDraft.username.trim(),
             panel: paymentDraft.panel,
             sendConfirmation: paymentDraft.sendConfirmation,
+            preferredInstanceName: paymentDraft.preferredInstanceName || null,
           }),
         }
       );
@@ -151,6 +154,9 @@ function useSubscriptionActions(params: {
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<Subscription | null>(null);
   const [sendingNoticeId, setSendingNoticeId] = useState<string | null>(null);
+  const [updatingInstanceId, setUpdatingInstanceId] = useState<string | null>(
+    null
+  );
 
   const openCreate = () => {
     setEditing(null);
@@ -172,6 +178,7 @@ function useSubscriptionActions(params: {
       expiresAt: toDatetimeLocal(sub.expiresAt),
       payUrl: sub.payUrl || '',
       status: sub.status,
+      preferredInstanceName: sub.contact?.preferredInstanceName || '',
       campaignHint: sub.campaignOrigin?.campaignName,
     });
     setErrorMsg('');
@@ -198,6 +205,7 @@ function useSubscriptionActions(params: {
       expiresAt: computeExpiresAtFromPreset('1m'),
       payUrl: '',
       status: 'active',
+      preferredInstanceName: '',
       campaignHint: lead.campaignName,
     });
     setErrorMsg('');
@@ -289,6 +297,43 @@ function useSubscriptionActions(params: {
     }
   };
 
+  const handleChangePreferredInstance = async (
+    sub: Subscription,
+    nextInstanceName: string
+  ) => {
+    setUpdatingInstanceId(sub.id);
+    try {
+      const res = await fetch(`/api/subscriptions/${sub.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          preferredInstanceName: nextInstanceName || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.message || 'Erro ao alterar chip de notificações');
+      }
+      params.setNotice({
+        kind: 'success',
+        text: nextInstanceName
+          ? `Notificações de ${sub.username} agora saem pelo chip "${nextInstanceName}".`
+          : `Chip de notificações de ${sub.username} definido para Automático.`,
+      });
+      await params.fetchSubscriptions();
+    } catch (err: unknown) {
+      params.setNotice({
+        kind: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Erro ao alterar chip de notificações',
+      });
+    } finally {
+      setUpdatingInstanceId(null);
+    }
+  };
+
   return {
     isModalOpen,
     setIsModalOpen,
@@ -301,18 +346,21 @@ function useSubscriptionActions(params: {
     confirmDelete,
     setConfirmDelete,
     sendingNoticeId,
+    updatingInstanceId,
     openCreate,
     openEdit,
     openMarkLeadSignedUp,
     handleSubmit,
     handleDelete,
     handleSendNotice,
+    handleChangePreferredInstance,
   };
 }
 
 export function useSubscriptionsPage() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
   const [campaignLeads, setCampaignLeads] = useState<CampaignLead[]>([]);
+  const [instances, setInstances] = useState<SubscriptionInstanceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<SubscriptionTab>('all');
   const [search, setSearch] = useState('');
@@ -329,6 +377,7 @@ export function useSubscriptionsPage() {
         const data = await res.json();
         setSubscriptions(data.subscriptions || []);
         setCampaignLeads(data.campaignLeads || []);
+        setInstances(data.instances || []);
       }
     } catch (err) {
       logger.error('Erro ao buscar assinaturas', {
@@ -379,6 +428,7 @@ export function useSubscriptionsPage() {
     setNotice,
     filtered,
     filteredLeads,
+    instances,
     fetchSubscriptions,
     handleExportCsv: () => exportSubscriptionsToCsv(filtered),
     ...actions,

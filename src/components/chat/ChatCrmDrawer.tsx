@@ -14,11 +14,13 @@ import {
   type CrmContactData,
   type CrmStage,
   type GroupMember,
+  type WhatsAppInstance,
 } from './chat-types';
 
 interface ChatCrmDrawerProps {
   selChat: Chat;
   selInstance: string;
+  instances: WhatsAppInstance[];
   messagesCount: number;
   isGroup: boolean;
   onClose: () => void;
@@ -33,6 +35,7 @@ interface ChatCrmDrawerProps {
   newTagInput: string;
   onNewTagInputChange: (v: string) => void;
   onUpdateStage: (stageId: string | null) => void;
+  onUpdatePreferredInstance: (instanceName: string | null) => void;
   onSaveValue: () => void;
   onSaveNotes: () => void;
   onAddTag: () => void;
@@ -174,10 +177,12 @@ export function ChatCrmDrawer(props: ChatCrmDrawerProps) {
             <ChatCrmFunnelCards
               crmStages={props.crmStages}
               crmData={props.crmData}
+              instances={props.instances}
               savingCrm={props.savingCrm}
               valueDraft={props.valueDraft}
               onValueDraftChange={props.onValueDraftChange}
               onUpdateStage={props.onUpdateStage}
+              onUpdatePreferredInstance={props.onUpdatePreferredInstance}
               onSaveValue={props.onSaveValue}
               onPauseChatbot={props.onPauseChatbot}
             />

@@ -220,6 +220,8 @@ export default function ChatPage() {
             msgAreaRef={msgAreaRef}
             onAttachClick={() => fileInputRef.current?.click()}
             onSend={actions.handleSend}
+            audioRecorder={actions.audioRecorder}
+            onSendRecordedAudio={() => void actions.handleSendRecordedAudio()}
             onOpenLightbox={setLightboxMedia}
             onOpenDirectChat={actions.openDirectChat}
             onContextMenu={setCtxMenu}
@@ -230,6 +232,7 @@ export default function ChatPage() {
             <ChatCrmDrawer
               selChat={selChat}
               selInstance={data.selInstance}
+              instances={data.instances}
               messagesCount={data.messages.length}
               isGroup={selChat.id.endsWith('@g.us')}
               onClose={() => setShowInfo(false)}
@@ -244,6 +247,7 @@ export default function ChatPage() {
               newTagInput={crm.newTagInput}
               onNewTagInputChange={crm.setNewTagInput}
               onUpdateStage={crm.handleUpdateCrmStage}
+              onUpdatePreferredInstance={crm.handleUpdatePreferredInstance}
               onSaveValue={crm.handleSaveCrmValue}
               onSaveNotes={crm.handleSaveCrmNotes}
               onAddTag={crm.handleAddCrmTag}

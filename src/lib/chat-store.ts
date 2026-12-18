@@ -24,6 +24,10 @@ export interface ChatMessageInput {
   pushName?: string | null;
   fromMe: boolean;
   body: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  mimeType?: string | null;
+  fileName?: string | null;
   messageId?: string | null;
   timestamp?: number; // epoch em segundos
 }
@@ -98,6 +102,10 @@ export async function recordChatMessage(
         pushName: input.pushName || null,
         fromMe: input.fromMe,
         body: input.body || '',
+        mediaUrl: input.mediaUrl || null,
+        mediaType: input.mediaType || null,
+        mimeType: input.mimeType || null,
+        fileName: input.fileName || null,
         messageId: input.messageId || null,
         timestamp: ts,
       },
@@ -164,19 +172,90 @@ export async function getLocalChatSummaries(
   return Array.from(byChat.values());
 }
 
+const PLACEHOLDER_BODIES = new Set([
+  '[Imagem]',
+  '[Vídeo]',
+  '[Áudio]',
+  '[Figurinha]',
+  '[Documento]',
+  '[Mídia]',
+]);
+
+function buildLocalMessageContent(r: {
+  body: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  mimeType?: string | null;
+  fileName?: string | null;
+}) {
+  if (!r.mediaType || !r.mediaUrl) {
+    return { conversation: r.body };
+  }
+  const caption =
+    r.body && !PLACEHOLDER_BODIES.has(r.body.trim()) ? r.body : undefined;
+  switch (r.mediaType) {
+    case 'image':
+      return {
+        imageMessage: {
+          caption,
+          mimetype: r.mimeType || 'image/jpeg',
+        },
+      };
+    case 'video':
+      return {
+        videoMessage: {
+          caption,
+          mimetype: r.mimeType || 'video/mp4',
+        },
+      };
+    case 'audio':
+      return {
+        audioMessage: {
+          mimetype: r.mimeType || 'audio/ogg',
+        },
+      };
+    case 'sticker':
+      return {
+        stickerMessage: {
+          mimetype: r.mimeType || 'image/webp',
+        },
+      };
+    case 'document':
+      return {
+        documentMessage: {
+          title: r.fileName || undefined,
+          fileName: r.fileName || 'Documento',
+          mimetype: r.mimeType || 'application/octet-stream',
+        },
+      };
+    default:
+      return { conversation: r.body };
+  }
+}
+
 /** Converte uma ChatMessage local para o formato de mensagem da Evolution. */
 export function localMessageToEvolutionShape(r: {
   id: string;
   remoteJid: string;
   fromMe: boolean;
   body: string;
+  mediaUrl?: string | null;
+  mediaType?: string | null;
+  mimeType?: string | null;
+  fileName?: string | null;
   messageId: string | null;
   timestamp: number;
   pushName: string | null;
 }) {
+  const audioTranscript =
+    r.mediaType === 'audio' && r.body && !PLACEHOLDER_BODIES.has(r.body.trim())
+      ? r.body
+      : undefined;
   return {
     key: { id: r.messageId || r.id, fromMe: r.fromMe, remoteJid: r.remoteJid },
-    message: { conversation: r.body },
+    message: buildLocalMessageContent(r),
+    ...(r.mediaUrl ? { mediaUrl: r.mediaUrl } : {}),
+    ...(audioTranscript ? { text: audioTranscript } : {}),
     messageTimestamp: r.timestamp,
     pushName: r.pushName || undefined,
   };

@@ -22,6 +22,9 @@ export function buildSubscriptionPayload(form: SubscriptionFormState) {
     expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : null,
     payUrl: form.payUrl || null,
     status: form.status,
+    ...(form.preferredInstanceName !== undefined
+      ? { preferredInstanceName: form.preferredInstanceName.trim() || null }
+      : {}),
   };
 }
 

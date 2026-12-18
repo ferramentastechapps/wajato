@@ -7,6 +7,7 @@ import {
   formatPhone,
   getInstanceToken,
   postEvolutionGoWithJidFallback,
+  recordSentMediaChatMessage,
   registerSentMessage,
   resolvePublicMediaUrl,
 } from './client';
@@ -46,21 +47,44 @@ async function resolveStatusJidList(
 export async function sendAudioUrl(
   instanceName: string,
   phone: string,
-  audioUrl: string
+  audioUrl: string,
+  transcript?: string
 ): Promise<EvolutionApiResponse | null> {
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
   const finalAudioUrl = resolvePublicMediaUrl(audioUrl);
+  const isOgg = finalAudioUrl.toLowerCase().includes('.ogg');
+  const mimeType = isOgg ? 'audio/ogg' : 'audio/mpeg';
+  const fileName = isOgg ? 'audio.ogg' : 'audio.mp3';
+
+  const afterSend = async (resData: EvolutionApiResponse | null) => {
+    await registerSentMessage(resData);
+    await recordSentMediaChatMessage({
+      instanceName,
+      formattedPhone,
+      text: transcript || '[Áudio]',
+      data: resData,
+      mediaUrl: audioUrl,
+      mediaType: 'audio',
+      mimeType,
+      fileName,
+    });
+    await recordOutboundTraffic(instanceName);
+  };
 
   try {
     try {
       const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/media',
-        { number: formattedPhone, url: finalAudioUrl, type: 'audio' },
+        {
+          number: formattedPhone,
+          url: finalAudioUrl,
+          type: 'audio',
+          filename: fileName,
+        },
         token
       );
-      await registerSentMessage(goData);
-      await recordOutboundTraffic(instanceName);
+      await afterSend(goData);
       return goData;
     } catch {
       // Fallback
@@ -83,8 +107,7 @@ export async function sendAudioUrl(
         options: { encoding: true, delay: 1000 },
       }
     );
-    await registerSentMessage(response.data);
-    await recordOutboundTraffic(instanceName);
+    await afterSend(response.data);
     return response.data;
   } catch {
     try {
@@ -99,8 +122,7 @@ export async function sendAudioUrl(
           options: { presence: 'recording', delay: 1500 },
         }
       );
-      await registerSentMessage(response.data);
-      await recordOutboundTraffic(instanceName);
+      await afterSend(response.data);
       return response.data;
     } catch (fallbackError: unknown) {
       logger.error(

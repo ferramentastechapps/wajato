@@ -199,3 +199,15 @@ export async function updateInstanceSyncOnly(name: string, status: string) {
     data: { status, updatedAt: new Date() },
   });
 }
+
+export async function syncGatewayConnectionState(
+  name: string,
+  connected: boolean
+) {
+  return prisma.whatsAppInstance.updateMany({
+    where: { name },
+    data: connected
+      ? { status: 'CONNECTED', qrCode: null, updatedAt: new Date() }
+      : { status: 'DISCONNECTED', updatedAt: new Date() },
+  });
+}

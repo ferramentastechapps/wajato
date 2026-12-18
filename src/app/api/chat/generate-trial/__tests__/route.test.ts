@@ -32,6 +32,7 @@ vi.mock('@/lib/chatbot/company-and-rules', () => ({
 }));
 
 vi.mock('@/lib/repositories/chat-repository', () => ({
+  assignDefaultPreferredInstanceIfMissing: vi.fn().mockResolvedValue(undefined),
   findFirstConnectedInstanceName: vi.fn().mockResolvedValue('alanjota'),
   findContactCompanyIdByPhone: vi.fn().mockResolvedValue('comp-1'),
   recordManualPanelTrialLog: vi.fn().mockResolvedValue(undefined),

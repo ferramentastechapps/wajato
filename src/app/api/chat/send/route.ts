@@ -33,19 +33,29 @@ async function sendAndRecordMedia(params: {
   message?: string;
 }) {
   const type: ChatMediaKind = params.mediaType || 'image';
-  const sentMedia = await evolutionApi.sendMediaMessage(
-    params.activeInstance,
-    params.remoteJid,
-    params.mediaUrl,
-    type,
-    params.message || ''
-  );
+  const sentMedia =
+    type === 'audio' && !params.message && evolutionApi.sendAudioUrl
+      ? await evolutionApi.sendAudioUrl(
+          params.activeInstance,
+          params.remoteJid,
+          params.mediaUrl
+        )
+      : await evolutionApi.sendMediaMessage(
+          params.activeInstance,
+          params.remoteJid,
+          params.mediaUrl,
+          type,
+          params.message || ''
+        );
   await recordChatMessage({
     instanceName: params.activeInstance,
     remoteJid: params.remoteJid,
     phone: extractPhoneFromJid(params.remoteJid),
     fromMe: true,
     body: params.message || MEDIA_LABELS[type] || '[Mídia]',
+    mediaUrl: params.mediaUrl,
+    mediaType: type,
+    mimeType: type === 'audio' ? 'audio/ogg' : null,
     messageId: sentMedia?.key?.id || sentMedia?.id || null,
   });
   return NextResponse.json(sentMedia);

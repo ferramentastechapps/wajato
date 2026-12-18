@@ -8,6 +8,7 @@ import {
   getInstanceToken,
   postEvolutionGoWithJidFallback,
   recordSentChatMessage,
+  recordSentMediaChatMessage,
   registerSentMessage,
   resolvePublicMediaUrl,
 } from './client';
@@ -136,12 +137,15 @@ export async function sendMediaMessage(
       token
     );
     await registerSentMessage(goData);
-    await recordSentChatMessage(
+    await recordSentMediaChatMessage({
       instanceName,
       formattedPhone,
-      caption || '[Mídia]',
-      goData
-    );
+      text: caption || '[Mídia]',
+      data: goData,
+      mediaUrl: finalMediaUrl,
+      mediaType,
+      fileName,
+    });
     await recordOutboundTraffic(instanceName);
     return goData;
   } catch (goErr: unknown) {
@@ -160,12 +164,15 @@ export async function sendMediaMessage(
       }
     );
     await registerSentMessage(response.data);
-    await recordSentChatMessage(
+    await recordSentMediaChatMessage({
       instanceName,
       formattedPhone,
-      caption || '[Mídia]',
-      response.data
-    );
+      text: caption || '[Mídia]',
+      data: response.data,
+      mediaUrl: finalMediaUrl,
+      mediaType,
+      fileName,
+    });
     await recordOutboundTraffic(instanceName);
     return response.data;
   } catch (error: unknown) {

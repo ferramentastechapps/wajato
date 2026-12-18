@@ -39,9 +39,32 @@ describe('dedupeChatMessages', () => {
   });
 
   it('não mistura lados: mesmo texto e hora, autores diferentes, ficam os dois', () => {
+    const list = [msg('x1', true, 'Oi', 1000), msg('x2', false, 'Oi', 1000)];
+    expect(dedupeChatMessages(list)).toHaveLength(2);
+  });
+
+  it('mantém duas imagens distintas enviadas no mesmo segundo', () => {
     const list = [
-      msg('x1', true, 'Oi', 1000),
-      msg('x2', false, 'Oi', 1000),
+      {
+        key: {
+          id: 'm1',
+          fromMe: false,
+          remoteJid: '5516999990014@s.whatsapp.net',
+        },
+        message: { imageMessage: { caption: '' } },
+        mediaUrl: '/api/uploads/chat_m1.jpg',
+        messageTimestamp: 2000,
+      },
+      {
+        key: {
+          id: 'm2',
+          fromMe: false,
+          remoteJid: '5516999990014@s.whatsapp.net',
+        },
+        message: { imageMessage: { caption: '' } },
+        mediaUrl: '/api/uploads/chat_m2.jpg',
+        messageTimestamp: 2000,
+      },
     ];
     expect(dedupeChatMessages(list)).toHaveLength(2);
   });

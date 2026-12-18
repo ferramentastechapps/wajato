@@ -46,10 +46,13 @@ export default function SubscriptionsPage() {
           loading={s.loading}
           leads={s.filteredLeads}
           convertedSubscriptions={s.filtered}
+          instances={s.instances}
           onMarkLeadSignedUp={s.openMarkLeadSignedUp}
           onConfirmPayment={s.openConfirmPayment}
           onSendNotice={s.handleSendNotice}
           sendingNoticeId={s.sendingNoticeId}
+          onChangeInstance={s.handleChangePreferredInstance}
+          updatingInstanceId={s.updatingInstanceId}
           onEdit={s.openEdit}
           onRequestDelete={s.setConfirmDelete}
           onCreate={s.openCreate}
@@ -58,10 +61,13 @@ export default function SubscriptionsPage() {
         <SubscriptionsTable
           loading={s.loading}
           subscriptions={s.filtered}
+          instances={s.instances}
           onCreate={s.openCreate}
           onConfirmPayment={s.openConfirmPayment}
           onSendNotice={s.handleSendNotice}
           sendingNoticeId={s.sendingNoticeId}
+          onChangeInstance={s.handleChangePreferredInstance}
+          updatingInstanceId={s.updatingInstanceId}
           onEdit={s.openEdit}
           onRequestDelete={s.setConfirmDelete}
         />
@@ -71,6 +77,7 @@ export default function SubscriptionsPage() {
         isOpen={s.isModalOpen}
         editing={s.editing}
         form={s.form}
+        instances={s.instances}
         onPatchForm={s.patchForm}
         errorMsg={s.errorMsg}
         isSubmitting={s.isSubmitting}
@@ -83,6 +90,7 @@ export default function SubscriptionsPage() {
         onCloseDelete={() => s.setConfirmDelete(null)}
         onConfirmDelete={s.handleDelete}
         paymentDraft={s.paymentDraft}
+        instances={s.instances}
         onPatchPaymentDraft={s.patchPaymentDraft}
         isConfirming={s.isConfirming}
         onClosePayment={() => s.setPaymentDraft(null)}
