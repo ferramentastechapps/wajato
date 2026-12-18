@@ -9,6 +9,7 @@ import {
   updateSubscriptionRecord,
   upsertContactForSubscription,
 } from '@/lib/repositories/subscription-repository';
+import { advanceContactCrmStage } from '@/lib/crm-pipeline';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
 const VALID_STATUSES = ['trial', 'active', 'expired'];
@@ -173,6 +174,19 @@ export async function PUT(
     });
 
     const subscription = await updateSubscriptionRecord(id, built.data);
+    if (typeof built.data.status === 'string') {
+      const targetRole =
+        built.data.status === 'active'
+          ? 'SIGNED_UP'
+          : built.data.status === 'expired'
+            ? 'RECOVERY_REMARKETING'
+            : 'TRIAL_GENERATED';
+      await advanceContactCrmStage({
+        contactId: subscription.contactId ?? undefined,
+        phone: subscription.phone,
+        targetRole,
+      });
+    }
     return NextResponse.json({ success: true, subscription });
   } catch (error: unknown) {
     logger.error(

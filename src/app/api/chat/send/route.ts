@@ -3,6 +3,7 @@ import { recordChatMessage } from '@/lib/chat-store';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import { findFirstConnectedInstanceName } from '@/lib/repositories/chat-repository';
+import { advanceContactCrmStage } from '@/lib/crm-pipeline';
 
 const MEDIA_LABELS: Record<string, string> = {
   image: '[Imagem]',
@@ -47,10 +48,11 @@ async function sendAndRecordMedia(params: {
           type,
           params.message || ''
         );
+  const phone = extractPhoneFromJid(params.remoteJid);
   await recordChatMessage({
     instanceName: params.activeInstance,
     remoteJid: params.remoteJid,
-    phone: extractPhoneFromJid(params.remoteJid),
+    phone,
     fromMe: true,
     body: params.message || MEDIA_LABELS[type] || '[Mídia]',
     mediaUrl: params.mediaUrl,
@@ -58,6 +60,9 @@ async function sendAndRecordMedia(params: {
     mimeType: type === 'audio' ? 'audio/ogg' : null,
     messageId: sentMedia?.key?.id || sentMedia?.id || null,
   });
+  if (phone) {
+    await advanceContactCrmStage({ phone, targetRole: 'MESSAGE_SENT' });
+  }
   return NextResponse.json(sentMedia);
 }
 
@@ -88,14 +93,18 @@ async function sendAndRecordText(params: {
     quoted
   );
 
+  const phone = extractPhoneFromJid(params.remoteJid);
   await recordChatMessage({
     instanceName: params.activeInstance,
     remoteJid: params.remoteJid,
-    phone: extractPhoneFromJid(params.remoteJid),
+    phone,
     fromMe: true,
     body: params.message,
     messageId: data?.key?.id || data?.id || null,
   });
+  if (phone) {
+    await advanceContactCrmStage({ phone, targetRole: 'MESSAGE_SENT' });
+  }
 
   return NextResponse.json(data);
 }

@@ -2,8 +2,9 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { X } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
-import type { Contact } from '@/components/crm/crm-types';
+import type { Contact, FunnelQuickFilter } from '@/components/crm/crm-types';
 import { useCrmData } from '@/components/crm/useCrmData';
 import { CrmKpiHeader } from '@/components/crm/CrmKpiHeader';
 import { CrmToolbar } from '@/components/crm/CrmToolbar';
@@ -11,6 +12,42 @@ import { StageConfigPanel } from '@/components/crm/StageConfigPanel';
 import { KanbanBoard } from '@/components/crm/KanbanBoard';
 import { LeadDetailDrawer } from '@/components/crm/LeadDetailDrawer';
 import { NewLeadModal } from '@/components/crm/NewLeadModal';
+import { RemarketingModal } from '@/components/crm/RemarketingModal';
+
+function matchesQuickFilter(
+  c: Contact,
+  quickFilter: FunnelQuickFilter
+): boolean {
+  if (quickFilter === 'ALL') return true;
+  const s = c.crmSummary;
+  const sub = s?.subscription;
+
+  if (quickFilter === 'SIGNED_UP') return sub?.status === 'active';
+  if (quickFilter === 'TRIAL_ACTIVE') {
+    return Boolean(
+      sub &&
+      sub.status === 'trial' &&
+      new Date(sub.expiresAt).getTime() > Date.now()
+    );
+  }
+  if (quickFilter === 'TRIAL_EXPIRED') {
+    return Boolean(
+      sub &&
+      sub.status !== 'active' &&
+      (sub.status === 'expired' ||
+        new Date(sub.expiresAt).getTime() <= Date.now())
+    );
+  }
+  if (quickFilter === 'REPLIED') return s?.campaignStatus === 'REPLIED';
+  if (quickFilter === 'MESSAGE_SENT') {
+    return (
+      s?.campaignStatus === 'SENT' ||
+      s?.campaignStatus === 'DELIVERED' ||
+      s?.campaignStatus === 'READ'
+    );
+  }
+  return true;
+}
 
 export default function CrmPage() {
   const router = useRouter();
@@ -18,9 +55,14 @@ export default function CrmPage() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedTagFilter, setSelectedTagFilter] = useState('');
+  const [quickFilter, setQuickFilter] = useState<FunnelQuickFilter>('ALL');
   const [showConfig, setShowConfig] = useState(false);
   const [showNewLeadModal, setShowNewLeadModal] = useState(false);
   const [newLeadStageId, setNewLeadStageId] = useState<string | null>(null);
+  const [showRemarketingModal, setShowRemarketingModal] = useState(false);
+  const [remarketingStageId, setRemarketingStageId] = useState<string | null>(
+    null
+  );
   const [selectedLead, setSelectedLead] = useState<Contact | null>(null);
   const [selectedLeadStageId, setSelectedLeadStageId] = useState<string | null>(
     null
@@ -40,6 +82,7 @@ export default function CrmPage() {
   }, [crm.stages, crm.unassigned]);
 
   const filterContact = (c: Contact) => {
+    if (!matchesQuickFilter(c, quickFilter)) return false;
     if (selectedTagFilter && !c.tags.includes(selectedTagFilter)) return false;
     if (!searchTerm.trim()) return true;
     const q = searchTerm.toLowerCase();
@@ -47,7 +90,8 @@ export default function CrmPage() {
       (c.name || '').toLowerCase().includes(q) ||
       c.phone.includes(q) ||
       c.tags.some((t) => t.toLowerCase().includes(q)) ||
-      (c.notes || '').toLowerCase().includes(q)
+      (c.notes || '').toLowerCase().includes(q) ||
+      (c.crmSummary?.subscription?.username || '').toLowerCase().includes(q)
     );
   };
 
@@ -93,14 +137,26 @@ export default function CrmPage() {
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
       `}</style>
 
-      <CrmKpiHeader metrics={crm.metrics} />
+      <CrmKpiHeader
+        metrics={crm.metrics}
+        stages={crm.stages}
+        unassigned={crm.unassigned}
+      />
 
       <CrmToolbar
         searchTerm={searchTerm}
         onSearchChange={setSearchTerm}
         selectedTagFilter={selectedTagFilter}
         onTagFilterChange={setSelectedTagFilter}
+        quickFilter={quickFilter}
+        onQuickFilterChange={setQuickFilter}
         allTags={allTags}
+        isSyncing={crm.isSyncing}
+        onSyncPipeline={() => crm.syncPipeline({ mode: 'advance' })}
+        onOpenRemarketing={() => {
+          setRemarketingStageId(null);
+          setShowRemarketingModal(true);
+        }}
         onNewLead={() => {
           setNewLeadStageId(crm.stages[0]?.id || null);
           setShowNewLeadModal(true);
@@ -108,11 +164,46 @@ export default function CrmPage() {
         onToggleConfig={() => setShowConfig(!showConfig)}
       />
 
+      {crm.syncMessage && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0.6rem 1rem',
+            marginBottom: '1rem',
+            borderRadius: '10px',
+            background: 'rgba(59, 130, 246, 0.12)',
+            border: '1px solid rgba(59, 130, 246, 0.28)',
+            color: '#93c5fd',
+            fontSize: '0.82rem',
+          }}
+        >
+          <span>{crm.syncMessage}</span>
+          <button
+            type="button"
+            onClick={crm.clearSyncMessage}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#93c5fd',
+              cursor: 'pointer',
+            }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
       {showConfig && (
         <StageConfigPanel
           stages={crm.stages}
+          isSyncing={crm.isSyncing}
           onAddStage={crm.addStage}
           onDeleteStage={crm.deleteStage}
+          onApplyStandardFunnel={() =>
+            crm.syncPipeline({ mode: 'full', forceUpgrade: true })
+          }
           onClose={() => setShowConfig(false)}
         />
       )}
@@ -121,6 +212,7 @@ export default function CrmPage() {
         stages={crm.stages}
         unassigned={crm.unassigned}
         dragOverStageId={crm.dragOverStageId}
+        isSyncing={crm.isSyncing}
         filterContact={filterContact}
         onDragStart={crm.handleDragStart}
         onDragEnd={crm.handleDragEnd}
@@ -135,6 +227,14 @@ export default function CrmPage() {
         onQuickAddInStage={(stageId) => {
           setNewLeadStageId(stageId);
           setShowNewLeadModal(true);
+        }}
+        onQuickAdvance={(contactId, nextStageId) =>
+          crm.moveLeadToStage(contactId, nextStageId)
+        }
+        onAutoClassify={() => crm.syncPipeline({ mode: 'unassigned' })}
+        onRemarketingStage={(stageId) => {
+          setRemarketingStageId(stageId);
+          setShowRemarketingModal(true);
         }}
       />
 
@@ -162,6 +262,17 @@ export default function CrmPage() {
           onCreate={crm.quickAddLead}
         />
       )}
+
+      <RemarketingModal
+        isOpen={showRemarketingModal}
+        stages={crm.stages}
+        initialStageId={remarketingStageId}
+        onClose={() => {
+          setShowRemarketingModal(false);
+          setRemarketingStageId(null);
+        }}
+        onCampaignLaunched={crm.refreshCrm}
+      />
     </AppLayout>
   );
 }

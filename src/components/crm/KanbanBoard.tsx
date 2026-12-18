@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Plus } from 'lucide-react';
+import { Megaphone, Plus } from 'lucide-react';
 import { formatCurrency, type Contact, type Stage } from './crm-types';
 import { KanbanCard } from './KanbanCard';
 import { type ColumnActionHandlers, UnassignedColumn } from './KanbanColumns';
@@ -11,11 +11,13 @@ function StageColumnHeader({
   count,
   colValueSum,
   onQuickAdd,
+  onRemarketingStage,
 }: {
   stage: Stage;
   count: number;
   colValueSum: number;
   onQuickAdd: () => void;
+  onRemarketingStage?: () => void;
 }) {
   return (
     <div
@@ -26,7 +28,14 @@ function StageColumnHeader({
         marginBottom: '0.85rem',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          minWidth: 0,
+        }}
+      >
         <div
           style={{
             width: '10px',
@@ -34,16 +43,21 @@ function StageColumnHeader({
             borderRadius: '50%',
             backgroundColor: stage.color,
             boxShadow: `0 0 8px ${stage.color}80`,
+            flexShrink: 0,
           }}
         />
-        <div>
+        <div style={{ minWidth: 0 }}>
           <span
             style={{
               fontWeight: 600,
-              fontSize: '0.92rem',
+              fontSize: '0.9rem',
               color: 'white',
               display: 'block',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
             }}
+            title={stage.name}
           >
             {stage.name}
           </span>
@@ -59,7 +73,14 @@ function StageColumnHeader({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.35rem',
+          flexShrink: 0,
+        }}
+      >
         <span
           style={{
             fontSize: '0.72rem',
@@ -72,6 +93,25 @@ function StageColumnHeader({
         >
           {count}
         </span>
+        {onRemarketingStage && count > 0 && (
+          <button
+            type="button"
+            onClick={onRemarketingStage}
+            title={`Disparar remarketing para "${stage.name}"`}
+            style={{
+              background: 'rgba(249, 115, 22, 0.14)',
+              border: '1px solid rgba(249, 115, 22, 0.28)',
+              color: '#fb923c',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              padding: 4,
+              borderRadius: 6,
+            }}
+          >
+            <Megaphone size={13} />
+          </button>
+        )}
         <button
           type="button"
           onClick={onQuickAdd}
@@ -96,21 +136,30 @@ function StageColumnHeader({
 
 function StageColumn({
   stage,
+  nextStage,
   filteredContacts,
   isOver,
   onQuickAddInStage,
+  onRemarketingStage,
   handlers,
 }: {
   stage: Stage;
+  nextStage: { id: string; name: string } | null;
   filteredContacts: Contact[];
   isOver: boolean;
   onQuickAddInStage: (stageId: string) => void;
+  onRemarketingStage?: (stageId: string) => void;
   handlers: ColumnActionHandlers;
 }) {
   const colValueSum = filteredContacts.reduce(
     (acc, c) => acc + (Number(c.value) || 0),
     0
   );
+  const lowerName = stage.name.toLowerCase();
+  const showRemarketingBtn =
+    !lowerName.includes('assinou') &&
+    !lowerName.includes('ganho') &&
+    !lowerName.includes('perdido');
 
   return (
     <div
@@ -138,6 +187,11 @@ function StageColumn({
         count={filteredContacts.length}
         colValueSum={colValueSum}
         onQuickAdd={() => onQuickAddInStage(stage.id)}
+        onRemarketingStage={
+          showRemarketingBtn && onRemarketingStage
+            ? () => onRemarketingStage(stage.id)
+            : undefined
+        }
       />
 
       <div
@@ -157,10 +211,12 @@ function StageColumn({
             contact={contact}
             stageId={stage.id}
             stageColor={stage.color}
+            nextStage={nextStage}
             onDragStart={handlers.onDragStart}
             onDragEnd={handlers.onDragEnd}
             onSelect={handlers.onSelectLead}
             onOpenChat={handlers.onOpenChat}
+            onQuickAdvance={handlers.onQuickAdvance}
           />
         ))}
         {filteredContacts.length === 0 && (
@@ -186,6 +242,7 @@ export function KanbanBoard({
   stages,
   unassigned,
   dragOverStageId,
+  isSyncing,
   filterContact,
   onDragStart,
   onDragEnd,
@@ -195,10 +252,14 @@ export function KanbanBoard({
   onSelectLead,
   onOpenChat,
   onQuickAddInStage,
+  onQuickAdvance,
+  onAutoClassify,
+  onRemarketingStage,
 }: {
   stages: Stage[];
   unassigned: Contact[];
   dragOverStageId: string | null;
+  isSyncing?: boolean;
   filterContact: (c: Contact) => boolean;
   onDragStart: (e: React.DragEvent, contactId: string) => void;
   onDragEnd: () => void;
@@ -208,6 +269,9 @@ export function KanbanBoard({
   onSelectLead: (contact: Contact, stageId: string | null) => void;
   onOpenChat: (phone: string) => void;
   onQuickAddInStage: (stageId: string) => void;
+  onQuickAdvance?: (contactId: string, nextStageId: string) => void;
+  onAutoClassify?: () => void;
+  onRemarketingStage?: (stageId: string) => void;
 }) {
   const handlers: ColumnActionHandlers = {
     onDragStart,
@@ -217,37 +281,57 @@ export function KanbanBoard({
     onDrop,
     onSelectLead,
     onOpenChat,
+    onQuickAdvance,
   };
+
+  const showUnassigned =
+    unassigned.length > 0 || dragOverStageId === 'unassigned';
 
   return (
     <div
       className="custom-scrollbar"
       style={{
         display: 'flex',
-        gap: '1.25rem',
+        gap: '1.15rem',
         overflowX: 'auto',
         paddingBottom: '1.5rem',
         alignItems: 'flex-start',
         minHeight: '68vh',
       }}
     >
-      <UnassignedColumn
-        unassigned={unassigned}
-        filtered={unassigned.filter(filterContact)}
-        isOver={dragOverStageId === 'unassigned'}
-        handlers={handlers}
-      />
-
-      {stages.map((stage) => (
-        <StageColumn
-          key={stage.id}
-          stage={stage}
-          filteredContacts={stage.contacts.filter(filterContact)}
-          isOver={dragOverStageId === stage.id}
-          onQuickAddInStage={onQuickAddInStage}
+      {showUnassigned && (
+        <UnassignedColumn
+          unassigned={unassigned}
+          filtered={unassigned.filter(filterContact)}
+          firstStage={
+            stages[0] ? { id: stages[0].id, name: stages[0].name } : null
+          }
+          isOver={dragOverStageId === 'unassigned'}
+          isSyncing={isSyncing}
+          onAutoClassify={onAutoClassify}
           handlers={handlers}
         />
-      ))}
+      )}
+
+      {stages.map((stage, idx) => {
+        const candidateNext = stages[idx + 1];
+        const nextStage =
+          candidateNext && !candidateNext.name.toLowerCase().includes('perdido')
+            ? { id: candidateNext.id, name: candidateNext.name }
+            : null;
+        return (
+          <StageColumn
+            key={stage.id}
+            stage={stage}
+            nextStage={nextStage}
+            filteredContacts={stage.contacts.filter(filterContact)}
+            isOver={dragOverStageId === stage.id}
+            onQuickAddInStage={onQuickAddInStage}
+            onRemarketingStage={onRemarketingStage}
+            handlers={handlers}
+          />
+        );
+      })}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   moveContactBetweenStages,
   persistStageMove,
   postCrmContactAction,
+  syncCrmPipelineRequest,
   toLogError,
 } from './crm-helpers';
 import type { Contact, PipelineMetrics, Stage } from './crm-types';
@@ -51,6 +52,8 @@ export function useCrmData() {
     unassignedCount: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [draggedContactId, setDraggedContactId] = useState<string | null>(null);
   const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
   const isDraggingRef = useRef(false);
@@ -170,20 +173,72 @@ export function useCrmData() {
 
   const deleteStage = (id: string) => deleteCrmStage(id, fetchCrmData);
 
+  const moveLeadToStage = async (
+    contactId: string,
+    targetStageId: string | null
+  ) => {
+    const moved = moveContactBetweenStages({
+      stages,
+      unassigned,
+      contactId,
+      targetStageId,
+    });
+    if (moved) {
+      setStages(moved.updatedStages);
+      setUnassigned(moved.updatedUnassigned);
+    }
+    await persistStageMove({
+      contactId,
+      targetStageId,
+      onSettled: fetchCrmData,
+    });
+  };
+
+  const syncPipeline = async (options?: {
+    mode?: 'unassigned' | 'advance' | 'full';
+    forceUpgrade?: boolean;
+  }) => {
+    setIsSyncing(true);
+    setSyncMessage(null);
+    try {
+      const res = await syncCrmPipelineRequest(options || {});
+      if (res.ok) {
+        await fetchCrmData();
+        const updated = res.stats?.updated ?? 0;
+        const checked = res.stats?.checked ?? 0;
+        setSyncMessage(
+          updated > 0
+            ? `${updated} de ${checked} leads organizados nas fases do funil.`
+            : `Funil atualizado (${checked} leads verificados).`
+        );
+      } else {
+        setSyncMessage(res.message || 'Falha ao sincronizar.');
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   return {
     stages,
     unassigned,
     metrics,
     loading,
+    isSyncing,
+    syncMessage,
+    clearSyncMessage: () => setSyncMessage(null),
     dragOverStageId,
+    refreshCrm: () => fetchCrmData(),
     handleDragStart,
     handleDragEnd,
     handleDragOver,
     handleDragLeave,
     handleDrop,
+    moveLeadToStage,
     saveLeadDetails,
     quickAddLead,
     addStage,
     deleteStage,
+    syncPipeline,
   };
 }

@@ -32,6 +32,10 @@ import {
   handleQrTimeoutOrLogoutEvent,
 } from '@/lib/webhook/status-event-handlers';
 import { firstNonEmpty } from '@/lib/webhook/types';
+import {
+  advanceContactCrmStage,
+  getDefaultNewLeadStageId,
+} from '@/lib/crm-pipeline';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -608,12 +612,14 @@ export async function POST(request: Request) {
 
               if (!contact) {
                 if (!isLocalSender) {
+                  const defaultStageId = await getDefaultNewLeadStageId();
                   await prisma.contact.create({
                     data: {
                       phone,
                       name: validName,
                       companyId: assignedCompanyId,
                       preferredInstanceName: instanceName || null,
+                      stageId: defaultStageId,
                       tags: ['inbound', 'whatsapp'],
                     },
                   });
@@ -870,6 +876,7 @@ export async function POST(request: Request) {
                   console.log(
                     `[Webhook] Opt-out automático registrado para ${phone} (palavra-chave: "${messageText}")`
                   );
+                  await advanceContactCrmStage({ phone, targetRole: 'LOST' });
                 } catch (optErr: any) {
                   console.error(
                     `[Webhook] Erro ao registrar opt-out para ${phone}:`,
@@ -877,6 +884,7 @@ export async function POST(request: Request) {
                   );
                 }
               } else {
+                await advanceContactCrmStage({ phone, targetRole: 'REPLIED' });
                 // ── Detecção de Resposta a Mensagem Prévia (Hook Anti-Bloqueio) ──────
                 let hookHandled = false;
 

@@ -1,5 +1,9 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import {
+  advanceContactCrmStage,
+  getDefaultNewLeadStageId,
+} from '@/lib/crm-pipeline';
 
 export const SUBSCRIPTION_CONTACT_INCLUDE = {
   contact: {
@@ -108,11 +112,13 @@ export async function upsertContactForSubscription(params: {
   }
 
   const fallbackCompanyId = await resolveDefaultCompanyId(params.companyId);
+  const defaultStageId = await getDefaultNewLeadStageId();
   const created = await prisma.contact.create({
     data: {
       phone: normalizeBrPhone(params.phone),
       name: trimmedName,
       companyId: fallbackCompanyId,
+      ...(defaultStageId ? { stageId: defaultStageId } : {}),
       ...(trimmedPreferred ? { preferredInstanceName: trimmedPreferred } : {}),
     },
     select: { id: true },
@@ -165,7 +171,7 @@ export async function createSubscriptionRecord(data: {
       ? data.preferredInstanceName.trim()
       : null;
 
-  return prisma.subscription.create({
+  const createdSub = await prisma.subscription.create({
     data: {
       contactId,
       phone: normalizeBrPhone(data.phone),
@@ -180,6 +186,20 @@ export async function createSubscriptionRecord(data: {
     },
     include: SUBSCRIPTION_CONTACT_INCLUDE,
   });
+
+  const targetRole =
+    data.status === 'active'
+      ? 'SIGNED_UP'
+      : data.status === 'expired'
+        ? 'RECOVERY_REMARKETING'
+        : 'TRIAL_GENERATED';
+  await advanceContactCrmStage({
+    contactId,
+    phone: data.phone,
+    targetRole,
+  });
+
+  return createdSub;
 }
 
 export async function findSubscriptionById(id: string) {

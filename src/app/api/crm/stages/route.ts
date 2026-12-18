@@ -5,6 +5,10 @@ import { computePipelineMetrics } from '@/lib/crm-metrics';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import {
+  ensureStandardCrmStages,
+  syncCrmPipelineLeads,
+} from '@/lib/crm-pipeline';
+import {
   deleteCrmStageRecord,
   getCrmStagesAndUnassigned,
   moveCrmContactStage,
@@ -77,7 +81,7 @@ export async function GET() {
       contactWhere.companyId = user.companyId || '__none__';
     }
 
-    const { stages, unassignedContacts } =
+    const { stages, unassignedContacts, unassignedTotal } =
       await getCrmStagesAndUnassigned(contactWhere);
     const metrics = computePipelineMetrics(stages, unassignedContacts);
 
@@ -85,6 +89,7 @@ export async function GET() {
       success: true,
       stages,
       unassignedContacts,
+      unassignedTotal,
       metrics,
     });
   } catch (error: unknown) {
@@ -207,6 +212,20 @@ async function handleReorderStagesAction(body: unknown): Promise<NextResponse> {
   return NextResponse.json({ success: true });
 }
 
+async function handleSyncPipelineAction(
+  body: { mode?: string; forceUpgrade?: boolean },
+  user: { role: string; companyId: string | null }
+): Promise<NextResponse> {
+  if (body.forceUpgrade) {
+    await ensureStandardCrmStages({ forceUpgrade: true });
+  }
+  const mode =
+    body.mode === 'full' || body.mode === 'unassigned' ? body.mode : 'advance';
+  const companyId = user.role !== 'ADMIN' ? user.companyId || null : null;
+  const stats = await syncCrmPipelineLeads({ mode, companyId });
+  return NextResponse.json({ success: true, stats });
+}
+
 export async function POST(request: Request) {
   try {
     const user = await getSessionUser();
@@ -214,7 +233,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const body = (await request.json()) as { action?: string };
+    const body = (await request.json()) as {
+      action?: string;
+      mode?: string;
+      forceUpgrade?: boolean;
+    };
     if (body.action === 'MOVE') return handleMoveAction(body);
     if (body.action === 'UPDATE_CONTACT') {
       return handleUpdateContactAction(body);
@@ -224,6 +247,15 @@ export async function POST(request: Request) {
     }
     if (body.action === 'REORDER_STAGES') {
       return handleReorderStagesAction(body);
+    }
+    if (body.action === 'SYNC_PIPELINE') {
+      return handleSyncPipelineAction(body, user);
+    }
+    if (body.action === 'APPLY_STANDARD_FUNNEL') {
+      return handleSyncPipelineAction(
+        { mode: body.mode || 'advance', forceUpgrade: true },
+        user
+      );
     }
 
     const result = stageSchema.safeParse(body);

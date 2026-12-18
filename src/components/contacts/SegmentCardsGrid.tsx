@@ -2,6 +2,7 @@ import React from 'react';
 import { Trash2, Folder, Tag, Activity } from 'lucide-react';
 import type {
   SegmentEngagementLevel,
+  SegmentFunnelPreset,
   SegmentGroupOption,
 } from './CreateSegmentModal';
 
@@ -14,8 +15,27 @@ export interface SegmentItem {
     tags?: string[];
     excludedTags?: string[];
     engagement?: SegmentEngagementLevel;
+    funnelPreset?: SegmentFunnelPreset;
+    stageIds?: string[];
+    excludeActiveSubscribers?: boolean;
   };
   createdAt: string;
+}
+
+function getFunnelPresetLabel(preset?: string): string | null {
+  switch (preset) {
+    case 'TRIAL_EXPIRED':
+    case 'RECOVERY':
+      return 'Recuperação (Testes vencidos)';
+    case 'TRIAL_ACTIVE':
+      return 'Em teste ativo';
+    case 'REPLIED_NO_TRIAL':
+      return 'Responderam sem gerar teste';
+    case 'SENT_NO_REPLY':
+      return 'Receberam e não responderam';
+    default:
+      return null;
+  }
 }
 
 function getEngagementLabel(lvl?: string): string {
@@ -215,6 +235,20 @@ export function SegmentCardsGrid({
                   <Activity size={14} style={{ color: '#3b82f6' }} />
                   <span>Engajamento: {getEngagementLabel(f.engagement)}</span>
                 </div>
+
+                {getFunnelPresetLabel(f.funnelPreset) && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      color: '#fb923c',
+                    }}
+                  >
+                    <Activity size={14} style={{ color: '#f97316' }} />
+                    <span>Funil: {getFunnelPresetLabel(f.funnelPreset)}</span>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -1,3 +1,33 @@
+export interface CrmSubscriptionSummary {
+  id: string;
+  status: string;
+  panel: string;
+  username: string;
+  planName: string | null;
+  expiresAt: string;
+  payUrl: string | null;
+  expiryNoticeSentAt: string | null;
+  feedbackSentAt: string | null;
+}
+
+export interface CrmContactSummary {
+  campaignStatus: 'NONE' | 'SENT' | 'DELIVERED' | 'READ' | 'REPLIED';
+  lastCampaignName: string | null;
+  lastSentAt: string | null;
+  lastRepliedAt: string | null;
+  lastInboundText: string | null;
+  lastInboundAt: string | null;
+  subscription: CrmSubscriptionSummary | null;
+}
+
+export type FunnelQuickFilter =
+  | 'ALL'
+  | 'MESSAGE_SENT'
+  | 'REPLIED'
+  | 'TRIAL_ACTIVE'
+  | 'TRIAL_EXPIRED'
+  | 'SIGNED_UP';
+
 export interface Contact {
   id: string;
   name: string | null;
@@ -6,10 +36,12 @@ export interface Contact {
   value?: number | null;
   notes?: string | null;
   optOut?: boolean;
+  preferredInstanceName?: string | null;
   createdAt?: string;
   updatedAt?: string;
   group?: { id: string; name: string } | null;
   company?: { id: string; name: string } | null;
+  crmSummary?: CrmContactSummary;
 }
 
 export interface Stage {

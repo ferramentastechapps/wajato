@@ -27,6 +27,7 @@ import {
 } from './chatbot/company-and-rules';
 import { runChatbotAiResponse } from './chatbot/ai-response-pipeline';
 import { enrichInboundTextWithMedia } from './chatbot/media-understanding';
+import { advanceContactCrmStage } from './crm-pipeline';
 
 export {
   setChatbotCooldown,
@@ -105,6 +106,11 @@ async function handleOptedOutContact(params: {
       data: { optOut: false, optOutAt: null },
     });
     await removeTagFromContact(phone, 'opt-out');
+    await advanceContactCrmStage({
+      phone,
+      targetRole: 'REPLIED',
+      force: true,
+    });
 
     const company = await resolveCompany(
       contactRecord,

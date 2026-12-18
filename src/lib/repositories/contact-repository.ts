@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { getDefaultNewLeadStageId } from '@/lib/crm-pipeline';
 
 export interface UpsertSingleContactInput {
   cleanPhone: string;
@@ -110,10 +111,14 @@ function buildContactCreateData(input: UpsertSingleContactInput) {
 export async function upsertSingleContactRecord(
   input: UpsertSingleContactInput
 ) {
+  const createStageId =
+    input.stageId !== undefined
+      ? input.stageId || null
+      : await getDefaultNewLeadStageId();
   return prisma.contact.upsert({
     where: { phone: input.cleanPhone },
     update: buildContactUpdateData(input),
-    create: buildContactCreateData(input),
+    create: buildContactCreateData({ ...input, stageId: createStageId }),
     include: {
       stage: { select: { id: true, name: true, color: true } },
       group: { select: { id: true, name: true } },

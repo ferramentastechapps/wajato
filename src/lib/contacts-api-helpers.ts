@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { evolutionApi } from '@/lib/evolution';
+import { getDefaultNewLeadStageId } from '@/lib/crm-pipeline';
 
 interface SessionUserScope {
   role: string;
@@ -144,10 +145,15 @@ export async function importContactsBatch(
     ).map((c) => c.phone)
   );
 
+  const defaultStageId = await getDefaultNewLeadStageId();
+
   // Só cria contatos novos (não existentes)
-  const newContacts = formattedContacts.filter(
-    (c) => !existingPhones.has(c.phone)
-  );
+  const newContacts = formattedContacts
+    .filter((c) => !existingPhones.has(c.phone))
+    .map((c) => ({
+      ...c,
+      ...(defaultStageId ? { stageId: defaultStageId } : {}),
+    }));
 
   return prisma.contact.createMany({
     data: newContacts,

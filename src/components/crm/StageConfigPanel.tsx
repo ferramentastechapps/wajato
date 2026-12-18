@@ -182,13 +182,17 @@ function StageListCard({
 
 export function StageConfigPanel({
   stages,
+  isSyncing,
   onAddStage,
   onDeleteStage,
+  onApplyStandardFunnel,
   onClose,
 }: {
   stages: Stage[];
+  isSyncing?: boolean;
   onAddStage: (name: string, color: string, order: number) => Promise<boolean>;
   onDeleteStage: (id: string) => Promise<void>;
+  onApplyStandardFunnel?: () => Promise<void>;
   onClose: () => void;
 }) {
   return (
@@ -205,6 +209,8 @@ export function StageConfigPanel({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
+          gap: '0.75rem',
+          flexWrap: 'wrap',
           marginBottom: '1rem',
         }}
       >
@@ -221,11 +227,30 @@ export function StageConfigPanel({
           <Columns size={18} color="var(--primary)" />
           Configuração das Colunas do Funil Comercial
         </h3>
-        <X
-          size={18}
-          style={{ cursor: 'pointer', color: '#9ca3af' }}
-          onClick={onClose}
-        />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          {onApplyStandardFunnel && (
+            <button
+              type="button"
+              disabled={isSyncing}
+              onClick={onApplyStandardFunnel}
+              className="btn btn-secondary"
+              style={{
+                fontSize: '0.76rem',
+                padding: '0.38rem 0.75rem',
+                borderColor: 'rgba(16, 185, 129, 0.35)',
+                color: '#34d399',
+              }}
+            >
+              Aplicar Funil Automático (Mensagens → Resposta → Teste →
+              Recuperação → Assinatura)
+            </button>
+          )}
+          <X
+            size={18}
+            style={{ cursor: 'pointer', color: '#9ca3af' }}
+            onClick={onClose}
+          />
+        </div>
       </div>
 
       <div

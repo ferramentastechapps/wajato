@@ -8,6 +8,7 @@ import {
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
 import { recordMessageLogHookTracking } from '../lib/message-log-tracking';
+import { advanceContactCrmStage } from '../lib/crm-pipeline';
 import {
   checkAndUpdateCampaignStatus,
   computeBatchAwareNextDelayMs,
@@ -69,6 +70,7 @@ export async function handlePreflightWhatsAppCheck(params: {
       where: { id: contactId },
       data: { tags: updatedTags, optOut: true, optOutAt: new Date() },
     });
+    await advanceContactCrmStage({ contactId, phone, targetRole: 'LOST' });
 
     await prisma.messageLog.update({
       where: { id: messageLogId },
@@ -313,6 +315,7 @@ export async function processAntiBanHookStep(params: {
     hookVariantIndex: chosenHook.hookVariantIndex,
     hookVariantText: chosenHook.rawTemplateText,
   });
+  await advanceContactCrmStage({ phone, targetRole: 'MESSAGE_SENT' });
 
   return handleHookFollowUpTiming({
     hookMode: template.hookMode,

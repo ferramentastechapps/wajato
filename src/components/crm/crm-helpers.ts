@@ -138,6 +138,41 @@ export async function createCrmStage({
   return false;
 }
 
+export async function syncCrmPipelineRequest({
+  mode = 'advance',
+  forceUpgrade = false,
+}: {
+  mode?: 'unassigned' | 'advance' | 'full';
+  forceUpgrade?: boolean;
+}): Promise<{
+  ok: boolean;
+  stats?: { checked: number; updated: number };
+  message?: string;
+}> {
+  try {
+    const response = await fetch('/api/crm/stages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: forceUpgrade ? 'APPLY_STANDARD_FUNNEL' : 'SYNC_PIPELINE',
+        mode,
+        forceUpgrade,
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      return {
+        ok: false,
+        message: data.message || 'Erro ao sincronizar funil.',
+      };
+    }
+    return { ok: true, stats: data.stats };
+  } catch (err) {
+    logger.error('Erro ao sincronizar funil:', toLogError(err));
+    return { ok: false, message: 'Erro de conexão ao sincronizar funil.' };
+  }
+}
+
 export async function deleteCrmStage(
   id: string,
   onSuccess: () => void

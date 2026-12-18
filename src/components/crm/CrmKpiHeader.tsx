@@ -1,12 +1,13 @@
 'use client';
 
 import React from 'react';
-import { Award, DollarSign, Inbox, TrendingUp } from 'lucide-react';
-import { formatCurrency, type PipelineMetrics } from './crm-types';
+import { Award, Clock, Sparkles, TrendingUp } from 'lucide-react';
+import { formatCurrency, type PipelineMetrics, type Stage } from './crm-types';
 
 function KpiStatCard({
   label,
   value,
+  sublabel,
   valueColor,
   rgb,
   iconColor,
@@ -14,6 +15,7 @@ function KpiStatCard({
 }: {
   label: string;
   value: React.ReactNode;
+  sublabel?: string;
   valueColor: string;
   rgb: string;
   iconColor: string;
@@ -23,18 +25,18 @@ function KpiStatCard({
     <div
       className="card-glass"
       style={{
-        padding: '1rem 1.25rem',
+        padding: '0.95rem 1.15rem',
         display: 'flex',
         alignItems: 'center',
-        gap: '1rem',
+        gap: '0.9rem',
         background: `linear-gradient(135deg, rgba(${rgb},0.08) 0%, rgba(255,255,255,0.02) 100%)`,
         border: `1px solid rgba(${rgb},0.2)`,
       }}
     >
       <div
         style={{
-          width: 44,
-          height: 44,
+          width: 42,
+          height: 42,
           borderRadius: 12,
           background: `rgba(${rgb},0.15)`,
           color: iconColor,
@@ -46,10 +48,10 @@ function KpiStatCard({
       >
         {icon}
       </div>
-      <div>
+      <div style={{ minWidth: 0 }}>
         <div
           style={{
-            fontSize: '0.72rem',
+            fontSize: '0.7rem',
             color: '#9ca3af',
             fontWeight: 600,
             textTransform: 'uppercase',
@@ -58,47 +60,98 @@ function KpiStatCard({
         >
           {label}
         </div>
-        <div style={{ fontSize: '1.4rem', fontWeight: 700, color: valueColor }}>
+        <div
+          style={{ fontSize: '1.32rem', fontWeight: 700, color: valueColor }}
+        >
           {value}
         </div>
+        {sublabel && (
+          <div style={{ fontSize: '0.68rem', color: '#9ca3af' }}>
+            {sublabel}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export function CrmKpiHeader({ metrics }: { metrics: PipelineMetrics }) {
+export function CrmKpiHeader({
+  metrics,
+  stages = [],
+  unassigned = [],
+}: {
+  metrics: PipelineMetrics;
+  stages?: Stage[];
+  unassigned?: Stage['contacts'];
+}) {
+  const allContacts = [...stages.flatMap((s) => s.contacts), ...unassigned];
+  let repliedCount = 0;
+  let trialActiveCount = 0;
+  let recoveryCount = 0;
+  let signedUpCount = 0;
+
+  for (const c of allContacts) {
+    const summary = c.crmSummary;
+    const sub = summary?.subscription;
+    if (sub?.status === 'active') {
+      signedUpCount++;
+    } else if (sub) {
+      const isExpired =
+        sub.status === 'expired' ||
+        new Date(sub.expiresAt).getTime() <= Date.now();
+      if (isExpired) recoveryCount++;
+      else trialActiveCount++;
+    }
+    if (summary?.campaignStatus === 'REPLIED') repliedCount++;
+  }
+
+  const effectiveWonCount = Math.max(metrics.wonCount, signedUpCount);
+
   const items = [
     {
       label: 'Leads no Funil',
       value: metrics.totalLeads,
+      sublabel:
+        metrics.unassignedCount > 0
+          ? `${metrics.unassignedCount} sem estágio`
+          : `${repliedCount} responderam`,
       valueColor: 'white',
       rgb: '59,130,246',
       iconColor: '#60a5fa',
-      icon: <TrendingUp size={22} />,
+      icon: <TrendingUp size={21} />,
     },
     {
-      label: 'Pipeline Total',
-      value: formatCurrency(metrics.totalPipelineValue),
-      valueColor: '#3b82f6',
-      rgb: '59,130,246',
-      iconColor: '#3b82f6',
-      icon: <DollarSign size={22} />,
+      label: 'Em Teste / Responderam',
+      value: trialActiveCount,
+      sublabel: `${repliedCount} responderam no chat`,
+      valueColor: '#c4b5fd',
+      rgb: '139,92,246',
+      iconColor: '#a78bfa',
+      icon: <Sparkles size={21} />,
     },
     {
-      label: `Fechados / Ganhos (${metrics.wonCount})`,
-      value: formatCurrency(metrics.totalWonValue),
-      valueColor: '#fbbf24',
-      rgb: '245,158,11',
-      iconColor: '#fbbf24',
-      icon: <Award size={22} />,
+      label: 'Recuperação / Vencidos',
+      value: recoveryCount,
+      sublabel: 'Prontos para remarketing',
+      valueColor: '#fb923c',
+      rgb: '249,115,22',
+      iconColor: '#f97316',
+      icon: <Clock size={21} />,
     },
     {
-      label: 'Novos Sem Estágio',
-      value: metrics.unassignedCount,
-      valueColor: 'white',
-      rgb: '168,85,247',
-      iconColor: '#c084fc',
-      icon: <Inbox size={22} />,
+      label: `Assinaram / Ganhos (${effectiveWonCount})`,
+      value:
+        metrics.totalWonValue > 0
+          ? formatCurrency(metrics.totalWonValue)
+          : `${effectiveWonCount} ativos`,
+      sublabel:
+        metrics.totalPipelineValue > 0
+          ? `Pipeline: ${formatCurrency(metrics.totalPipelineValue)}`
+          : 'Conversão automática',
+      valueColor: '#34d399',
+      rgb: '16,185,129',
+      iconColor: '#10b981',
+      icon: <Award size={21} />,
     },
   ];
 
@@ -108,7 +161,7 @@ export function CrmKpiHeader({ metrics }: { metrics: PipelineMetrics }) {
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
         gap: '1rem',
-        marginBottom: '1.5rem',
+        marginBottom: '1.25rem',
         animation: 'fadeIn 0.25s ease',
       }}
     >

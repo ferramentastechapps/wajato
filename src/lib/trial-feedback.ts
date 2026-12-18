@@ -2,6 +2,7 @@ import { evolutionApi } from './evolution';
 import { logger } from './logger';
 import { prisma } from './prisma';
 import { buildTrialFeedbackMessage } from './trial-alerts-messages';
+import { advanceContactCrmStage } from './crm-pipeline';
 import {
   buildPhoneKeyCandidates,
   pickTrialFeedbackInstance,
@@ -254,6 +255,10 @@ async function sendClaimedTrialFeedback(params: {
       phone,
       buildTrialFeedbackMessage(contactName)
     );
+    await advanceContactCrmStage({
+      phone,
+      targetRole: 'RECOVERY_REMARKETING',
+    });
     logger.info('[TrialFeedback] Feedback pós-teste enviado', {
       subscriptionId: subId,
       username,

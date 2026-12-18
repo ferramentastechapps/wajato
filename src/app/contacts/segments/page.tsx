@@ -6,6 +6,7 @@ import AppLayout from '@/components/layout/AppLayout';
 import {
   CreateSegmentModal,
   type SegmentEngagementLevel,
+  type SegmentFunnelPreset,
   type SegmentGroupOption,
 } from '@/components/contacts/CreateSegmentModal';
 import {
@@ -27,6 +28,9 @@ export default function SegmentsPage() {
   const [tagsInput, setTagsInput] = useState('');
   const [excludedTagsInput, setExcludedTagsInput] = useState('');
   const [engagement, setEngagement] = useState<SegmentEngagementLevel>('ALL');
+  const [funnelPreset, setFunnelPreset] = useState<SegmentFunnelPreset>('ALL');
+  const [excludeActiveSubscribers, setExcludeActiveSubscribers] =
+    useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   const fetchSegmentsAndGroups = async () => {
@@ -61,6 +65,8 @@ export default function SegmentsPage() {
     setTagsInput('');
     setExcludedTagsInput('');
     setEngagement('ALL');
+    setFunnelPreset('ALL');
+    setExcludeActiveSubscribers(true);
     setErrorMsg('');
     setShowAddSegment(true);
   };
@@ -100,6 +106,9 @@ export default function SegmentsPage() {
             tags,
             excludedTags,
             engagement,
+            funnelPreset,
+            excludeActiveSubscribers,
+            excludeOptOut: excludeActiveSubscribers,
           },
         }),
       });
@@ -220,6 +229,10 @@ export default function SegmentsPage() {
         onExcludedTagsInputChange={setExcludedTagsInput}
         engagement={engagement}
         onEngagementChange={setEngagement}
+        funnelPreset={funnelPreset}
+        onFunnelPresetChange={setFunnelPreset}
+        excludeActiveSubscribers={excludeActiveSubscribers}
+        onExcludeActiveSubscribersChange={setExcludeActiveSubscribers}
         errorMsg={errorMsg}
         isSubmitting={isSubmitting}
       />

@@ -3,6 +3,7 @@ import { evolutionApi } from './evolution';
 import { logger } from './logger';
 import { sendSystemAlert } from './system-alert';
 import { pickInstanceWithFallback } from './subscriptions-warnings';
+import { advanceContactCrmStage } from './crm-pipeline';
 import {
   buildTrialEndingSoonMessage,
   buildTrialExpiredMessage,
@@ -146,6 +147,12 @@ async function dispatchTrialAlertMessage(params: {
 
   try {
     await evolutionApi.sendTextMessage(instanceName, phone, message);
+    if (field === 'expiryNoticeSentAt') {
+      await advanceContactCrmStage({
+        phone,
+        targetRole: 'RECOVERY_REMARKETING',
+      });
+    }
     logger.info('[TrialAlerts] Alerta de teste enviado', {
       type: field === 'alertSentAt' ? 'ending_soon' : 'expired',
       username: sub.username,

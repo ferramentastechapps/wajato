@@ -1,6 +1,7 @@
 import { prisma } from './prisma';
 import { logger } from './logger';
 import { evolutionApi } from './evolution';
+import { advanceContactCrmStage } from './crm-pipeline';
 import {
   pickInstanceWithFallback,
   runExpiryWarnings,
@@ -128,6 +129,11 @@ export async function recordTrialSubscription(
     }
 
     await upsertTrialSubscriptionRecord(input, normPhone, expiresAt);
+    await advanceContactCrmStage({
+      contactId: input.contactId ?? undefined,
+      phone: normPhone,
+      targetRole: 'TRIAL_GENERATED',
+    });
   } catch (error: unknown) {
     logger.error(
       '[Assinaturas] Erro ao registrar teste como assinatura',
@@ -305,6 +311,11 @@ export async function recordPaidRenewal(
       input,
       finalUsername
     );
+    await advanceContactCrmStage({
+      contactId: existing.contact?.id ?? undefined,
+      phone: existing.phone,
+      targetRole: 'SIGNED_UP',
+    });
 
     if (input.sendConfirmation === false) return 'updated';
 
@@ -343,6 +354,11 @@ export async function recordExpiredFromSigma(username: string): Promise<void> {
     await prisma.subscription.update({
       where: { id: existing.id },
       data: { status: 'expired' },
+    });
+    await advanceContactCrmStage({
+      contactId: existing.contactId ?? undefined,
+      phone: existing.phone,
+      targetRole: 'RECOVERY_REMARKETING',
     });
     logger.info(
       '[Assinaturas] Assinatura marcada como vencida pelo webhook do Sigma',

@@ -1,5 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import {
+  ensureStandardCrmStages,
+  syncCrmPipelineLeads,
+} from '@/lib/crm-pipeline';
+import { enrichCrmContacts } from '@/lib/crm-enrichment';
 
 const CRM_CONTACT_SELECT = {
   id: true,
@@ -16,18 +21,11 @@ const CRM_CONTACT_SELECT = {
   company: { select: { id: true, name: true } },
 } as const;
 
-const DEFAULT_STAGES = [
-  { name: 'Novos Leads', color: '#3b82f6', order: 0 },
-  { name: 'Primeiro Contato', color: '#f59e0b', order: 1 },
-  { name: 'Apresentação', color: '#a78bfa', order: 2 },
-  { name: 'Negociação', color: '#6366f1', order: 3 },
-  { name: 'Fechado / Ganho', color: '#10b981', order: 4 },
-  { name: 'Perdido', color: '#ef4444', order: 5 },
-];
-
 export async function getCrmStagesAndUnassigned(
   contactWhere: Prisma.ContactWhereInput
 ) {
+  await ensureStandardCrmStages();
+
   const queryStages = () =>
     prisma.crmStage.findMany({
       orderBy: { order: 'asc' },
@@ -41,21 +39,48 @@ export async function getCrmStagesAndUnassigned(
     });
 
   let stages = await queryStages();
-  if (stages.length === 0) {
-    for (const ds of DEFAULT_STAGES) {
-      await prisma.crmStage.create({ data: ds });
-    }
+  let unassignedTotal = await prisma.contact.count({
+    where: { stageId: null, ...contactWhere },
+  });
+
+  const totalAssigned = stages.reduce((sum, s) => sum + s.contacts.length, 0);
+  if (totalAssigned <= 5 && unassignedTotal >= 5) {
+    const companyFilter =
+      typeof contactWhere.companyId === 'string' &&
+      contactWhere.companyId !== '__none__'
+        ? contactWhere.companyId
+        : undefined;
+    await syncCrmPipelineLeads({ mode: 'advance', companyId: companyFilter });
     stages = await queryStages();
+    unassignedTotal = await prisma.contact.count({
+      where: { stageId: null, ...contactWhere },
+    });
   }
 
   const unassignedContacts = await prisma.contact.findMany({
     where: { stageId: null, ...contactWhere },
     select: CRM_CONTACT_SELECT,
     orderBy: { createdAt: 'desc' },
-    take: 100,
+    take: 250,
   });
 
-  return { stages, unassignedContacts };
+  const allContacts = [
+    ...stages.flatMap((s) => s.contacts),
+    ...unassignedContacts,
+  ];
+  const enrichedAll = await enrichCrmContacts(allContacts);
+  const enrichedById = new Map(enrichedAll.map((c) => [c.id, c]));
+
+  return {
+    stages: stages.map((st) => ({
+      ...st,
+      contacts: st.contacts.map((c) => enrichedById.get(c.id) ?? c),
+    })),
+    unassignedContacts: unassignedContacts.map(
+      (c) => enrichedById.get(c.id) ?? c
+    ),
+    unassignedTotal,
+  };
 }
 
 export async function moveCrmContactStage(

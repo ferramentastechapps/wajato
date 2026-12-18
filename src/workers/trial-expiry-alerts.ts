@@ -5,6 +5,7 @@
 import { logger } from '../lib/logger';
 import { runTrialExpiryAlerts } from '../lib/trial-alerts';
 import { enqueuePendingTrialFeedbacks } from '../lib/trial-feedback';
+import { syncExpiredTrialsToRecovery } from '../lib/crm-pipeline';
 
 const TRIAL_ALERT_POLL_MS = 2 * 60 * 1000;
 
@@ -16,6 +17,7 @@ export async function runTrialAlertsTick(): Promise<void> {
   try {
     await runTrialExpiryAlerts();
     await enqueuePendingTrialFeedbacks();
+    await syncExpiredTrialsToRecovery();
   } finally {
     isRunning = false;
   }

@@ -34,9 +34,11 @@ export function computePipelineMetrics(
 
   for (const stage of stages) {
     totalLeads += stage.contacts.length;
+    const lowerName = stage.name.toLowerCase();
     const isWon =
-      stage.name.toLowerCase().includes('ganho') ||
-      stage.name.toLowerCase().includes('fechado');
+      lowerName.includes('ganho') ||
+      lowerName.includes('fechado') ||
+      lowerName.includes('assinou');
     for (const c of stage.contacts) {
       const v = Number(c.value) || 0;
       totalPipelineValue += v;

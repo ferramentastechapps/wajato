@@ -4,6 +4,7 @@ import { MessageJobData } from '../lib/queue';
 import { getNextWhatsAppInstance, reportChipSuccess } from '../lib/chip-router';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
+import { advanceContactCrmStage } from '../lib/crm-pipeline';
 
 function errMsg(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
@@ -94,6 +95,11 @@ async function recordFollowUpSuccess(params: {
   await prisma.messageLog.update({
     where: { id: messageLogId },
     data: { followUpStatus: 'SENT', followUpSentAt: new Date() },
+  });
+  await advanceContactCrmStage({
+    contactId,
+    phone,
+    targetRole: 'MESSAGE_SENT',
   });
 
   try {

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { MessageSquare, StickyNote } from 'lucide-react';
+import { ArrowRight, MessageSquare, StickyNote } from 'lucide-react';
 import {
   formatCurrency,
   formatPhone,
@@ -9,6 +9,7 @@ import {
   getInitials,
   type Contact,
 } from './crm-types';
+import { getFunnelStatusPill, KanbanCardStatusPill } from './KanbanCardStatus';
 
 function KanbanCardHeader({
   contact,
@@ -100,7 +101,6 @@ function KanbanCardHeader({
           cursor: 'pointer',
           flexShrink: 0,
           marginLeft: '0.35rem',
-          transition: 'background-color 0.15s',
         }}
       >
         <MessageSquare size={13} />
@@ -143,11 +143,7 @@ function KanbanCardTags({
       ))}
       {tags.length > 3 && (
         <span
-          style={{
-            fontSize: '0.62rem',
-            color: '#9ca3af',
-            alignSelf: 'center',
-          }}
+          style={{ fontSize: '0.62rem', color: '#9ca3af', alignSelf: 'center' }}
         >
           +{tags.length - 3}
         </span>
@@ -160,21 +156,27 @@ export function KanbanCard({
   contact,
   stageId,
   stageColor,
+  nextStage,
   onDragStart,
   onDragEnd,
   onSelect,
   onOpenChat,
+  onQuickAdvance,
 }: {
   contact: Contact;
   stageId: string | null;
   stageColor: string;
+  nextStage?: { id: string; name: string } | null;
   onDragStart: (e: React.DragEvent, contactId: string) => void;
   onDragEnd: () => void;
   onSelect: (contact: Contact, stageId: string | null) => void;
   onOpenChat: (phone: string) => void;
+  onQuickAdvance?: (contactId: string, nextStageId: string) => void;
 }) {
   const hasValue = (Number(contact.value) || 0) > 0;
   const hasNotes = !!(contact.notes && contact.notes.trim());
+  const statusPill = getFunnelStatusPill(contact);
+  const inboundSnippet = contact.crmSummary?.lastInboundText?.trim();
 
   return (
     <div
@@ -194,6 +196,7 @@ export function KanbanCard({
       }}
     >
       <KanbanCardHeader contact={contact} onOpenChat={onOpenChat} />
+      <KanbanCardStatusPill pill={statusPill} />
 
       {hasValue && (
         <div
@@ -209,9 +212,30 @@ export function KanbanCard({
             fontSize: '0.75rem',
             fontWeight: 700,
             marginBottom: '0.45rem',
+            marginLeft: statusPill ? '0.35rem' : '0',
           }}
         >
           💰 {formatCurrency(Number(contact.value))}
+        </div>
+      )}
+
+      {inboundSnippet && (
+        <div
+          style={{
+            fontSize: '0.7rem',
+            color: '#cbd5e1',
+            background: 'rgba(255,255,255,0.03)',
+            borderLeft: '2px solid rgba(255,255,255,0.15)',
+            padding: '0.2rem 0.45rem',
+            borderRadius: '3px',
+            marginBottom: '0.4rem',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+          title={inboundSnippet}
+        >
+          “{inboundSnippet}”
         </div>
       )}
 
@@ -244,6 +268,42 @@ export function KanbanCard({
           >
             {contact.notes}
           </span>
+        </div>
+      )}
+
+      {nextStage && onQuickAdvance && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginTop: '0.45rem',
+            paddingTop: '0.35rem',
+            borderTop: '1px solid rgba(255,255,255,0.04)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuickAdvance(contact.id, nextStage.id);
+            }}
+            style={{
+              background: 'rgba(255,255,255,0.04)',
+              border: '1px solid rgba(255,255,255,0.09)',
+              color: '#cbd5e1',
+              fontSize: '0.67rem',
+              padding: '0.18rem 0.5rem',
+              borderRadius: '6px',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.25rem',
+            }}
+            title={`Mover para ${nextStage.name}`}
+          >
+            <span>Mover p/ {nextStage.name}</span>
+            <ArrowRight size={10} />
+          </button>
         </div>
       )}
     </div>

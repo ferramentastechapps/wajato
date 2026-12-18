@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
 import { toggleContactOptOutRecord } from '@/lib/repositories/contact-repository';
+import { advanceContactCrmStage } from '@/lib/crm-pipeline';
 
 // PATCH /api/contacts/[id]/optout
 // Alterna o status de opt-out de um contato específico
@@ -25,6 +26,11 @@ export async function PATCH(
     }
 
     const { newOptOut, updated } = result;
+    await advanceContactCrmStage({
+      contactId: id,
+      targetRole: newOptOut ? 'LOST' : 'REPLIED',
+      force: true,
+    });
     return NextResponse.json({
       success: true,
       optOut: updated.optOut,

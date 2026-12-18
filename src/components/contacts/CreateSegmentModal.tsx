@@ -2,6 +2,13 @@ import React from 'react';
 import { X, AlertCircle } from 'lucide-react';
 
 export type SegmentEngagementLevel = 'ALL' | 'READ' | 'DELIVERED' | 'UNENGAGED';
+export type SegmentFunnelPreset =
+  | 'ALL'
+  | 'TRIAL_EXPIRED'
+  | 'TRIAL_ACTIVE'
+  | 'REPLIED_NO_TRIAL'
+  | 'SENT_NO_REPLY'
+  | 'RECOVERY';
 
 export interface SegmentGroupOption {
   id: string;
@@ -25,6 +32,10 @@ interface CreateSegmentModalProps {
   onExcludedTagsInputChange: (val: string) => void;
   engagement: SegmentEngagementLevel;
   onEngagementChange: (val: SegmentEngagementLevel) => void;
+  funnelPreset: SegmentFunnelPreset;
+  onFunnelPresetChange: (val: SegmentFunnelPreset) => void;
+  excludeActiveSubscribers: boolean;
+  onExcludeActiveSubscribersChange: (val: boolean) => void;
   errorMsg: string;
   isSubmitting: boolean;
 }
@@ -46,6 +57,10 @@ export function CreateSegmentModal({
   onExcludedTagsInputChange,
   engagement,
   onEngagementChange,
+  funnelPreset,
+  onFunnelPresetChange,
+  excludeActiveSubscribers,
+  onExcludeActiveSubscribersChange,
   errorMsg,
   isSubmitting,
 }: CreateSegmentModalProps) {
@@ -168,6 +183,53 @@ export function CreateSegmentModal({
                 </option>
               </select>
             </div>
+
+            <div className="form-group">
+              <label className="form-label">
+                Etapa / Remarketing do Funil
+              </label>
+              <select
+                className="input-control"
+                value={funnelPreset}
+                onChange={(e) =>
+                  onFunnelPresetChange(e.target.value as SegmentFunnelPreset)
+                }
+              >
+                <option value="ALL">Qualquer fase do funil</option>
+                <option value="TRIAL_EXPIRED">
+                  Testes vencidos (Recuperação / Remarketing)
+                </option>
+                <option value="TRIAL_ACTIVE">
+                  Testes ativos no momento (Fechamento)
+                </option>
+                <option value="REPLIED_NO_TRIAL">
+                  Responderam mas não geraram teste
+                </option>
+                <option value="SENT_NO_REPLY">
+                  Receberam disparo e não responderam
+                </option>
+              </select>
+            </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                fontSize: '0.82rem',
+                color: '#d1d5db',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={excludeActiveSubscribers}
+                onChange={(e) =>
+                  onExcludeActiveSubscribersChange(e.target.checked)
+                }
+              />
+              Excluir quem já assinou (plano ativo) e opt-outs
+            </label>
           </div>
           <div className="modal-footer">
             <button

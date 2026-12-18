@@ -3,6 +3,7 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { createTrialViaPanelLinks, parseTrialPanelConfig } from './panel-links';
 import { recordTrialSubscription } from './subscriptions';
+import { advanceContactCrmStage } from './crm-pipeline';
 import {
   APP_PACKAGE_MAP,
   type SigmaPackageTarget,
@@ -54,6 +55,11 @@ async function upsertTrialContact(params: {
       })
       .catch(() => {});
   }
+  await advanceContactCrmStage({
+    contactId: contact?.id,
+    phone: normPhone,
+    targetRole: 'TRIAL_GENERATED',
+  });
   return contact;
 }
 

@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { recordMessageLogMainInstance } from '../lib/message-log-tracking';
+import { advanceContactCrmStage } from '../lib/crm-pipeline';
 import {
   checkAndUpdateCampaignStatus,
   checkCampaignDegradation,
@@ -150,6 +151,11 @@ export async function finalizeSuccessfulDelivery(params: {
   await recordMessageLogMainInstance(messageLogId, activeInstanceName);
 
   await applyPostSendContactTags(log, activeInstanceName);
+  await advanceContactCrmStage({
+    contactId,
+    phone,
+    targetRole: 'MESSAGE_SENT',
+  });
   await scheduleFollowUpIfEnabled({
     log,
     messageLogId,

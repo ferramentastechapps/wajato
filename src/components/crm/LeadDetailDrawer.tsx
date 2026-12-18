@@ -11,6 +11,7 @@ import {
 } from './crm-types';
 import type { SaveLeadPayload } from './useCrmData';
 import { LeadDetailFormFields } from './LeadDetailFormFields';
+import { LeadFunnelHistoryCard } from './LeadFunnelHistoryCard';
 
 function LeadDrawerHeader({
   lead,
@@ -112,7 +113,6 @@ function LeadDrawerHeader({
             justifyContent: 'center',
             gap: '0.5rem',
             boxShadow: '0 4px 12px rgba(59, 130, 246,0.3)',
-            transition: 'opacity 0.15s ease',
           }}
         >
           <MessageSquare size={18} />
@@ -200,6 +200,7 @@ export function LeadDetailDrawer({
           onClose={onClose}
           onOpenChat={onOpenChat}
         />
+        <LeadFunnelHistoryCard lead={lead} />
 
         <form
           onSubmit={handleSubmit}

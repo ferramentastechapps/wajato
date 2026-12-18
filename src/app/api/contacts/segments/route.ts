@@ -22,6 +22,20 @@ const segmentSchema = z.object({
     engagement: z
       .enum(['ALL', 'READ', 'DELIVERED', 'UNENGAGED'])
       .default('ALL'),
+    stageIds: z.array(z.string().uuid()).optional().default([]),
+    funnelPreset: z
+      .enum([
+        'ALL',
+        'TRIAL_EXPIRED',
+        'TRIAL_ACTIVE',
+        'REPLIED_NO_TRIAL',
+        'SENT_NO_REPLY',
+        'RECOVERY',
+      ])
+      .optional()
+      .default('ALL'),
+    excludeActiveSubscribers: z.boolean().optional().default(false),
+    excludeOptOut: z.boolean().optional().default(false),
   }),
 });
 
