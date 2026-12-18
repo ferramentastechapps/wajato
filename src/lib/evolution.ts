@@ -35,11 +35,14 @@ import {
 } from './evolution/messaging';
 import {
   sendAudioUrl,
+  sendButtonMessage,
   sendContactCard,
   sendLocationMessage,
   sendPollMessage,
   sendStatusUpdate,
   sendSticker,
+  type SendButtonMessageInput,
+  type WhatsAppInteractiveButton,
 } from './evolution/rich-messaging';
 import {
   checkWhatsAppNumber,
@@ -58,7 +61,9 @@ export type {
   ConnectionStateResponse,
   CreateInstanceResponse,
   GroupParticipant,
+  SendButtonMessageInput,
   WhatsAppGroup,
+  WhatsAppInteractiveButton,
 };
 
 export {
@@ -78,6 +83,7 @@ export const evolutionApi = {
   deleteInstance,
   getConnectionState,
   sendTextMessage,
+  sendButtonMessage,
   sendMediaMessage,
   setWebhook,
   sendReaction,

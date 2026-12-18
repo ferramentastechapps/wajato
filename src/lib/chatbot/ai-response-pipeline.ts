@@ -24,6 +24,10 @@ import {
   checkCustomerExpiry,
   resyncCustomer,
 } from '../sigma-agent';
+import {
+  extractTrialCopyButtonsFromData,
+  sendTrialMessageWithCopyButtons,
+} from '../trial-dispatch';
 import { parseAgentMedia } from '../agent-media';
 import { markResponded } from './cooldown-and-debounce';
 import {
@@ -286,6 +290,11 @@ async function notifyHumanHandoff(
   );
 }
 
+interface SigmaMatchResult {
+  text: string;
+  trialData?: Record<string, unknown>;
+}
+
 async function runSigmaActionFromMatches(
   actions: RegExpMatchArray[],
   phone: string,
@@ -296,28 +305,33 @@ async function runSigmaActionFromMatches(
     hasText: boolean;
     instanceName?: string;
   }
-): Promise<string> {
+): Promise<SigmaMatchResult> {
   const mainAction = actions.find((a) =>
     ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC', 'HUMAN_HANDOFF'].includes(
       a[1].toUpperCase()
     )
   );
-  if (!mainAction) return '';
+  if (!mainAction) return { text: '' };
 
   const actionType = mainAction[1].toUpperCase();
   const actionParam = mainAction[2]?.trim() || '';
   if (actionType === 'CREATE_TRIAL') {
-    return (
-      await createTrialForLead(phone, actionParam, trialPanelConfig, {
-        instanceName: handoff.instanceName,
-      })
-    ).message;
+    const outcome = await createTrialForLead(
+      phone,
+      actionParam,
+      trialPanelConfig,
+      { instanceName: handoff.instanceName }
+    );
+    return {
+      text: outcome.message,
+      trialData: outcome.success ? outcome.data : undefined,
+    };
   }
   if (actionType === 'CHECK_EXPIRY') {
-    return (await checkCustomerExpiry(phone)).message;
+    return { text: (await checkCustomerExpiry(phone)).message };
   }
   if (actionType === 'RESYNC') {
-    return (await resyncCustomer(phone)).message;
+    return { text: (await resyncCustomer(phone)).message };
   }
   if (actionType === 'HUMAN_HANDOFF') {
     await notifyHumanHandoff(
@@ -327,11 +341,13 @@ async function runSigmaActionFromMatches(
       handoff.clientText
     );
     // A IA já escreveu o aviso ao cliente; só cobre o caso de vir só a tag.
-    return handoff.hasText
-      ? ''
-      : 'Vou chamar um atendente da equipe pra te ajudar, ele já te responde por aqui 😊';
+    return {
+      text: handoff.hasText
+        ? ''
+        : 'Vou chamar um atendente da equipe pra te ajudar, ele já te responde por aqui 😊',
+    };
   }
-  return '';
+  return { text: '' };
 }
 
 function extractMediaAssets(actions: RegExpMatchArray[]): string[] {
@@ -362,6 +378,7 @@ async function sendNaturalResponseParts(
   phone: string,
   message: string
 ): Promise<void> {
+  if (!message.trim()) return;
   const parts = splitMessageIntoNaturalParts(message);
   if (parts.length === 1) {
     const typingDelay = Math.min(Math.max(parts[0].length * 35, 1500), 5000);
@@ -549,7 +566,7 @@ export async function runChatbotAiResponse(params: {
   const cleanResponse = normalizeZuxoBrandText(
     await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
   );
-  const actionResult = await runSigmaActionFromMatches(
+  const actionOutcome = await runSigmaActionFromMatches(
     actions,
     phone,
     config.trialPanelConfig,
@@ -560,6 +577,10 @@ export async function runChatbotAiResponse(params: {
       instanceName,
     }
   );
+  const actionResult = actionOutcome.text;
+  const hasTrialCopyCard =
+    extractTrialCopyButtonsFromData(actionOutcome.trialData).length > 0 &&
+    Boolean(actionResult);
   const mediaAssets = extractMediaAssets(actions);
   const mediaBeforeResult =
     mediaAssets.includes('msx') && Boolean(actionResult);
@@ -573,17 +594,17 @@ export async function runChatbotAiResponse(params: {
         instanceName,
         phone,
         cleanResponse,
-        actionResult,
+        actionResult: hasTrialCopyCard ? '' : actionResult,
         mediaBeforeResult,
       })
     : false;
 
   if (!sentAsVoice) {
-    await sendNaturalResponseParts(
-      instanceName,
-      phone,
-      actionResult && !mediaBeforeResult ? combined : cleanResponse
-    );
+    const textToSend =
+      actionResult && !mediaBeforeResult && !hasTrialCopyCard
+        ? combined
+        : cleanResponse;
+    await sendNaturalResponseParts(instanceName, phone, textToSend);
   }
   await sendRequestedMediaAssets({
     mediaAssets,
@@ -591,7 +612,14 @@ export async function runChatbotAiResponse(params: {
     instanceName,
     phone,
   });
-  if (mediaBeforeResult) {
+  if (hasTrialCopyCard) {
+    await sendTrialMessageWithCopyButtons({
+      instanceName,
+      target: phone,
+      message: actionResult,
+      data: actionOutcome.trialData,
+    });
+  } else if (mediaBeforeResult) {
     await evolutionApi.sendTextMessage(instanceName, phone, actionResult);
   }
 

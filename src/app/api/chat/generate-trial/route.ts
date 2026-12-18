@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { recordChatMessage } from '@/lib/chat-store';
 import { resolveChatbotConfig } from '@/lib/chatbot/company-and-rules';
-import { evolutionApi, extractSentMessageId } from '@/lib/evolution';
+import { extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
 import { logger } from '@/lib/logger';
+import { sendTrialMessageWithCopyButtons } from '@/lib/trial-dispatch';
 import {
   assignDefaultPreferredInstanceIfMissing,
   findContactCompanyIdByPhone,
@@ -44,15 +45,17 @@ async function dispatchTrialToChat(params: {
   phone: string;
   appInput: string;
   message: string;
+  data?: Record<string, unknown>;
 }) {
-  const { activeInstance, remoteJid, phone, appInput, message } = params;
+  const { activeInstance, remoteJid, phone, appInput, message, data } = params;
   const sendTarget = remoteJid.endsWith('@lid') ? remoteJid : phone;
-  const sent = await evolutionApi.sendTextMessage(
-    activeInstance,
-    sendTarget,
+  const sent = await sendTrialMessageWithCopyButtons({
+    instanceName: activeInstance,
+    target: sendTarget,
     message,
-    1000
-  );
+    data,
+    delay: 1000,
+  });
   const messageId = extractSentMessageId(sent);
 
   await recordChatMessage({
@@ -147,6 +150,7 @@ export async function POST(req: Request) {
       phone,
       appInput,
       message: outcome.message,
+      data: outcome.data,
     });
 
     return NextResponse.json({

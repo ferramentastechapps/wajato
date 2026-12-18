@@ -2,11 +2,13 @@ import { logger } from '../logger';
 import { prisma } from '../prisma';
 import { recordOutboundTraffic } from '../warmup-rate-limiter';
 import {
+  computeTypingDelay,
   evolutionClient,
   extractEvolutionError,
   formatPhone,
   getInstanceToken,
   postEvolutionGoWithJidFallback,
+  recordSentChatMessage,
   recordSentMediaChatMessage,
   registerSentMessage,
   resolvePublicMediaUrl,
@@ -339,5 +341,72 @@ export async function sendLocationMessage(
       toEvolutionErrorMeta(error)
     );
     return null;
+  }
+}
+
+export interface WhatsAppInteractiveButton {
+  type: 'reply' | 'copy' | 'url' | 'call' | 'pix';
+  displayText: string;
+  id?: string;
+  copyCode?: string;
+  url?: string;
+  phoneNumber?: string;
+}
+
+export interface SendButtonMessageInput {
+  title: string;
+  description: string;
+  footer: string;
+  buttons: WhatsAppInteractiveButton[];
+  delay?: number;
+  recordText?: string;
+}
+
+/**
+ * Envia mensagem interativa com botões (ex: type='copy' para copiar código/usuário/senha no WhatsApp).
+ */
+export async function sendButtonMessage(
+  instanceName: string,
+  phone: string,
+  params: SendButtonMessageInput
+): Promise<EvolutionApiResponse | null> {
+  const formattedPhone = formatPhone(phone);
+  const token = getInstanceToken(instanceName);
+  const typingDelay = params.delay ?? computeTypingDelay(params.description);
+  const bodyToRecord =
+    params.recordText || `${params.title}\n\n${params.description}`.trim();
+
+  try {
+    const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
+      '/send/button',
+      {
+        number: formattedPhone,
+        title: params.title,
+        description: params.description,
+        footer: params.footer,
+        buttons: params.buttons,
+        delay: typingDelay,
+      },
+      token
+    );
+    await registerSentMessage(goData);
+    await recordSentChatMessage(
+      instanceName,
+      formattedPhone,
+      bodyToRecord,
+      goData
+    );
+    await recordOutboundTraffic(instanceName);
+    return goData;
+  } catch (error: unknown) {
+    logger.warn(`Erro ao enviar mensagem com botões para ${phone}`, {
+      error: extractEvolutionError(
+        error,
+        'Falha ao enviar mensagem com botões'
+      ),
+    });
+    throw new Error(
+      extractEvolutionError(error, 'Falha ao enviar mensagem com botões')
+    );
   }
 }

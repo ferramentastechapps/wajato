@@ -16,6 +16,9 @@ vi.mock('@/lib/sigma-agent', () => ({
 vi.mock('@/lib/evolution', () => ({
   evolutionApi: {
     sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.trial1' } }),
+    sendButtonMessage: vi
+      .fn()
+      .mockResolvedValue({ key: { id: 'wamid.trial1' } }),
   },
   extractSentMessageId: vi.fn().mockReturnValue('wamid.trial1'),
 }));
@@ -83,7 +86,6 @@ describe('POST /api/chat/generate-trial', () => {
     vi.mocked(createTrialForLead).mockResolvedValueOnce({
       success: true,
       message: '✅ *Seu teste grátis está liberado!*',
-      data: { username: 'u123' },
     });
 
     const res = await POST(
@@ -136,6 +138,40 @@ describe('POST /api/chat/generate-trial', () => {
     const json = await res.json();
     expect(json.alreadyExists).toBe(true);
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('gera e envia teste grátis com botões de copiar quando há credenciais', async () => {
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message:
+        '✅ *Seu teste grátis está liberado!*\n\n🔢 *Código:* `slim`\n👤 *Usuário:* `u123`\n🔑 *Senha:* `p456`',
+      data: {
+        serverCode: 'slim',
+        username: 'u123',
+        password: 'p456',
+        hideDns: true,
+      },
+    });
+
+    const res = await POST(
+      makeReq({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(evolutionApi.sendButtonMessage).toHaveBeenCalledWith(
+      'alanjota',
+      '554388246012',
+      expect.objectContaining({
+        buttons: expect.arrayContaining([
+          expect.objectContaining({ copyCode: 'slim' }),
+          expect.objectContaining({ copyCode: 'u123' }),
+          expect.objectContaining({ copyCode: 'p456' }),
+        ]),
+      })
+    );
   });
 
   it('permite forçar novo teste quando force=true', async () => {

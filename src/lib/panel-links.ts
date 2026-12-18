@@ -3,6 +3,8 @@ import { logger } from './logger';
 export interface PanelLinkTrial {
   panel: 'Painel Plus' | 'SmartPlay';
   server?: string;
+  serverCode?: string;
+  hideDns?: boolean;
   username: string;
   password: string;
   dns?: string;
@@ -309,6 +311,8 @@ export async function createTrialViaPanelLinks(
       ? {
           ...trial,
           panel: 'Painel Plus',
+          serverCode: hideDns ? serverCode : undefined,
+          hideDns,
           reply: composeTrialMessage(trial, hideDns, serverCode),
         }
       : null;
@@ -331,6 +335,8 @@ export async function createTrialViaPanelLinks(
         ...trial,
         panel: 'SmartPlay',
         server: server.name,
+        serverCode: hideDns ? serverCode : undefined,
+        hideDns,
         reply: composeTrialMessage(trial, hideDns, serverCode),
       };
     }

@@ -4,6 +4,7 @@ import { logger } from './logger';
 import { createTrialViaPanelLinks, parseTrialPanelConfig } from './panel-links';
 import { recordTrialSubscription } from './subscriptions';
 import { advanceContactCrmStage } from './crm-pipeline';
+import { buildTrialCopyButtons } from './trial-dispatch';
 import {
   APP_PACKAGE_MAP,
   type SigmaPackageTarget,
@@ -112,16 +113,27 @@ async function createPanelLinkTrialOutcome(params: {
     server: linkTrial.server,
   });
 
+  const copyButtons = buildTrialCopyButtons({
+    serverCode: linkTrial.serverCode,
+    dns: linkTrial.dns,
+    hideDns: linkTrial.hideDns,
+    username: linkTrial.username,
+    password: linkTrial.password,
+  });
+
   return {
     success: true,
     message: linkTrial.reply,
     data: {
       username: linkTrial.username,
       password: linkTrial.password,
+      serverCode: linkTrial.serverCode,
       serverDns: linkTrial.dns,
+      hideDns: linkTrial.hideDns,
       expiresAt: linkTrial.expiresAt,
       panel: linkTrial.panel,
       server: linkTrial.server,
+      copyButtons,
     },
   };
 }
@@ -173,13 +185,20 @@ async function createSigmaApiTrialOutcome(params: {
   const serverDns = newCustomer.m3u_url
     ? new URL(newCustomer.m3u_url).origin
     : 'http://td.ntxv8s.site';
+  const serverCode = 'slim';
+  const copyButtons = buildTrialCopyButtons({
+    serverCode,
+    username,
+    password,
+    hideDns: true,
+  });
 
   return {
     success: true,
     message: `✅ *Seu Teste Grátis está liberado!*
 
 📱 *Aplicativo:* ${target.label}
-🔢 *Código:* \`slim\`
+🔢 *Código:* \`${serverCode}\`
 👤 *Usuário:* \`${username}\`
 🔑 *Senha:* \`${password}\`
 
@@ -188,8 +207,11 @@ Coloque esses dados no aplicativo que você abriu. Se tiver qualquer dúvida, é
       id: newCustomer.id,
       username,
       password,
+      serverCode,
       serverDns,
+      hideDns: true,
       expiresAt: newCustomer.expires_at,
+      copyButtons,
     },
   };
 }
