@@ -130,7 +130,7 @@ export async function POST(req: Request) {
       phone,
       appInput,
       config.trialPanelConfig,
-      { force: Boolean(body.force) }
+      { force: Boolean(body.force), instanceName: activeInstance }
     );
 
     if (!outcome.success) {

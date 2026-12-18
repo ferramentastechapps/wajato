@@ -4,6 +4,7 @@
  */
 import { logger } from '../lib/logger';
 import { runTrialExpiryAlerts } from '../lib/trial-alerts';
+import { enqueuePendingTrialFeedbacks } from '../lib/trial-feedback';
 
 const TRIAL_ALERT_POLL_MS = 2 * 60 * 1000;
 
@@ -14,6 +15,7 @@ export async function runTrialAlertsTick(): Promise<void> {
   isRunning = true;
   try {
     await runTrialExpiryAlerts();
+    await enqueuePendingTrialFeedbacks();
   } finally {
     isRunning = false;
   }

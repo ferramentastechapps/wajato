@@ -98,7 +98,7 @@ describe('POST /api/chat/generate-trial', () => {
       '554388246012',
       'zuxo',
       '{"plusUrl":"https://painel.test"}',
-      { force: false }
+      { force: false, instanceName: 'alanjota' }
     );
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
       'alanjota',
@@ -158,7 +158,7 @@ describe('POST /api/chat/generate-trial', () => {
       '554388246012',
       'unitv',
       '{"plusUrl":"https://painel.test"}',
-      { force: true }
+      { force: true, instanceName: 'alanjota' }
     );
   });
 });

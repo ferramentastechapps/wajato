@@ -98,6 +98,7 @@ function buildSubscriptionUpdateInput(
       data.warnedAt = null;
       data.alertSentAt = null;
       data.expiryNoticeSentAt = null;
+      data.feedbackSentAt = null;
     }
   }
 

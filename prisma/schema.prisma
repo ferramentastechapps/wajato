@@ -366,9 +366,12 @@ model Subscription {
   updatedAt          DateTime  @updatedAt
   alertSentAt        DateTime? @db.Timestamp(6)
   expiryNoticeSentAt DateTime? @db.Timestamp(6)
+  feedbackSentAt     DateTime? @db.Timestamp(6)
+  trialInstanceName  String?
   contact            Contact?  @relation(fields: [contactId], references: [id])
 
   @@index([expiresAt, status])
+  @@index([status, expiresAt, feedbackSentAt])
   @@index([phone])
   @@index([phone, username])
 }

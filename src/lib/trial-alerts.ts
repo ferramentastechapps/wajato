@@ -28,6 +28,7 @@ interface TrialAlertRow {
   expiresAt: Date;
   createdAt: Date;
   payUrl: string | null;
+  trialInstanceName?: string | null;
   contact: {
     phone: string;
     name: string | null;
@@ -124,10 +125,14 @@ async function dispatchTrialAlertMessage(params: {
   const phone = getEligiblePhone(sub, activePaidPhones);
   if (!phone) return 'skipped';
 
+  const preferredOrTrial =
+    sub.contact?.preferredInstanceName?.trim() ||
+    sub.trialInstanceName?.trim() ||
+    undefined;
   const instanceName = await pickTrialInstance(
     sub.contact?.companyId,
     phone,
-    sub.contact?.preferredInstanceName ?? null
+    preferredOrTrial
   );
   if (!instanceName) {
     logger.warn('[TrialAlerts] Nenhuma instância conectada para envio', {

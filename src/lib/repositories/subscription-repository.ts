@@ -160,6 +160,11 @@ export async function createSubscriptionRecord(data: {
     explicitPreferredInstance: data.preferredInstanceName !== undefined,
   });
 
+  const trimmedTrialInstance =
+    data.status === 'trial' && data.preferredInstanceName?.trim()
+      ? data.preferredInstanceName.trim()
+      : null;
+
   return prisma.subscription.create({
     data: {
       contactId,
@@ -170,6 +175,7 @@ export async function createSubscriptionRecord(data: {
       connections: data.connections,
       expiresAt: data.expiresAt,
       payUrl: data.payUrl,
+      trialInstanceName: trimmedTrialInstance,
       status: data.status,
     },
     include: SUBSCRIPTION_CONTACT_INCLUDE,

@@ -55,6 +55,7 @@ export interface TrialSubscriptionInput {
   connections?: number | null;
   expiresAt: unknown;
   payUrl?: string | null;
+  trialInstanceName?: string | null;
 }
 
 async function upsertTrialSubscriptionRecord(
@@ -63,6 +64,7 @@ async function upsertTrialSubscriptionRecord(
   expiresAt: Date
 ): Promise<void> {
   const panel = panelSlug(input.panel);
+  const trialInstanceName = input.trialInstanceName?.trim() || null;
   const existing = await prisma.subscription.findFirst({
     where: { phone: normPhone, username: input.username },
     orderBy: { createdAt: 'desc' },
@@ -80,10 +82,12 @@ async function upsertTrialSubscriptionRecord(
         connections: input.connections ?? existing.connections,
         expiresAt,
         payUrl: input.payUrl ?? existing.payUrl,
+        ...(trialInstanceName ? { trialInstanceName } : {}),
         status: 'trial',
         warnedAt: null,
         alertSentAt: null,
         expiryNoticeSentAt: null,
+        feedbackSentAt: null,
       },
     });
     return;
@@ -99,6 +103,7 @@ async function upsertTrialSubscriptionRecord(
       connections: input.connections ?? null,
       expiresAt,
       payUrl: input.payUrl ?? null,
+      trialInstanceName,
       status: 'trial',
     },
   });

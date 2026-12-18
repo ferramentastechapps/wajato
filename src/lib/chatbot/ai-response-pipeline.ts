@@ -290,7 +290,12 @@ async function runSigmaActionFromMatches(
   actions: RegExpMatchArray[],
   phone: string,
   trialPanelConfig: string | null | undefined,
-  handoff: { contactName: string | null; clientText: string; hasText: boolean }
+  handoff: {
+    contactName: string | null;
+    clientText: string;
+    hasText: boolean;
+    instanceName?: string;
+  }
 ): Promise<string> {
   const mainAction = actions.find((a) =>
     ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC', 'HUMAN_HANDOFF'].includes(
@@ -302,8 +307,11 @@ async function runSigmaActionFromMatches(
   const actionType = mainAction[1].toUpperCase();
   const actionParam = mainAction[2]?.trim() || '';
   if (actionType === 'CREATE_TRIAL') {
-    return (await createTrialForLead(phone, actionParam, trialPanelConfig))
-      .message;
+    return (
+      await createTrialForLead(phone, actionParam, trialPanelConfig, {
+        instanceName: handoff.instanceName,
+      })
+    ).message;
   }
   if (actionType === 'CHECK_EXPIRY') {
     return (await checkCustomerExpiry(phone)).message;
@@ -545,7 +553,12 @@ export async function runChatbotAiResponse(params: {
     actions,
     phone,
     config.trialPanelConfig,
-    { contactName, clientText: text, hasText: Boolean(cleanResponse) }
+    {
+      contactName,
+      clientText: text,
+      hasText: Boolean(cleanResponse),
+      instanceName,
+    }
   );
   const mediaAssets = extractMediaAssets(actions);
   const mediaBeforeResult =

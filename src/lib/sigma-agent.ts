@@ -29,20 +29,32 @@ async function upsertTrialContact(params: {
   normPhone: string;
   appKey: string;
   notes: string;
+  instanceName?: string | null;
 }) {
-  const { normPhone, appKey, notes } = params;
-  return prisma.contact.upsert({
+  const { normPhone, appKey, notes, instanceName } = params;
+  const cleanInstance = instanceName?.trim() || null;
+  const contact = await prisma.contact.upsert({
     where: { phone: normPhone },
     create: {
       phone: normPhone,
       tags: ['teste-gerado', `app-${appKey}`],
       notes,
+      ...(cleanInstance ? { preferredInstanceName: cleanInstance } : {}),
     },
     update: {
       tags: { push: ['teste-gerado', `app-${appKey}`] },
       notes,
     },
   });
+  if (cleanInstance && !contact.preferredInstanceName) {
+    await prisma.contact
+      .updateMany({
+        where: { id: contact.id, preferredInstanceName: null },
+        data: { preferredInstanceName: cleanInstance },
+      })
+      .catch(() => {});
+  }
+  return contact;
 }
 
 async function createPanelLinkTrialOutcome(params: {
@@ -51,9 +63,16 @@ async function createPanelLinkTrialOutcome(params: {
   deviceInput: string;
   deviceKey: string;
   trialPanelConfigRaw?: string | null;
+  instanceName?: string | null;
 }): Promise<SigmaActionOutcome | null> {
-  const { normPhone, appKey, deviceInput, deviceKey, trialPanelConfigRaw } =
-    params;
+  const {
+    normPhone,
+    appKey,
+    deviceInput,
+    deviceKey,
+    trialPanelConfigRaw,
+    instanceName,
+  } = params;
   const linkTrial = await createTrialViaPanelLinks(
     deviceInput,
     deviceKey,
@@ -65,6 +84,7 @@ async function createPanelLinkTrialOutcome(params: {
     normPhone,
     appKey,
     notes: `Login ${linkTrial.panel}: ${linkTrial.username}`,
+    instanceName,
   });
 
   await recordTrialSubscription({
@@ -76,6 +96,7 @@ async function createPanelLinkTrialOutcome(params: {
     connections: 1,
     expiresAt: linkTrial.expiresAt,
     payUrl: linkTrial.payUrl,
+    trialInstanceName: instanceName ?? null,
   });
 
   logger.info('[Sigma Agent] Teste criado via link de painel', {
@@ -102,10 +123,10 @@ async function createPanelLinkTrialOutcome(params: {
 async function createSigmaApiTrialOutcome(params: {
   normPhone: string;
   appKey: string;
-  deviceInput: string;
   target: SigmaPackageTarget;
+  instanceName?: string | null;
 }): Promise<SigmaActionOutcome> {
-  const { normPhone, appKey, deviceInput, target } = params;
+  const { normPhone, appKey, target, instanceName } = params;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
   const username = `teste${normPhone.slice(-4)}${randomSuffix}`;
   const password = `${Math.floor(10000000 + Math.random() * 90000000)}`;
@@ -123,6 +144,7 @@ async function createSigmaApiTrialOutcome(params: {
     normPhone,
     appKey,
     notes: `Login Sigma: ${username}`,
+    instanceName,
   });
 
   await recordTrialSubscription({
@@ -134,6 +156,7 @@ async function createSigmaApiTrialOutcome(params: {
     connections: 1,
     expiresAt: newCustomer.expires_at,
     payUrl: null,
+    trialInstanceName: instanceName ?? null,
   });
 
   logger.info('[Sigma Agent] Teste criado com sucesso', {
@@ -183,11 +206,12 @@ export async function createTrialForLead(
   phone: string,
   deviceInput?: string,
   trialPanelConfigRaw?: string | null,
-  options?: { force?: boolean }
+  options?: { force?: boolean; instanceName?: string | null }
 ): Promise<SigmaActionOutcome> {
   const normPhone = phone.replace(/\D/g, '');
   // Se não vier deviceInput, força Zuxo como padrão
-  const finalDeviceInput = deviceInput && deviceInput.trim() ? deviceInput : 'zuxo';
+  const finalDeviceInput =
+    deviceInput && deviceInput.trim() ? deviceInput : 'zuxo';
   const deviceKey = detectDeviceType(finalDeviceInput);
   const target = APP_PACKAGE_MAP[deviceKey] || APP_PACKAGE_MAP.default;
 
@@ -208,14 +232,15 @@ export async function createTrialForLead(
       deviceInput: finalDeviceInput,
       deviceKey,
       trialPanelConfigRaw,
+      instanceName: options?.instanceName ?? null,
     });
     if (linkOutcome) return linkOutcome;
 
     return await createSigmaApiTrialOutcome({
       normPhone,
       appKey,
-      deviceInput: finalDeviceInput,
       target,
+      instanceName: options?.instanceName ?? null,
     });
   } catch (error: unknown) {
     logger.error(
