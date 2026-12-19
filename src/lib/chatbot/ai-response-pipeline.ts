@@ -40,6 +40,10 @@ import { sendSystemAlert } from '../system-alert';
 import { replaceCheckoutLinks } from './checkout-link';
 import { isPositiveReactionOrEmoji } from './reactions';
 import { normalizeZuxoBrandText } from './zuxo-branding';
+import {
+  buildReceiptConfirmationInstructions,
+  executeConfirmPaymentAction,
+} from './payment-receipt';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
 async function fixCheckoutLinksForPhone(
@@ -67,6 +71,7 @@ const HUMAN_EMULATION_RULES = `
    - Evite respostas longas ou formais demais. Seja objetivo e prestativo.
 5. NUNCA passe número de telefone do dono ou de qualquer responsável para o cliente.
    Se você não conseguir resolver (erro, link que não abre, pagamento recusado, dúvida que você não sabe) ou o cliente pedir para falar com uma pessoa/atendente, escreva uma frase curta dizendo que vai chamar um atendente da equipe e inclua no FINAL a tag [[SIGMA_ACTION:HUMAN_HANDOFF:<motivo curto>]]. O sistema avisa o atendente. Nunca mencione a tag.
+   IMPORTANTE: para comprovante de pagamento válido enviado pelo cliente, NÃO use HUMAN_HANDOFF — use [[SIGMA_ACTION:CONFIRM_PAYMENT:...]] conforme a regra de comprovantes.
 6. Links de pagamento/renovação: copie EXATAMENTE como apareceram antes na conversa, sem acrescentar nada.
 `;
 
@@ -303,18 +308,36 @@ async function runSigmaActionFromMatches(
     contactName: string | null;
     clientText: string;
     hasText: boolean;
+    cleanResponse?: string;
+    historyPrompt?: string;
     instanceName?: string;
   }
 ): Promise<SigmaMatchResult> {
-  const mainAction = actions.find((a) =>
-    ['CREATE_TRIAL', 'CHECK_EXPIRY', 'RESYNC', 'HUMAN_HANDOFF'].includes(
-      a[1].toUpperCase()
-    )
-  );
+  const priorityOrder = [
+    'CONFIRM_PAYMENT',
+    'CREATE_TRIAL',
+    'CHECK_EXPIRY',
+    'RESYNC',
+    'HUMAN_HANDOFF',
+  ];
+  const mainAction = priorityOrder
+    .map((type) => actions.find((a) => a[1].toUpperCase() === type))
+    .find(Boolean);
   if (!mainAction) return { text: '' };
 
   const actionType = mainAction[1].toUpperCase();
   const actionParam = mainAction[2]?.trim() || '';
+  if (actionType === 'CONFIRM_PAYMENT') {
+    return executeConfirmPaymentAction({
+      phone,
+      rawParam: actionParam,
+      contactName: handoff.contactName,
+      instanceName: handoff.instanceName,
+      clientText: handoff.clientText,
+      cleanResponse: handoff.cleanResponse || '',
+      historyPrompt: handoff.historyPrompt,
+    });
+  }
   if (actionType === 'CREATE_TRIAL') {
     const outcome = await createTrialForLead(
       phone,
@@ -407,7 +430,7 @@ async function buildChatbotPrompt(params: {
   apiKey: string;
   images?: AiImagePart[];
   unparsedAudioCount?: number;
-}): Promise<string> {
+}): Promise<{ prompt: string; historyPrompt: string }> {
   const {
     phone,
     text,
@@ -453,8 +476,10 @@ O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), q
   }
   const mediaHint =
     mediaHintParts.length > 0 ? `\n${mediaHintParts.join('\n')}\n` : '';
-  return `${baseInstruction}
+  const receiptRules = buildReceiptConfirmationInstructions();
+  const prompt = `${baseInstruction}
 ${HUMAN_EMULATION_RULES}
+${receiptRules}
 ${flowSection}
 ${companyKnowledgeSection}
 ${memoryPromptSection}
@@ -465,6 +490,7 @@ ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
 
 Cliente diz: "${text}"
 Gere uma resposta curta, educada, prestativa e muito natural para o WhatsApp do cliente. Responda como "Você". Não adicione prefixos como "Você:" na resposta final.`;
+  return { prompt, historyPrompt };
 }
 
 function parseAiReplyAndActions(aiResponse: string): {
@@ -549,7 +575,7 @@ export async function runChatbotAiResponse(params: {
     phone,
     mediaAttachments: params.mediaAttachments,
   });
-  const prompt = await buildChatbotPrompt({
+  const { prompt, historyPrompt } = await buildChatbotPrompt({
     ...params,
     images,
   });
@@ -574,6 +600,8 @@ export async function runChatbotAiResponse(params: {
       contactName,
       clientText: text,
       hasText: Boolean(cleanResponse),
+      cleanResponse,
+      historyPrompt,
       instanceName,
     }
   );

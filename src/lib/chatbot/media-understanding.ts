@@ -1,6 +1,8 @@
 import { loadUploadMediaAsBase64 } from '../chat-media';
 import { prisma } from '../prisma';
+import { getPhoneCandidates } from '../repositories/subscription-repository';
 import { transcribeAudioBase64 } from './audio-transcription';
+import { extractPdfTextFromBase64 } from './pdf-text';
 import type { ChatbotMediaAttachment } from './types';
 
 export interface AiImagePart {
@@ -58,6 +60,26 @@ function formatFallbackMediaLabel(att: ChatbotMediaAttachment): string | null {
   return null;
 }
 
+function isPdfAttachment(att: ChatbotMediaAttachment): boolean {
+  return (
+    att.mediaType === 'document' &&
+    (att.mimeType === 'application/pdf' ||
+      Boolean(att.fileName?.toLowerCase().endsWith('.pdf')))
+  );
+}
+
+function buildPdfContextLabel(att: ChatbotMediaAttachment): string {
+  const resolved = resolveAttachmentBase64(att);
+  const pdfText = resolved ? extractPdfTextFromBase64(resolved.base64) : null;
+  if (pdfText) {
+    const docTitle = att.fileName ? ` "${att.fileName}"` : '';
+    return `[Documento PDF${docTitle} — texto extraído]:\n${pdfText}`;
+  }
+  return att.fileName
+    ? `[Cliente enviou o documento PDF: ${att.fileName}, mas não foi possível extrair o texto]`
+    : '[Cliente enviou um documento PDF, mas não foi possível extrair o texto]';
+}
+
 export async function enrichInboundTextWithMedia(params: {
   text: string;
   mediaAttachments?: ChatbotMediaAttachment[];
@@ -86,6 +108,10 @@ export async function enrichInboundTextWithMedia(params: {
         const durLabel = att.seconds ? ` (${att.seconds}s)` : '';
         parts.push(`[Áudio recebido do cliente${durLabel}]`);
       }
+      continue;
+    }
+    if (isPdfAttachment(att)) {
+      parts.push(buildPdfContextLabel(att));
       continue;
     }
     if (!hasText) {
@@ -131,6 +157,8 @@ export async function collectAiImageParts(params: {
 
   try {
     const cleanPhone = params.phone.replace(/\D/g, '');
+    const phoneCandidates = getPhoneCandidates(cleanPhone);
+    const phones = phoneCandidates.length > 0 ? phoneCandidates : [cleanPhone];
     const thirtyMinutesAgo = Math.floor(Date.now() / 1000) - 30 * 60;
     const recentRows = await prisma.chatMessage.findMany({
       where: {
@@ -140,8 +168,8 @@ export async function collectAiImageParts(params: {
         mediaUrl: { not: null },
         timestamp: { gte: thirtyMinutesAgo },
         OR: [
-          { phone: cleanPhone },
-          { remoteJid: `${cleanPhone}@s.whatsapp.net` },
+          { phone: { in: phones } },
+          ...phones.map((p) => ({ remoteJid: `${p}@s.whatsapp.net` })),
         ],
       },
       orderBy: { timestamp: 'desc' },

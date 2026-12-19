@@ -8,6 +8,11 @@ import {
 } from './subscriptions-warnings';
 
 export { runExpiryWarnings };
+export {
+  confirmSubscriptionFromReceipt,
+  type ReceiptPaymentInput,
+  type ReceiptPaymentOutcome,
+} from './subscriptions-receipt';
 
 export type SubscriptionPanel = 'painel_plus' | 'smartplay';
 export type SubscriptionStatus = 'trial' | 'active' | 'expired';

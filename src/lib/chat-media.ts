@@ -96,6 +96,7 @@ export function unwrapMessageContainer(rawMsg: unknown): UnknownRecord | null {
     'viewOnceMessage',
     'viewOnceMessageV2',
     'viewOnceMessageV2Extension',
+    'documentWithCaptionMessage',
   ];
   for (const key of viewOnceKeys) {
     const wrapped = asRecord(obj[key]);
