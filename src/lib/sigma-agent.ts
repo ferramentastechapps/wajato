@@ -197,10 +197,10 @@ async function createSigmaApiTrialOutcome(params: {
     success: true,
     message: `✅ *Seu Teste Grátis está liberado!*
 
-📱 *Aplicativo:* ${target.label}
-🔢 *Código:* \`${serverCode}\`
-👤 *Usuário:* \`${username}\`
-🔑 *Senha:* \`${password}\`
+*Preencha o ${target.appName} conforme abaixo:*
+*Código:* ${serverCode}
+*Usuário:* ${username}
+*Senha:* ${password}
 
 Coloque esses dados no aplicativo que você abriu. Se tiver qualquer dúvida, é só me chamar aqui!`,
     data: {

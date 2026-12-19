@@ -18,7 +18,7 @@ describe('trial-dispatch', () => {
     vi.clearAllMocks();
   });
 
-  it('gera botões de copiar apenas para Código, Usuário e Senha (nunca para vencimento)', () => {
+  it('gera metadados apenas para Código, Usuário e Senha (nunca para vencimento)', () => {
     const buttons = buildTrialCopyButtons({
       serverCode: 'slim',
       dns: 'http://dns.exemplo',
@@ -49,7 +49,7 @@ describe('trial-dispatch', () => {
     ]);
   });
 
-  it('usa URL/DNS como botão copiar quando não há código do servidor e hideDns=false', () => {
+  it('usa URL/DNS quando não há código do servidor e hideDns=false', () => {
     const buttons = buildTrialCopyButtons({
       dns: 'http://tv.teste:8080',
       hideDns: false,
@@ -65,21 +65,21 @@ describe('trial-dispatch', () => {
     expect(buttons[0].copyCode).toBe('http://tv.teste:8080');
   });
 
-  it('remove cabeçalho duplicado ao montar description do card de botões', () => {
+  it('remove cabeçalho duplicado ao extrair descrição do teste', () => {
     const msg =
-      '✅ *Seu teste grátis está liberado!*\n\n🔢 *Código:* `slim`\n👤 *Usuário:* `123`\n🔑 *Senha:* `456`\n⏳ *Válido até:* 19/12/2026 01:18:31';
+      '✅ *Seu teste grátis está liberado!*\n🗓️ *Vencimento:* 19/12/2026 01:18:31\n\n*Preencha o ZUXO Player conforme abaixo:*\n*Código:* slim\n*Usuário:* 123\n*Senha:* 456';
     const desc = extractTrialButtonDescription(msg);
-    expect(desc.startsWith('🔢 *Código:*')).toBe(true);
-    expect(desc).toContain('⏳ *Válido até:* 19/12/2026 01:18:31');
+    expect(desc.startsWith('🗓️ *Vencimento:*')).toBe(true);
+    expect(desc).toContain('*Usuário:* 123');
   });
 
-  it('envia via sendButtonMessage quando há credenciais copiáveis', async () => {
-    vi.mocked(evolutionApi.sendButtonMessage).mockResolvedValueOnce({
-      key: { id: 'btn-msg-1' },
+  it('envia via sendTextMessage sem chamar /send/button (evita erro 473)', async () => {
+    vi.mocked(evolutionApi.sendTextMessage).mockResolvedValueOnce({
+      key: { id: 'txt-msg-1' },
     });
 
     const message =
-      '✅ *Seu teste grátis está liberado!*\n\n🔢 *Código:* `slim`\n👤 *Usuário:* `111`\n🔑 *Senha:* `222`\n⏳ *Válido até:* 19/12/2026 01:18:31';
+      '✅ *Seu teste grátis está liberado!*\n🗓️ *Vencimento:* 19/12/2026 01:18:31\n\n*Preencha o ZUXO Player conforme abaixo:*\n*Código:* slim\n*Usuário:* 111\n*Senha:* 222';
 
     await sendTrialMessageWithCopyButtons({
       instanceName: 'diogo',
@@ -94,58 +94,12 @@ describe('trial-dispatch', () => {
       delay: 1000,
     });
 
-    expect(evolutionApi.sendButtonMessage).toHaveBeenCalledWith(
-      'diogo',
-      '5511999999999',
-      expect.objectContaining({
-        title: '✅ Seu teste grátis está liberado!',
-        footer: 'Toque nos botões abaixo para copiar',
-        recordText: message,
-        buttons: expect.arrayContaining([
-          expect.objectContaining({
-            type: 'copy',
-            displayText: 'Copiar Código',
-            copyCode: 'slim',
-          }),
-          expect.objectContaining({
-            type: 'copy',
-            displayText: 'Copiar Usuário',
-            copyCode: '111',
-          }),
-          expect.objectContaining({
-            type: 'copy',
-            displayText: 'Copiar Senha',
-            copyCode: '222',
-          }),
-        ]),
-      })
-    );
-    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
-  });
-
-  it('faz fallback para sendTextMessage se sendButtonMessage falhar', async () => {
-    vi.mocked(evolutionApi.sendButtonMessage).mockRejectedValueOnce(
-      new Error('unsupported')
-    );
-    vi.mocked(evolutionApi.sendTextMessage).mockResolvedValueOnce({
-      key: { id: 'txt-msg-1' },
-    });
-
-    const message =
-      '✅ *Seu teste grátis está liberado!*\n\n👤 *Usuário:* `111`';
-    await sendTrialMessageWithCopyButtons({
-      instanceName: 'diogo',
-      target: '5511999999999',
-      message,
-      data: { username: '111', password: '222' },
-    });
-
-    expect(evolutionApi.sendButtonMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendButtonMessage).not.toHaveBeenCalled();
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
       'diogo',
       '5511999999999',
       message,
-      undefined
+      1000
     );
   });
 });

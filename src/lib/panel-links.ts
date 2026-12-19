@@ -275,20 +275,24 @@ function composeTrialMessage(
   hideDns = false,
   serverCode?: string
 ): string {
-  const lines = ['✅ *Seu teste grátis está liberado!*', ''];
-  // Apps sem DNS (Zuxo) logam pelo código do servidor
-  if (hideDns && serverCode) lines.push(`🔢 *Código:* \`${serverCode}\``);
-  lines.push(
-    `👤 *Usuário:* \`${trial.username}\``,
-    `🔑 *Senha:* \`${trial.password}\``
-  );
-  if (trial.dns && !hideDns) lines.push(`🌐 *URL / DNS:* \`${trial.dns}\``);
   const expiry = formatExpiry(trial);
-  if (expiry) lines.push(`⏳ *Válido até:* ${expiry}`);
+  const lines = ['✅ *Seu teste grátis está liberado!*'];
+  if (expiry) lines.push(`🗓️ *Vencimento:* ${expiry}`);
+  lines.push(
+    '',
+    hideDns
+      ? '*Preencha o ZUXO Player conforme abaixo:*'
+      : '*Preencha o aplicativo conforme abaixo:*'
+  );
+  if (hideDns && serverCode) lines.push(`*Código:* ${serverCode}`);
+  if (trial.dns && !hideDns) lines.push(`*URL / DNS:* ${trial.dns}`);
+  lines.push(`*Usuário:* ${trial.username}`, `*Senha:* ${trial.password}`);
   if (trial.payUrl) {
     lines.push(
       '',
-      `💳 *Pra continuar depois do teste, renove aqui:* ${trial.payUrl}`
+      '💳 *Renovar o Plano:*',
+      '_Liberação Automática_',
+      trial.payUrl
     );
   }
   return lines.join('\n');

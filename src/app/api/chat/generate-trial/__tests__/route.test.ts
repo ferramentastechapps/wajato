@@ -140,11 +140,11 @@ describe('POST /api/chat/generate-trial', () => {
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
   });
 
-  it('gera e envia teste grátis com botões de copiar quando há credenciais', async () => {
+  it('gera e envia teste grátis em texto clicável sem crases', async () => {
     vi.mocked(createTrialForLead).mockResolvedValueOnce({
       success: true,
       message:
-        '✅ *Seu teste grátis está liberado!*\n\n🔢 *Código:* `slim`\n👤 *Usuário:* `u123`\n🔑 *Senha:* `p456`',
+        '✅ *Seu teste grátis está liberado!*\n\n*Código:* slim\n*Usuário:* u123\n*Senha:* p456',
       data: {
         serverCode: 'slim',
         username: 'u123',
@@ -161,16 +161,12 @@ describe('POST /api/chat/generate-trial', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(evolutionApi.sendButtonMessage).toHaveBeenCalledWith(
+    expect(evolutionApi.sendButtonMessage).not.toHaveBeenCalled();
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
       'alanjota',
       '554388246012',
-      expect.objectContaining({
-        buttons: expect.arrayContaining([
-          expect.objectContaining({ copyCode: 'slim' }),
-          expect.objectContaining({ copyCode: 'u123' }),
-          expect.objectContaining({ copyCode: 'p456' }),
-        ]),
-      })
+      '✅ *Seu teste grátis está liberado!*\n\n*Código:* slim\n*Usuário:* u123\n*Senha:* p456',
+      1000
     );
   });
 

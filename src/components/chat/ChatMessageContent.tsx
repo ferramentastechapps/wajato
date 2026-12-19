@@ -73,13 +73,26 @@ function CopyableCodePill({ value }: { value: string }) {
   );
 }
 
-const RICH_TEXT_TOKEN_REGEX = /(`[^`\n]+`|https?:\/\/[^\s]+|\*[^*\n]+\*)/gi;
+const RICH_TEXT_TOKEN_REGEX =
+  /(`[^`\n]+`|https?:\/\/[^\s]+|\*(?:Código|Codigo|Usuário|Usuario|Senha):\*[ \t]+[^\s]+|\*[^*\n]+\*)/gi;
 
 function renderTextWithLinks(text: string) {
   return text.split(RICH_TEXT_TOKEN_REGEX).map((part, i) => {
     if (!part) return null;
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return <CopyableCodePill key={i} value={part.slice(1, -1)} />;
+    }
+    const credMatch = part.match(
+      /^\*(Código|Codigo|Usuário|Usuario|Senha):\*([ \t]+)([^\s]+)$/i
+    );
+    if (credMatch) {
+      return (
+        <React.Fragment key={i}>
+          <strong>{credMatch[1]}:</strong>
+          {credMatch[2]}
+          <CopyableCodePill value={credMatch[3]} />
+        </React.Fragment>
+      );
     }
     if (/^https?:\/\//i.test(part)) {
       return (
