@@ -67,6 +67,15 @@ export default function ChatPage() {
     setMessages: data.setMessages,
     setShowInfo,
     msgEndRef,
+    onChatbotPaused: (pausedUntil) => {
+      crm.applyLocalChatbotPause(pausedUntil);
+      if (!selChat) return;
+      data.setChats((prev) =>
+        prev.map((c) =>
+          c.id === selChat.id ? { ...c, chatbotPausedUntil: pausedUntil } : c
+        )
+      );
+    },
   });
 
   const openChat = (chat: Chat) => {

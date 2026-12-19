@@ -7,10 +7,10 @@ import {
   SCREEN_OPTIONS,
   Subscription,
   type SubscriptionInstanceOption,
-  addMonthsSafe,
   formatDateBR,
   formatPhoneDisplay,
 } from '@/components/subscriptions/subscriptions-types';
+import { addMonthsEndOfDayBRT } from '@/lib/subscriptions-expiry';
 
 export interface PaymentConfirmationDraft {
   sub: Subscription;
@@ -64,7 +64,7 @@ function PaymentPlanOptionsFields({
       ? new Date(sub.expiresAt)
       : now;
   const previewExpiry = formatDateBR(
-    addMonthsSafe(base, draft.months).toISOString()
+    addMonthsEndOfDayBRT(base, draft.months).toISOString()
   );
 
   return (

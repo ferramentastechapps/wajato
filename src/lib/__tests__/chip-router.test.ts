@@ -4,6 +4,8 @@ import {
   reportChipSuccess,
   reportChipFailure,
   generateDailyLimitWithJitter,
+  resetDailyMsgCounters,
+  ensureDailyChipCountersReset,
 } from '../chip-router';
 import { prisma } from '../prisma';
 import { redisConnection } from '../redis';
@@ -13,6 +15,7 @@ vi.mock('../redis', () => {
     redisConnection: {
       get: vi.fn().mockResolvedValue(null),
       set: vi.fn().mockResolvedValue('OK'),
+      del: vi.fn().mockResolvedValue(1),
       incr: vi.fn(),
       expire: vi.fn(),
       zremrangebyscore: vi.fn().mockResolvedValue(0),
@@ -377,6 +380,99 @@ describe('Chip Router Unit Tests', () => {
         where: { name: 'chip-1' },
         data: { healthScore: 70, status: 'DISCONNECTED' },
       });
+    });
+  });
+
+  describe('resetDailyMsgCounters e ensureDailyChipCountersReset', () => {
+    it('deve sincronizar dailyMsgCount com o contador de hoje em BRT no Redis e registrar a data do reset', async () => {
+      // 2026-12-19 10:35 BRT = 13:35 UTC
+      const now = new Date('2026-12-19T13:35:00.000Z');
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
+        makeInstance({ id: 'id-marcelo', name: 'marcelo', maxDailyLimit: 200 }),
+        makeInstance({ id: 'id-mara', name: 'mara', maxDailyLimit: 200 }),
+      ]);
+      vi.mocked(redisConnection.get)
+        .mockResolvedValueOnce('9') // warmup:instance:daily:marcelo:2026-12-19
+        .mockResolvedValueOnce(null); // warmup:instance:daily:mara:2026-12-19
+      vi.mocked(prisma.whatsAppInstance.update).mockResolvedValue(
+        makeInstance()
+      );
+
+      const ok = await resetDailyMsgCounters(now);
+
+      expect(ok).toBe(true);
+      expect(prisma.whatsAppInstance.update).toHaveBeenNthCalledWith(1, {
+        where: { id: 'id-marcelo' },
+        data: expect.objectContaining({
+          dailyMsgCount: 9,
+          dailyLimitToday: expect.any(Number),
+        }),
+      });
+      expect(prisma.whatsAppInstance.update).toHaveBeenNthCalledWith(2, {
+        where: { id: 'id-mara' },
+        data: expect.objectContaining({
+          dailyMsgCount: 0,
+          dailyLimitToday: expect.any(Number),
+        }),
+      });
+      expect(redisConnection.set).toHaveBeenCalledWith(
+        'chip:daily_reset:last_date_brt',
+        '2026-12-19',
+        'EX',
+        7 * 24 * 60 * 60
+      );
+    });
+
+    it('não deve marcar data do reset se o banco falhar ao atualizar', async () => {
+      const now = new Date('2026-12-19T13:35:00.000Z');
+      vi.mocked(prisma.whatsAppInstance.findMany).mockRejectedValueOnce(
+        new Error('database system is starting up')
+      );
+
+      const ok = await resetDailyMsgCounters(now);
+
+      expect(ok).toBe(false);
+      expect(redisConnection.set).not.toHaveBeenCalledWith(
+        'chip:daily_reset:last_date_brt',
+        expect.anything(),
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('deve pular o reset quando o dia BRT atual já foi resetado', async () => {
+      // 2026-12-19T02:30:00Z = 2026-12-18 23:30 BRT (ainda dia 18 no Brasil)
+      const now = new Date('2026-12-19T02:30:00.000Z');
+      vi.mocked(redisConnection.get).mockResolvedValueOnce('2026-12-18');
+
+      const didReset = await ensureDailyChipCountersReset(now);
+
+      expect(didReset).toBe(false);
+      expect(prisma.whatsAppInstance.findMany).not.toHaveBeenCalled();
+    });
+
+    it('deve executar reset de recuperação após 00:05 BRT quando último reset foi no dia anterior BRT', async () => {
+      const now = new Date('2026-12-19T13:35:00.000Z'); // 10:35 BRT
+      vi.mocked(redisConnection.get)
+        .mockResolvedValueOnce('2026-12-18') // check inicial
+        .mockResolvedValueOnce('2026-12-18') // double-check dentro do lock
+        .mockResolvedValueOnce('9'); // redis daily para marcelo
+      vi.mocked(redisConnection.set).mockResolvedValue('OK');
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
+        makeInstance({ id: 'id-marcelo', name: 'marcelo', maxDailyLimit: 200 }),
+      ]);
+      vi.mocked(prisma.whatsAppInstance.update).mockResolvedValueOnce(
+        makeInstance()
+      );
+
+      const didReset = await ensureDailyChipCountersReset(now);
+
+      expect(didReset).toBe(true);
+      expect(prisma.whatsAppInstance.update).toHaveBeenCalledWith({
+        where: { id: 'id-marcelo' },
+        data: expect.objectContaining({ dailyMsgCount: 9 }),
+      });
+      expect(redisConnection.del).toHaveBeenCalledWith('chip:daily_reset:lock');
     });
   });
 });

@@ -253,6 +253,22 @@ export function useChatCrm(selChat: Chat | null) {
     }
   };
 
+  const applyLocalChatbotPause = (pausedUntil: string | null) => {
+    setCrmData((prev) =>
+      prev
+        ? { ...prev, chatbotPausedUntil: pausedUntil }
+        : {
+            stageId: null,
+            value: 0,
+            notes: '',
+            tags: [],
+            optOut: false,
+            chatbotPausedUntil: pausedUntil,
+            preferredInstanceName: null,
+          }
+    );
+  };
+
   return {
     crmData,
     loadingCrm,
@@ -273,5 +289,6 @@ export function useChatCrm(selChat: Chat | null) {
     handleUpdatePreferredInstance,
     handleToggleOptOut,
     handlePauseChatbot,
+    applyLocalChatbotPause,
   };
 }

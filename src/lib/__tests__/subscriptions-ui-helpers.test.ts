@@ -45,13 +45,13 @@ const BASE_SUB: Subscription = {
 
 describe('subscriptions-types helpers', () => {
   it('calcula vencimento e rótulo de plano para tempo e telas selecionados', () => {
-    const base = new Date('2026-12-16T14:00:00');
+    const base = new Date('2026-12-16T14:00:00-03:00');
     const exp1m = computeExpiresAtFromPreset('1m', base);
     const exp3m = computeExpiresAtFromPreset('3m', base);
     const exp3h = computeExpiresAtFromPreset('3h', base);
 
-    expect(exp1m).toBe('2027-01-16T14:00');
-    expect(exp3m).toBe('2027-03-16T14:00');
+    expect(exp1m).toBe('2027-01-16T23:59');
+    expect(exp3m).toBe('2027-03-16T23:59');
     expect(exp3h).toBe('2026-12-16T17:00');
 
     expect(buildPlanLabel('1m', '1')).toBe('1 mês — 1 tela');
@@ -179,5 +179,11 @@ describe('subscriptions-helpers', () => {
     expect(payload.planName).toBe('3 meses — 2 telas');
     expect(payload.status).toBe('active');
     expect(payload.expiresAt).toBeTruthy();
+  });
+
+  it('computeExpiresAtFromPreset fixa 23:59 para planos mensais e mantém hora exata para testes', () => {
+    const base = new Date('2026-12-19T14:35:00-03:00');
+    expect(computeExpiresAtFromPreset('1m', base)).toBe('2027-01-19T23:59');
+    expect(computeExpiresAtFromPreset('3h', base)).toBe('2026-12-19T17:35');
   });
 });

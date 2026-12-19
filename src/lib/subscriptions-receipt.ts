@@ -8,6 +8,7 @@ import {
 } from './repositories/subscription-repository';
 import { findConversationCheckoutLink } from './chatbot/checkout-link';
 import type { SubscriptionPanel } from './subscriptions';
+import { addMonthsEndOfDayBRT } from './subscriptions-expiry';
 
 export interface ReceiptPaymentInput {
   phone: string;
@@ -37,14 +38,6 @@ export interface ReceiptPaymentOutcome {
 
 function toPanelSlug(panel: string): SubscriptionPanel {
   return panel.toLowerCase().includes('plus') ? 'painel_plus' : 'smartplay';
-}
-
-function addMonthsSafe(date: Date, months: number): Date {
-  const d = new Date(date);
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + months);
-  if (d.getDate() < day) d.setDate(0);
-  return d;
 }
 
 function clampInt(
@@ -161,7 +154,7 @@ async function activateExistingSubscription(params: {
     existing.status !== 'trial' && existing.expiresAt.getTime() > now.getTime()
       ? existing.expiresAt
       : now;
-  const expiresAt = addMonthsSafe(base, params.months);
+  const expiresAt = addMonthsEndOfDayBRT(base, params.months);
   const nextUsername = params.usernameInput?.trim() || existing.username;
 
   await prisma.subscription.update({
@@ -217,7 +210,7 @@ async function createNewReceiptSubscription(params: {
     params.usernameInput?.trim() ||
     notesUsername ||
     `cliente_${normPhone.slice(-4)}`;
-  const expiresAt = addMonthsSafe(new Date(), params.months);
+  const expiresAt = addMonthsEndOfDayBRT(new Date(), params.months);
 
   const created = await prisma.subscription.create({
     data: {

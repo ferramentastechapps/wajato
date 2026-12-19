@@ -148,6 +148,22 @@ export function _resetRateLimits(): void {
   debouncePending.clear();
 }
 
+/**
+ * Cancela mensagens pendentes no debounce para os telefones informados
+ * (ex.: quando um atendente responde manualmente antes da janela expirar).
+ */
+export function cancelDebouncedMessages(phones: string[]): void {
+  for (const raw of phones) {
+    const normPhone = raw.replace(/\D/g, '');
+    if (!normPhone) continue;
+    const entry = debouncePending.get(normPhone);
+    if (entry) {
+      clearTimeout(entry.timer);
+      debouncePending.delete(normPhone);
+    }
+  }
+}
+
 /** Ajusta a janela do debounce (usado nos testes). */
 export function _setDebounceMs(ms: number): void {
   debounceMs = ms;

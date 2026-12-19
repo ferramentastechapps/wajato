@@ -30,8 +30,10 @@ const INSTANCE_LAST_USED_KEY = (instance: string) =>
  * Retorna a data atual no fuso de Brasília (UTC-3) no formato YYYY-MM-DD,
  * evitando virada antecipada de contador às 21h BRT.
  */
-function getTodayBRT(): string {
-  return new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().split('T')[0];
+export function getTodayBRT(now: Date = new Date()): string {
+  return new Date(now.getTime() - 3 * 60 * 60 * 1000)
+    .toISOString()
+    .split('T')[0];
 }
 
 // ─── Mutex de instância (1 envio por vez por chip) ───────────────────────────
@@ -85,9 +87,10 @@ export async function recordInstanceMessage(
  * Retorna o número de mensagens enviadas hoje pela instância.
  */
 export async function getInstanceDailyCount(
-  instanceName: string
+  instanceName: string,
+  now: Date = new Date()
 ): Promise<number> {
-  const today = getTodayBRT();
+  const today = getTodayBRT(now);
   const key = INSTANCE_DAILY_KEY(instanceName, today);
   const val = await redisConnection.get(key);
   return val ? parseInt(val, 10) : 0;

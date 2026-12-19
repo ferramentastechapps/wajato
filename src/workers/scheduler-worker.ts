@@ -27,12 +27,28 @@ setInterval(runCampaignAutoHealer, 30_000);
 dispatchScheduledCampaigns();
 setInterval(dispatchScheduledCampaigns, POLL_INTERVAL_MS);
 
-// Cron diário 00:05 BRT (03:05 UTC): zera contadores diários dos chips
+async function runChipDailyResetCheck(source: string): Promise<void> {
+  const { ensureDailyChipCountersReset } = await import('../lib/chip-router');
+  const didReset = await ensureDailyChipCountersReset();
+  if (didReset) {
+    logger.info(`[Scheduler] ✅ Reset diário dos chips concluído (${source}).`);
+  }
+}
+
+// Verificação imediata + a cada 60s garante o reset mesmo após sleep/reinício
+runChipDailyResetCheck('startup').catch((err) =>
+  logger.error('[Scheduler] Erro no reset diário inicial dos chips:', err)
+);
+setInterval(() => {
+  runChipDailyResetCheck('periódico').catch((err) =>
+    logger.error('[Scheduler] Erro no reset diário periódico dos chips:', err)
+  );
+}, POLL_INTERVAL_MS);
+
+// Cron diário 00:05 BRT (03:05 UTC): garante virada de dia dos contadores
 scheduleDailyUtcTask(3, 5, 'Reset de chips', async () => {
-  const { resetDailyMsgCounters } = await import('../lib/chip-router');
-  logger.info('[Scheduler] Iniciando reset diário dos contadores de chip...');
-  await resetDailyMsgCounters();
-  logger.info('[Scheduler] ✅ Reset diário dos chips concluído.');
+  logger.info('[Scheduler] Verificando reset diário dos contadores de chip...');
+  await runChipDailyResetCheck('cron 00:05 BRT');
 });
 
 // Cron diário 09:05 BRT (12:05 UTC): avisos de vencimento de assinaturas

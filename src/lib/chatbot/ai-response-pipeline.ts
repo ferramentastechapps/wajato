@@ -38,8 +38,10 @@ import {
 import { buildChatHistoryPrompt } from './history-prompt';
 import { sendSystemAlert } from '../system-alert';
 import { replaceCheckoutLinks } from './checkout-link';
+import { isPhoneChatbotPaused } from '../chatbot-pause';
 import { isPositiveReactionOrEmoji } from './reactions';
 import { normalizeZuxoBrandText } from './zuxo-branding';
+import { stripAiControlAndReasoningTags } from './ai-output-sanitizer';
 import {
   buildReceiptConfirmationInstructions,
   executeConfirmPaymentAction,
@@ -163,7 +165,9 @@ async function callOpenAiCompatProvider(
     if (!res.ok) {
       throw new Error(data.error?.message || `Erro na API (${res.status})`);
     }
-    return (data.choices?.[0]?.message?.content || '').trim();
+    return stripAiControlAndReasoningTags(
+      data.choices?.[0]?.message?.content || ''
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -498,7 +502,8 @@ function parseAiReplyAndActions(aiResponse: string): {
   actions: RegExpMatchArray[];
 } {
   const actionRegex = /\[\[SIGMA_ACTION:([A-Z_]+)(?::([^\]]+))?\]\]/gi;
-  const stripped = aiResponse
+  const sanitized = stripAiControlAndReasoningTags(aiResponse);
+  const stripped = sanitized
     .replace(/^(Você|Atendente|Suporte|Equipe|AI|IA|Bot):\s*/i, '')
     .trim();
   const actions = [...stripped.matchAll(actionRegex)];
@@ -586,6 +591,14 @@ export async function runChatbotAiResponse(params: {
     images
   );
   if (!aiResponse) return;
+
+  if (await isPhoneChatbotPaused(phone)) {
+    logger.info(
+      'Chatbot abortado antes do envio — pausado por resposta manual',
+      { phone }
+    );
+    return;
+  }
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;

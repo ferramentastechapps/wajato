@@ -1,7 +1,6 @@
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
-import { sentMessagesCache } from '@/lib/sent-messages-cache';
-import { resolvePhoneFromJid } from '@/lib/webhook/jid-phone';
+import { handleOutgoingManualPauseFromWebhook } from '@/lib/chatbot-pause';
 import {
   toWebhookErrMeta,
   type WebhookMessageContent,
@@ -173,33 +172,17 @@ export async function handleOutgoingFromMe(params: {
   incomingMessageId: string | undefined;
 }): Promise<void> {
   const { messageData, remoteJid, incomingMessageId } = params;
+  const info = messageData?.Info || messageData?.info;
   const altJid =
-    messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
-  const senderJid =
-    altJid && altJid.includes('@s.whatsapp.net') ? altJid : remoteJid;
-  const phone = resolvePhoneFromJid(senderJid);
+    messageData?.key?.remoteJidAlt ||
+    messageData?.key?.participantAlt ||
+    (info as Record<string, unknown> | undefined)?.RecipientAlt?.toString() ||
+    (info as Record<string, unknown> | undefined)?.ChatAlt?.toString() ||
+    null;
 
-  const isSystem = incomingMessageId
-    ? await sentMessagesCache.has(incomingMessageId)
-    : false;
-  if (!isSystem) {
-    const pausedUntil = new Date(Date.now() + 30 * 60 * 1000);
-    try {
-      await prisma.contact.upsert({
-        where: { phone },
-        update: { chatbotPausedUntil: pausedUntil },
-        create: { phone, name: `+${phone}`, chatbotPausedUntil: pausedUntil },
-      });
-      logger.info(
-        `[Webhook] Chatbot pausado para ${phone} até ${pausedUntil.toISOString()} devido a resposta manual.`
-      );
-    } catch (err: unknown) {
-      logger.error(
-        `[Webhook] Erro ao pausar chatbot para ${phone}`,
-        toWebhookErrMeta(err)
-      );
-    }
-  } else if (incomingMessageId) {
-    await sentMessagesCache.delete(incomingMessageId);
-  }
+  await handleOutgoingManualPauseFromWebhook({
+    remoteJid,
+    altJid,
+    incomingMessageId,
+  });
 }

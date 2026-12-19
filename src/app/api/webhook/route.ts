@@ -11,7 +11,7 @@ import {
   cancelCampaignWarmupJobs,
 } from '@/lib/warmup-queue';
 import { lidResolver } from '@/lib/lid-resolver';
-import { sentMessagesCache } from '@/lib/sent-messages-cache';
+import { handleOutgoingManualPauseFromWebhook } from '@/lib/chatbot-pause';
 import { reportChipSuccess } from '@/lib/chip-router';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
@@ -266,10 +266,10 @@ export async function POST(request: Request) {
           info?.fromMe === true;
         const remoteJid =
           info?.Chat ||
-          info?.Sender ||
           messageData?.key?.remoteJid ||
           messageData?.remoteJid ||
           messageData?.from ||
+          info?.Sender ||
           '';
         const incomingMessageId =
           info?.ID || info?.id || messageData?.key?.id || messageData?.id;
@@ -396,7 +396,10 @@ export async function POST(request: Request) {
           try {
             const altJid =
               messageData?.key?.remoteJidAlt ||
-              messageData?.key?.participantAlt;
+              messageData?.key?.participantAlt ||
+              info?.RecipientAlt ||
+              info?.ChatAlt ||
+              (!isFromMe ? info?.SenderAlt : undefined);
             if (altJid && remoteJid) {
               if (
                 remoteJid.endsWith('@lid') &&
@@ -1068,47 +1071,18 @@ export async function POST(request: Request) {
           (isDirectMessage || isLidMessage) &&
           instanceName
         ) {
-          // Mensagem enviada a partir da nossa própria instância
+          // Mensagem enviada a partir da nossa própria instância (WhatsApp no celular/Web)
           const altJid =
-            messageData?.key?.remoteJidAlt || messageData?.key?.participantAlt;
-          const senderJid =
-            altJid && altJid.includes('@s.whatsapp.net') ? altJid : remoteJid;
-          let phone = normalizePhone(senderJid.split('@')[0]);
-          if (senderJid.endsWith('@lid')) {
-            const resolved = lidResolver.getPhone(senderJid);
-            if (resolved) {
-              phone = resolved;
-            }
-          }
-
-          // Checa se a mensagem foi enviada pelo sistema de forma automática
-          const isSystem = await sentMessagesCache.has(incomingMessageId);
-          if (!isSystem) {
-            // Foi uma interação manual feita pelo usuário (no app do celular ou web UI do Wajato)
-            const pausedUntil = new Date(Date.now() + 30 * 60 * 1000); // 30 minutos
-            try {
-              await prisma.contact.upsert({
-                where: { phone },
-                update: { chatbotPausedUntil: pausedUntil },
-                create: {
-                  phone,
-                  name: `+${phone}`,
-                  chatbotPausedUntil: pausedUntil,
-                },
-              });
-              console.log(
-                `[Webhook] Chatbot pausado para ${phone} até ${pausedUntil.toISOString()} devido a resposta manual.`
-              );
-            } catch (err: any) {
-              console.error(
-                `[Webhook] Erro ao pausar chatbot para ${phone}:`,
-                err.message
-              );
-            }
-          } else {
-            // Deleta do cache do Redis para não acumular
-            await sentMessagesCache.delete(incomingMessageId);
-          }
+            messageData?.key?.remoteJidAlt ||
+            messageData?.key?.participantAlt ||
+            info?.RecipientAlt ||
+            info?.ChatAlt ||
+            null;
+          await handleOutgoingManualPauseFromWebhook({
+            remoteJid,
+            altJid,
+            incomingMessageId,
+          });
         }
       }
     }
@@ -1126,6 +1100,40 @@ export async function POST(request: Request) {
 
     // ── MESSAGES_UPDATE / SEND_MESSAGE: atualização de status de entrega/leitura ─────
     if (eventUpper === 'MESSAGES_UPDATE' || eventUpper === 'SEND_MESSAGE') {
+      if (eventUpper === 'SEND_MESSAGE' && data) {
+        const sendInfo = data?.Info || data?.info;
+        const sendFromMe =
+          data?.key?.fromMe === true ||
+          data?.fromMe === true ||
+          sendInfo?.IsFromMe === true ||
+          sendInfo?.fromMe === true;
+        const sendRemoteJid =
+          sendInfo?.Chat ||
+          data?.key?.remoteJid ||
+          data?.remoteJid ||
+          data?.from ||
+          '';
+        if (
+          sendFromMe &&
+          sendRemoteJid &&
+          !sendRemoteJid.endsWith('@g.us') &&
+          sendRemoteJid !== 'status@broadcast'
+        ) {
+          const sendMsgId =
+            sendInfo?.ID || sendInfo?.id || data?.key?.id || data?.id;
+          const sendAltJid =
+            data?.key?.remoteJidAlt ||
+            data?.key?.participantAlt ||
+            sendInfo?.RecipientAlt ||
+            sendInfo?.ChatAlt ||
+            null;
+          await handleOutgoingManualPauseFromWebhook({
+            remoteJid: sendRemoteJid,
+            altJid: sendAltJid,
+            incomingMessageId: sendMsgId,
+          });
+        }
+      }
       await handleMessagesUpdateEvent(payload, data);
     }
 

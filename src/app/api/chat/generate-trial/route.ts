@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { recordChatMessage } from '@/lib/chat-store';
+import { pauseChatbotForPhone } from '@/lib/chatbot-pause';
 import { resolveChatbotConfig } from '@/lib/chatbot/company-and-rules';
 import { extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
@@ -153,11 +154,14 @@ export async function POST(req: Request) {
       data: outcome.data,
     });
 
+    const pausedUntil = await pauseChatbotForPhone(phone);
+
     return NextResponse.json({
       success: true,
       message: outcome.message,
       messageId,
       data: outcome.data,
+      chatbotPausedUntil: pausedUntil?.toISOString() ?? null,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

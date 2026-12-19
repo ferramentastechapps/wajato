@@ -27,6 +27,7 @@ import {
 } from './chatbot/company-and-rules';
 import { runChatbotAiResponse } from './chatbot/ai-response-pipeline';
 import { enrichInboundTextWithMedia } from './chatbot/media-understanding';
+import { expandBrazilianPhoneVariants } from './chat-phone';
 import { advanceContactCrmStage } from './crm-pipeline';
 
 export {
@@ -70,10 +71,29 @@ async function loadContactAndCheckPause(
   phone: string
 ): Promise<{ contactRecord: ContactRecordLike | null; paused: boolean }> {
   try {
-    const contact = await prisma.contact.findUnique({ where: { phone } });
-    const paused = Boolean(
-      contact?.chatbotPausedUntil && contact.chatbotPausedUntil > new Date()
+    let contact = await prisma.contact.findUnique({ where: { phone } });
+    const now = new Date();
+    let paused = Boolean(
+      contact?.chatbotPausedUntil && contact.chatbotPausedUntil > now
     );
+
+    if (!paused && typeof prisma.contact?.findMany === 'function') {
+      const variants = expandBrazilianPhoneVariants(phone).filter(
+        (v) => v !== phone
+      );
+      if (variants.length > 0) {
+        const matches = await prisma.contact.findMany({
+          where: { phone: { in: variants } },
+        });
+        if (!contact && matches.length > 0) {
+          contact = matches[0];
+        }
+        paused = matches.some((m) =>
+          Boolean(m.chatbotPausedUntil && m.chatbotPausedUntil > now)
+        );
+      }
+    }
+
     if (paused) {
       logger.info('Chatbot ignorado — pausado por resposta manual', {
         phone,

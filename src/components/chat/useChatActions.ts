@@ -13,6 +13,7 @@ interface UseChatActionsArgs {
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   setShowInfo: React.Dispatch<React.SetStateAction<boolean>>;
   msgEndRef: React.RefObject<HTMLDivElement | null>;
+  onChatbotPaused?: (pausedUntil: string) => void;
 }
 
 export function useChatActions({
@@ -23,6 +24,7 @@ export function useChatActions({
   setMessages,
   setShowInfo,
   msgEndRef,
+  onChatbotPaused,
 }: UseChatActionsArgs) {
   const [newMsg, setNewMsg] = useState('');
   const [replyTo, setReplyTo] = useState<Message | null>(null);
@@ -82,6 +84,10 @@ export function useChatActions({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (typeof data.chatbotPausedUntil === 'string') {
+          onChatbotPaused?.(data.chatbotPausedUntil);
+        }
+
         setTrialFeedback({
           type: 'error',
           text: data.error || 'Não foi possível gerar o teste.',
@@ -107,6 +113,10 @@ export function useChatActions({
           () => msgEndRef.current?.scrollIntoView({ behavior: 'smooth' }),
           50
         );
+      }
+
+      if (typeof data.chatbotPausedUntil === 'string') {
+        onChatbotPaused?.(data.chatbotPausedUntil);
       }
 
       setTrialFeedback({
@@ -162,7 +172,7 @@ export function useChatActions({
       50
     );
     try {
-      await fetch('/api/chat/send', {
+      const sendRes = await fetch('/api/chat/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -173,6 +183,12 @@ export function useChatActions({
           quotedMessage: reply?.message,
         }),
       });
+      if (sendRes.ok) {
+        const sendData = await sendRes.json().catch(() => ({}));
+        if (typeof sendData.chatbotPausedUntil === 'string') {
+          onChatbotPaused?.(sendData.chatbotPausedUntil);
+        }
+      }
     } catch (err) {
       console.error('Erro ao enviar mensagem:', err);
     } finally {
@@ -217,7 +233,7 @@ export function useChatActions({
       else if (attachmentFile.type.startsWith('audio/')) mediaType = 'audio';
 
       const instName = selChat.instanceName || selInstance || 'all';
-      await fetch('/api/chat/send', {
+      const sendRes = await fetch('/api/chat/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -228,6 +244,12 @@ export function useChatActions({
           message: attachmentCaption,
         }),
       });
+      if (sendRes.ok) {
+        const sendData = await sendRes.json().catch(() => ({}));
+        if (typeof sendData.chatbotPausedUntil === 'string') {
+          onChatbotPaused?.(sendData.chatbotPausedUntil);
+        }
+      }
       setAttachmentFile(null);
       setAttachmentPreview('');
       setAttachmentCaption('');
@@ -289,6 +311,10 @@ export function useChatActions({
         const err = await sendRes.json().catch(() => ({}));
         alert(err.error || 'Erro ao enviar áudio para o WhatsApp.');
         return;
+      }
+      const sendData = await sendRes.json().catch(() => ({}));
+      if (typeof sendData.chatbotPausedUntil === 'string') {
+        onChatbotPaused?.(sendData.chatbotPausedUntil);
       }
 
       const r = await fetch(

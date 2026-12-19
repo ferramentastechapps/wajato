@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import { recordChatMessage } from '@/lib/chat-store';
+import {
+  pauseChatbotForPhone,
+  resolveTargetPhoneFromJid,
+} from '@/lib/chatbot-pause';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import { findFirstConnectedInstanceName } from '@/lib/repositories/chat-repository';
@@ -63,7 +67,23 @@ async function sendAndRecordMedia(params: {
   if (phone) {
     await advanceContactCrmStage({ phone, targetRole: 'MESSAGE_SENT' });
   }
-  return NextResponse.json(sentMedia);
+  const pausePhone = resolveTargetPhoneFromJid({
+    remoteJid: params.remoteJid,
+  });
+  const pausedUntil = pausePhone
+    ? await pauseChatbotForPhone(pausePhone)
+    : null;
+  const responsePayload =
+    sentMedia && typeof sentMedia === 'object'
+      ? {
+          ...sentMedia,
+          chatbotPausedUntil: pausedUntil?.toISOString() ?? null,
+        }
+      : {
+          data: sentMedia,
+          chatbotPausedUntil: pausedUntil?.toISOString() ?? null,
+        };
+  return NextResponse.json(responsePayload);
 }
 
 async function sendAndRecordText(params: {
@@ -105,8 +125,24 @@ async function sendAndRecordText(params: {
   if (phone) {
     await advanceContactCrmStage({ phone, targetRole: 'MESSAGE_SENT' });
   }
+  const pausePhone = resolveTargetPhoneFromJid({
+    remoteJid: params.remoteJid,
+  });
+  const pausedUntil = pausePhone
+    ? await pauseChatbotForPhone(pausePhone)
+    : null;
+  const responsePayload =
+    data && typeof data === 'object'
+      ? {
+          ...data,
+          chatbotPausedUntil: pausedUntil?.toISOString() ?? null,
+        }
+      : {
+          data,
+          chatbotPausedUntil: pausedUntil?.toISOString() ?? null,
+        };
 
-  return NextResponse.json(data);
+  return NextResponse.json(responsePayload);
 }
 
 export async function POST(req: Request) {

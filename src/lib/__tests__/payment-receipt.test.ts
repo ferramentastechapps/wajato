@@ -5,6 +5,7 @@ import { advanceContactCrmStage } from '../crm-pipeline';
 import { extractPdfTextFromBase64 } from '../chatbot/pdf-text';
 import { parseConfirmPaymentArgs } from '../chatbot/payment-receipt';
 import { extractLatestCheckoutLink } from '../chatbot/checkout-link';
+import { formatDatetimeLocalBRT } from '../subscriptions-expiry';
 import { confirmSubscriptionFromReceipt } from '../subscriptions-receipt';
 
 vi.mock('../evolution', () => ({
@@ -134,6 +135,10 @@ describe('confirmSubscriptionFromReceipt', () => {
     expect(outcome.isNewSubscriber).toBe(true);
     expect(outcome.createdNewRecord).toBe(true);
     expect(outcome.payUrl).toBe(checkoutUrl);
+    expect(outcome.expiresAt).toBeInstanceOf(Date);
+    expect(formatDatetimeLocalBRT(outcome.expiresAt as Date)).toMatch(
+      /T23:59$/
+    );
     expect(prisma.subscription.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         contactId: 'contact-new',
@@ -192,6 +197,10 @@ describe('confirmSubscriptionFromReceipt', () => {
     expect(outcome.isNewSubscriber).toBe(true);
     expect(outcome.createdNewRecord).toBe(false);
     expect(outcome.username).toBe('ananda99');
+    expect(outcome.expiresAt).toBeInstanceOf(Date);
+    expect(formatDatetimeLocalBRT(outcome.expiresAt as Date)).toMatch(
+      /T23:59$/
+    );
     expect(prisma.subscription.update).toHaveBeenCalledWith({
       where: { id: 'sub-trial-1' },
       data: expect.objectContaining({

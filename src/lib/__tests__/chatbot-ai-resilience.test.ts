@@ -157,4 +157,24 @@ describe('Resiliência da IA do chatbot (fallback Groq e alerta ao dono)', () =>
     expect(alertMsg).toContain('cineon');
     expect(alertMsg).toContain('This operation was aborted');
   });
+
+  it('remove vazamento de /final e </commentary> antes de enviar a resposta ao lead', async () => {
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Rascunho duplicado\n/final\n</commentary>🎬 Olá, seja bem-vindo à Cine ON!'
+    );
+
+    await handleChatbotIncoming(
+      '5521986901514',
+      'Olá! Quero testar os canais da Cine On.',
+      'cineon'
+    );
+
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
+      'cineon',
+      '5521986901514',
+      '🎬 Olá, seja bem-vindo à Cine ON!',
+      expect.any(Number)
+    );
+  });
 });

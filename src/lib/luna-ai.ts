@@ -13,6 +13,8 @@
  * - Chave: a mesma resolução já existente em cada arquivo (campo
  *   `config.geminiApiKey` no banco ou env) — o campo guarda só um bearer key
  */
+import { stripAiControlAndReasoningTags } from './chatbot/ai-output-sanitizer';
+
 export const LUNA_MODEL = process.env.LUNA_MODEL || 'gpt-5.6-luna';
 
 /** Timeout por tentativa na Luna: sem ele, um proxy travado prende o processamento do número. */
@@ -133,7 +135,9 @@ async function performLunaAttempt(
         res.status
       );
     }
-    return String(data.choices?.[0]?.message?.content || '').trim();
+    return stripAiControlAndReasoningTags(
+      String(data.choices?.[0]?.message?.content || '')
+    );
   } finally {
     clearTimeout(timer);
   }

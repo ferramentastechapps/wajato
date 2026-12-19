@@ -11,6 +11,7 @@ import {
 } from './warmup-rate-limiter';
 
 export {
+  ensureDailyChipCountersReset,
   generateDailyLimitWithJitter,
   recordChipReadEngagement,
   reportChipSuccess,

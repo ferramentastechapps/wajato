@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from '../route';
 import { evolutionApi } from '@/lib/evolution';
 import { recordChatMessage } from '@/lib/chat-store';
+import { pauseChatbotForPhone } from '@/lib/chatbot-pause';
 
 // Mock da Evolution API (formatPhone fiel ao real: JID com '@' passa intacto)
 vi.mock('@/lib/evolution', () => {
@@ -30,6 +31,16 @@ vi.mock('@/lib/prisma', () => {
 vi.mock('@/lib/chat-store', () => {
   return {
     recordChatMessage: vi.fn().mockResolvedValue(undefined),
+  };
+});
+
+vi.mock('@/lib/chatbot-pause', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/chatbot-pause')>();
+  return {
+    ...actual,
+    pauseChatbotForPhone: vi
+      .fn()
+      .mockResolvedValue(new Date('2026-12-19T21:30:00.000Z')),
   };
 });
 
@@ -64,6 +75,9 @@ describe('POST /api/chat/send', () => {
     expect(arg.remoteJid).toBe('554196723153@s.whatsapp.net');
     expect(arg.phone).toBe('554196723153');
     expect(arg.fromMe).toBe(true);
+    expect(pauseChatbotForPhone).toHaveBeenCalledWith('554196723153');
+    const json = await res.json();
+    expect(json.chatbotPausedUntil).toBe('2026-12-19T21:30:00.000Z');
   });
 
   it('envio a partir de uma thread @lid grava na mesma conversa @lid', async () => {
@@ -94,6 +108,7 @@ describe('POST /api/chat/send', () => {
     const arg = vi.mocked(recordChatMessage).mock.calls[0][0];
     expect(arg.remoteJid).toBe('120363012345@g.us');
     expect(arg.phone).toBeNull();
+    expect(pauseChatbotForPhone).not.toHaveBeenCalled();
   });
 
   it('envio de áudio grava mídia de áudio e dispara sendAudioUrl', async () => {

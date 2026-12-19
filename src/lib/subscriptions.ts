@@ -6,6 +6,7 @@ import {
   pickInstanceWithFallback,
   runExpiryWarnings,
 } from './subscriptions-warnings';
+import { toEndOfDayBRT } from './subscriptions-expiry';
 
 export { runExpiryWarnings };
 export {
@@ -120,7 +121,8 @@ export async function recordTrialSubscription(
 ): Promise<void> {
   try {
     const normPhone = input.phone.replace(/\D/g, '');
-    const expiresAt = parsePanelDate(input.expiresAt);
+    const parsedExpiresAt = parsePanelDate(input.expiresAt);
+    const expiresAt = parsedExpiresAt ? toEndOfDayBRT(parsedExpiresAt) : null;
     if (!normPhone || !input.username || !expiresAt) {
       logger.warn(
         '[Assinaturas] Teste sem telefone, usuário ou vencimento válido — não registrado',
@@ -208,7 +210,7 @@ async function sendRenewalConfirmation(params: {
   const planLine = planName
     ? `Seu plano: ${planName}`
     : 'Seu plano foi renovado com sucesso!';
-  const message = `✅ Obrigado por manter seu Cine On ativo!\n\n${planLine}\nUsuário: ${username}\n\nQualquer dúvida, fale com seu revendedor.`;
+  const message = `✅ Obrigado por manter seu Cine On ativo!\n\n${planLine}\nUsuário: ${username}\n\nQualquer dúvida, fale com a gente.`;
 
   await evolutionApi.sendTextMessage(instance.name, phone, message);
   logger.info('[Assinaturas] Confirmação de pagamento enviada', {
@@ -296,7 +298,8 @@ export async function recordPaidRenewal(
       return 'not_found';
     }
 
-    const expiresAt = parsePanelDate(input.expiresAt);
+    const parsedExpiresAt = parsePanelDate(input.expiresAt);
+    const expiresAt = parsedExpiresAt ? toEndOfDayBRT(parsedExpiresAt) : null;
     const alreadyActive =
       source !== 'manual' &&
       !isRenewalExtension(existing.expiresAt, expiresAt) &&

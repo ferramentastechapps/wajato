@@ -1,3 +1,8 @@
+import {
+  addMonthsEndOfDayBRT,
+  formatDatetimeLocalBRT,
+} from '@/lib/subscriptions-expiry';
+
 export interface CampaignOrigin {
   campaignId: string;
   campaignName: string;
@@ -125,18 +130,11 @@ export const STATUS_BADGE: Record<string, string> = {
 };
 
 export function toDatetimeLocal(iso: string): string {
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return formatDatetimeLocalBRT(iso);
 }
 
 export function addMonthsSafe(base: Date, months: number): Date {
-  const d = new Date(base);
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + months);
-  if (d.getDate() < day) d.setDate(0);
-  return d;
+  return addMonthsEndOfDayBRT(base, months);
 }
 
 export function computeExpiresAtFromPreset(
@@ -147,7 +145,9 @@ export function computeExpiresAtFromPreset(
   const opt = all.find((o) => o.key === presetKey);
   if (!opt) return '';
   if (opt.months) {
-    return toDatetimeLocal(addMonthsSafe(baseDate, opt.months).toISOString());
+    return toDatetimeLocal(
+      addMonthsEndOfDayBRT(baseDate, opt.months).toISOString()
+    );
   }
   if (opt.hours) {
     const next = new Date(baseDate.getTime() + opt.hours * 60 * 60 * 1000);

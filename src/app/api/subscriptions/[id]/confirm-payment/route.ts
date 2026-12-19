@@ -6,6 +6,7 @@ import {
   updateSubscriptionRecord,
   upsertContactForSubscription,
 } from '@/lib/repositories/subscription-repository';
+import { addMonthsEndOfDayBRT } from '@/lib/subscriptions-expiry';
 
 const PLAN_BY_MONTHS: Record<number, string> = {
   1: '1 mês',
@@ -15,14 +16,6 @@ const PLAN_BY_MONTHS: Record<number, string> = {
 };
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
-
-function addMonths(date: Date, months: number): Date {
-  const d = new Date(date);
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + months);
-  if (d.getDate() < day) d.setDate(0);
-  return d;
-}
 
 interface ConfirmPaymentPayload {
   months?: unknown;
@@ -154,7 +147,7 @@ export async function POST(
       sub.status !== 'trial' && sub.expiresAt.getTime() > now.getTime()
         ? sub.expiresAt
         : now;
-    const expiresAt = addMonths(base, parsed.months);
+    const expiresAt = addMonthsEndOfDayBRT(base, parsed.months);
 
     const { recordPaidRenewal } = await import('@/lib/subscriptions');
     const result = await recordPaidRenewal({

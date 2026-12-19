@@ -1,6 +1,12 @@
 import { prisma } from './prisma';
 import { redisConnection } from './redis';
 import { logger } from './logger';
+import { getInstanceDailyCount, getTodayBRT } from './warmup-rate-limiter';
+
+const DAILY_RESET_DATE_KEY = 'chip:daily_reset:last_date_brt';
+const DAILY_RESET_LOCK_KEY = 'chip:daily_reset:lock';
+const DAILY_RESET_DATE_TTL_SECONDS = 7 * 24 * 60 * 60;
+const DAILY_RESET_LOCK_TTL_SECONDS = 60;
 
 /**
  * Gera um limite diário com variação natural (jitter) de ±10 mensagens (ex: 190 a 210 para base 200).
@@ -116,32 +122,94 @@ export async function reportChipFailure(
 }
 
 /**
- * Zera o contador diário de mensagens de todos os chips (executar em cron / início do dia)
+ * Sincroniza o contador diário de mensagens no Postgres com o dia atual em BRT (Redis),
+ * zerando chips que ainda não enviaram hoje e renovando o limite diário com jitter.
  */
-export async function resetDailyMsgCounters(): Promise<void> {
+export async function resetDailyMsgCounters(
+  now: Date = new Date()
+): Promise<boolean> {
   try {
+    const todayBRT = getTodayBRT(now);
     const instances = await prisma.whatsAppInstance.findMany({
-      select: { id: true, maxDailyLimit: true },
+      select: { id: true, name: true, maxDailyLimit: true },
     });
     for (const inst of instances) {
       const newLimitToday = generateDailyLimitWithJitter(
         inst.maxDailyLimit || 200
       );
+      const redisDailyToday = await getInstanceDailyCount(inst.name, now).catch(
+        () => 0
+      );
+      const syncedDailyCount =
+        Number.isFinite(redisDailyToday) && redisDailyToday > 0
+          ? redisDailyToday
+          : 0;
       await prisma.whatsAppInstance.update({
         where: { id: inst.id },
         data: {
-          dailyMsgCount: 0,
+          dailyMsgCount: syncedDailyCount,
           dailyLimitToday: newLimitToday,
         },
       });
     }
+    await redisConnection
+      .set(DAILY_RESET_DATE_KEY, todayBRT, 'EX', DAILY_RESET_DATE_TTL_SECONDS)
+      .catch((err: unknown) => {
+        logger.warn('[ChipRouter] Falha ao registrar data do reset diário:', {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
     logger.info(
-      `[ChipRouter] Contadores diários resetados com limites aleatórios (jitter) para ${instances.length} chips.`
+      `[ChipRouter] Contadores diários sincronizados para ${todayBRT} (BRT) com limites aleatórios (jitter) para ${instances.length} chips.`
     );
+    return true;
   } catch (error: unknown) {
     logger.error(
       '[ChipRouter] Erro ao resetar contadores diários:',
       error instanceof Error ? error : { error: String(error) }
     );
+    return false;
+  }
+}
+
+/**
+ * Garante que o reset diário do dia atual em BRT já foi executado,
+ * recuperando viradas perdidas quando o servidor/PC dorme ou reinicia após 00:05 BRT.
+ */
+export async function ensureDailyChipCountersReset(
+  now: Date = new Date()
+): Promise<boolean> {
+  const todayBRT = getTodayBRT(now);
+  try {
+    const lastResetDate = await redisConnection.get(DAILY_RESET_DATE_KEY);
+    if (lastResetDate === todayBRT) {
+      return false;
+    }
+
+    const lockAcquired = await redisConnection.set(
+      DAILY_RESET_LOCK_KEY,
+      '1',
+      'EX',
+      DAILY_RESET_LOCK_TTL_SECONDS,
+      'NX'
+    );
+    if (lockAcquired !== 'OK') {
+      return false;
+    }
+
+    try {
+      const currentLastReset = await redisConnection.get(DAILY_RESET_DATE_KEY);
+      if (currentLastReset === todayBRT) {
+        return false;
+      }
+      return await resetDailyMsgCounters(now);
+    } finally {
+      await redisConnection.del(DAILY_RESET_LOCK_KEY).catch(() => undefined);
+    }
+  } catch (error: unknown) {
+    logger.warn('[ChipRouter] Erro ao verificar reset diário dos chips:', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return false;
   }
 }
