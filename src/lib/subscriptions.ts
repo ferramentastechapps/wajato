@@ -7,8 +7,9 @@ import {
   runExpiryWarnings,
 } from './subscriptions-warnings';
 import { toEndOfDayBRT } from './subscriptions-expiry';
+import { expireOverdueSubscriptions } from './repositories/subscription-repository';
 
-export { runExpiryWarnings };
+export { expireOverdueSubscriptions, runExpiryWarnings };
 export {
   confirmSubscriptionFromReceipt,
   type ReceiptPaymentInput,
@@ -77,7 +78,12 @@ async function upsertTrialSubscriptionRecord(
     orderBy: { createdAt: 'desc' },
   });
 
-  if (existing?.status === 'active') return;
+  if (
+    existing?.status === 'active' &&
+    existing.expiresAt.getTime() > Date.now()
+  ) {
+    return;
+  }
 
   if (existing) {
     await prisma.subscription.update({
@@ -303,7 +309,8 @@ export async function recordPaidRenewal(
     const alreadyActive =
       source !== 'manual' &&
       !isRenewalExtension(existing.expiresAt, expiresAt) &&
-      existing.status === 'active';
+      existing.status === 'active' &&
+      existing.expiresAt.getTime() > Date.now();
     if (alreadyActive) {
       logger.info(
         '[Assinaturas] Pagamento já aplicado — envio pulado (duplicado)',

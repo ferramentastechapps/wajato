@@ -9,6 +9,7 @@ import {
   formatDateBR,
   isPhoneLikeName,
 } from '@/components/subscriptions/subscriptions-types';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import type { SubscriptionStatsSummary } from '@/components/subscriptions/SubscriptionsStatsBar';
 
 export function buildSubscriptionPayload(form: SubscriptionFormState) {
@@ -46,12 +47,19 @@ export function computeSubscriptionStats(
   let convertedFromCampaigns = 0;
 
   for (const s of subscriptions) {
-    if (s.status === 'active') active++;
-    else if (s.status === 'trial') trial++;
-    else if (s.status === 'expired') expired++;
+    const effectiveStatus = getEffectiveSubscriptionStatus(
+      s.status,
+      s.expiresAt,
+      nowMs
+    );
+    if (effectiveStatus === 'active') active++;
+    else if (effectiveStatus === 'trial') trial++;
+    else if (effectiveStatus === 'expired') expired++;
 
     if (isExpiringSoon(s, nowMs)) expiringSoon++;
-    if (s.status === 'active' && s.campaignOrigin) convertedFromCampaigns++;
+    if (effectiveStatus === 'active' && s.campaignOrigin) {
+      convertedFromCampaigns++;
+    }
   }
 
   return {
@@ -76,11 +84,17 @@ function matchesSearchQuery(sub: Subscription, q: string): boolean {
   );
 }
 
-function matchesTab(sub: Subscription, tab: SubscriptionTab): boolean {
+function matchesTab(
+  sub: Subscription,
+  tab: SubscriptionTab,
+  nowMs: number
+): boolean {
   if (tab === 'all') return true;
-  if (tab === 'expiring') return isExpiringSoon(sub);
+  if (tab === 'expiring') return isExpiringSoon(sub, nowMs);
   if (tab === 'disparos') return Boolean(sub.campaignOrigin);
-  return sub.status === tab;
+  return (
+    getEffectiveSubscriptionStatus(sub.status, sub.expiresAt, nowMs) === tab
+  );
 }
 
 function matchesScreensFilter(
@@ -100,9 +114,10 @@ export function filterAndSortSubscriptions(params: {
   screensFilter: string;
   sortBy: SubscriptionSort;
 }): Subscription[] {
+  const nowMs = Date.now();
   const q = params.search.trim().toLowerCase();
   const filtered = params.subscriptions.filter((sub) => {
-    if (!matchesTab(sub, params.activeTab)) return false;
+    if (!matchesTab(sub, params.activeTab, nowMs)) return false;
     if (params.panelFilter !== 'all' && sub.panel !== params.panelFilter) {
       return false;
     }
@@ -124,7 +139,13 @@ export function filterAndSortSubscriptions(params: {
       return na.localeCompare(nb, 'pt-BR');
     }
     if (params.sortBy === 'status') {
-      return a.status.localeCompare(b.status);
+      return getEffectiveSubscriptionStatus(
+        a.status,
+        a.expiresAt,
+        nowMs
+      ).localeCompare(
+        getEffectiveSubscriptionStatus(b.status, b.expiresAt, nowMs)
+      );
     }
     return new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime();
   });
@@ -171,7 +192,7 @@ export function exportSubscriptionsToCsv(subscriptions: Subscription[]): void {
     s.planName || '',
     s.connections != null ? String(s.connections) : '',
     formatDateBR(s.expiresAt),
-    s.status,
+    getEffectiveSubscriptionStatus(s.status, s.expiresAt),
     s.campaignOrigin?.campaignName || '',
     s.payUrl || '',
   ]);

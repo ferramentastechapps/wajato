@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { logger } from '@/lib/logger';
 import {
   advanceContactCrmStage,
   getDefaultNewLeadStageId,
@@ -187,6 +188,26 @@ export async function createSubscriptionRecord(data: {
     include: SUBSCRIPTION_CONTACT_INCLUDE,
   });
 
+  const tagToEnsure =
+    data.status === 'trial'
+      ? 'teste-gerado'
+      : data.status === 'active'
+        ? 'assinante'
+        : null;
+  if (tagToEnsure) {
+    const contactRow = await prisma.contact
+      .findUnique({ where: { id: contactId }, select: { tags: true } })
+      .catch(() => null);
+    if (contactRow && !contactRow.tags.includes(tagToEnsure)) {
+      await prisma.contact
+        .update({
+          where: { id: contactId },
+          data: { tags: [...contactRow.tags, tagToEnsure] },
+        })
+        .catch(() => {});
+    }
+  }
+
   const targetRole =
     data.status === 'active'
       ? 'SIGNED_UP'
@@ -231,4 +252,26 @@ export async function updateSubscriptionRecord(
 
 export async function deleteSubscriptionById(id: string) {
   return prisma.subscription.delete({ where: { id } });
+}
+
+/**
+ * Atualiza para `expired` todas as assinaturas pagas (`active`) cujo `expiresAt` já venceu.
+ */
+export async function expireOverdueSubscriptions(
+  now: Date = new Date()
+): Promise<number> {
+  const result = await prisma.subscription.updateMany({
+    where: {
+      status: 'active',
+      expiresAt: { lte: now },
+    },
+    data: { status: 'expired' },
+  });
+  if (result.count > 0) {
+    logger.info(
+      '[Assinaturas] Assinaturas pagas vencidas marcadas como expired',
+      { count: result.count }
+    );
+  }
+  return result.count;
 }

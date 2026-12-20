@@ -1,17 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { logger } from '@/lib/logger';
-import {
-  fetchCompleteAnalytics,
-  type AnalyticsQueryFilters,
-} from '@/lib/repositories/analytics-repository';
-
-function parseDaysParam(raw: string | null): AnalyticsQueryFilters['days'] {
-  if (raw === '7' || raw === '30' || raw === '90' || raw === 'all') {
-    return raw;
-  }
-  return 'all';
-}
+import { parseAnalyticsPeriod } from '@/lib/analytics/periods';
+import { fetchCompleteAnalytics } from '@/lib/repositories/analytics-repository';
 
 export async function GET(request: Request) {
   try {
@@ -21,7 +12,7 @@ export async function GET(request: Request) {
     }
 
     const { searchParams } = new URL(request.url);
-    const days = parseDaysParam(searchParams.get('days'));
+    const days = parseAnalyticsPeriod(searchParams.get('days'));
     const campaignId = searchParams.get('campaignId') || null;
     const companyId = searchParams.get('companyId') || null;
 

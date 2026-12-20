@@ -127,6 +127,7 @@ export default function AnalyticsPage() {
           {activeTab === 'overview' && (
             <AnalyticsOverviewSection
               overview={analytics.overview}
+              conversion={analytics.conversion}
               hookVsDirect={analytics.hookVsDirect}
               hourlyPerformance={analytics.hourlyPerformance}
               onNavigateTab={setActiveTab}

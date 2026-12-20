@@ -1,6 +1,7 @@
 import type { CompleteAnalyticsResult } from '@/lib/analytics';
+import type { AnalyticsPeriod } from '@/lib/analytics/periods';
 
-export type AnalyticsPeriod = '7' | '30' | '90' | 'all';
+export type { AnalyticsPeriod };
 export type AnalyticsTabId = 'overview' | 'templates' | 'saudacao' | 'chips';
 
 export interface AnalyticsFilterMeta {
@@ -173,10 +174,45 @@ function buildChipsCsvLines(data: CompleteAnalyticsResult): string[] {
   return ['', '=== CHIPS / INSTÂNCIAS ===', header, ...rows];
 }
 
+function buildConversionCsvLines(data: CompleteAnalyticsResult): string[] {
+  const c = data.conversion;
+  if (!c) return [];
+  const header = [
+    'Contatos Alcançados (Disparos)',
+    'Respostas nos Disparos',
+    'Respostas Saudação',
+    'Respostas Template',
+    'Taxa Resposta Disparos (%)',
+    'Testes Grátis Gerados',
+    'Testes Vindos dos Disparos',
+    'Pessoas que Viraram Clientes',
+    'Clientes Vindos de Testes',
+    'Clientes Vindos dos Disparos',
+    'Taxa Conversão Teste -> Cliente (%)',
+  ].join(',');
+
+  const row = [
+    c.dispatchContactsReached,
+    c.dispatchReplies,
+    c.dispatchHookReplies,
+    c.dispatchMainReplies,
+    (c.dispatchReplyRate * 100).toFixed(2),
+    c.trialsGenerated,
+    c.trialsFromDispatches,
+    c.clientsConverted,
+    c.clientsFromTrials,
+    c.clientsFromDispatches,
+    (c.trialToClientRate * 100).toFixed(2),
+  ].join(',');
+
+  return ['=== RESUMO DE RESPOSTAS, TESTES E CLIENTES ===', header, row, ''];
+}
+
 export function exportCompleteAnalyticsCsv(
   data: CompleteAnalyticsResult
 ): void {
   const lines = [
+    ...buildConversionCsvLines(data),
     ...buildTemplateCsvLines(data),
     ...buildSaudacaoCsvLines(data),
     ...buildChipsCsvLines(data),

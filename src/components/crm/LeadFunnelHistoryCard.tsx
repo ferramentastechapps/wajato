@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Send } from 'lucide-react';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import type { Contact } from './crm-types';
 
 export function LeadFunnelHistoryCard({ lead }: { lead: Contact }) {
@@ -74,77 +75,93 @@ export function LeadFunnelHistoryCard({ lead }: { lead: Contact }) {
           💬 Última resposta: “{summary.lastInboundText}”
         </div>
       )}
-      {summary?.subscription && (
-        <div style={{ color: '#c4b5fd' }}>
-          📺{' '}
-          {summary.subscription.status === 'active'
-            ? 'Assinatura ativa'
-            : 'Teste'}
-          : <strong>{summary.subscription.username}</strong> •{' '}
-          {summary.subscription.planName || summary.subscription.panel} (vence{' '}
-          {new Date(summary.subscription.expiresAt).toLocaleString('pt-BR')})
-        </div>
-      )}
-      {!lead.optOut && summary?.subscription?.status !== 'active' && (
-        <div style={{ marginTop: '0.35rem' }}>
-          <button
-            type="button"
-            onClick={() => setShowRecoveryBox((v) => !v)}
-            className="btn btn-secondary"
-            style={{
-              width: '100%',
-              fontSize: '0.78rem',
-              padding: '0.45rem 0.7rem',
-              borderColor: 'rgba(249, 115, 22, 0.35)',
-              color: '#fdba74',
-              justifyContent: 'center',
-              gap: '0.4rem',
-            }}
-          >
-            <Send size={13} />
-            Enviar Recuperação / Remarketing 1-a-1
-          </button>
-          {showRecoveryBox && (
-            <div
+      {summary?.subscription &&
+        (() => {
+          const effectiveStatus = getEffectiveSubscriptionStatus(
+            summary.subscription.status,
+            summary.subscription.expiresAt
+          );
+          const subLabel =
+            effectiveStatus === 'active'
+              ? 'Assinatura ativa'
+              : effectiveStatus === 'expired'
+                ? 'Assinatura vencida'
+                : 'Teste';
+          return (
+            <div style={{ color: '#c4b5fd' }}>
+              📺 {subLabel}: <strong>{summary.subscription.username}</strong> •{' '}
+              {summary.subscription.planName || summary.subscription.panel}{' '}
+              (vence{' '}
+              {new Date(summary.subscription.expiresAt).toLocaleString('pt-BR')}
+              )
+            </div>
+          );
+        })()}
+      {!lead.optOut &&
+        (!summary?.subscription ||
+          getEffectiveSubscriptionStatus(
+            summary.subscription.status,
+            summary.subscription.expiresAt
+          ) !== 'active') && (
+          <div style={{ marginTop: '0.35rem' }}>
+            <button
+              type="button"
+              onClick={() => setShowRecoveryBox((v) => !v)}
+              className="btn btn-secondary"
               style={{
-                marginTop: '0.5rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.45rem',
+                width: '100%',
+                fontSize: '0.78rem',
+                padding: '0.45rem 0.7rem',
+                borderColor: 'rgba(249, 115, 22, 0.35)',
+                color: '#fdba74',
+                justifyContent: 'center',
+                gap: '0.4rem',
               }}
             >
-              <textarea
-                rows={3}
-                className="input-control"
-                placeholder="Deixe em branco para usar a mensagem automática com link de renovação..."
-                value={recoveryMsg}
-                onChange={(e) => setRecoveryMsg(e.target.value)}
-                style={{ fontSize: '0.78rem' }}
-              />
-              <button
-                type="button"
-                disabled={sendingRecovery}
-                onClick={handleSendRecovery}
-                className="btn btn-primary"
-                style={{ fontSize: '0.78rem', padding: '0.42rem' }}
+              <Send size={13} />
+              Enviar Recuperação / Remarketing 1-a-1
+            </button>
+            {showRecoveryBox && (
+              <div
+                style={{
+                  marginTop: '0.5rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
+                }}
               >
-                {sendingRecovery ? 'Enviando...' : 'Disparar Agora'}
-              </button>
-            </div>
-          )}
-          {recoveryFeedback && (
-            <div
-              style={{
-                marginTop: '0.35rem',
-                fontSize: '0.74rem',
-                color: '#34d399',
-              }}
-            >
-              {recoveryFeedback}
-            </div>
-          )}
-        </div>
-      )}
+                <textarea
+                  rows={3}
+                  className="input-control"
+                  placeholder="Deixe em branco para usar a mensagem automática com link de renovação..."
+                  value={recoveryMsg}
+                  onChange={(e) => setRecoveryMsg(e.target.value)}
+                  style={{ fontSize: '0.78rem' }}
+                />
+                <button
+                  type="button"
+                  disabled={sendingRecovery}
+                  onClick={handleSendRecovery}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.78rem', padding: '0.42rem' }}
+                >
+                  {sendingRecovery ? 'Enviando...' : 'Disparar Agora'}
+                </button>
+              </div>
+            )}
+            {recoveryFeedback && (
+              <div
+                style={{
+                  marginTop: '0.35rem',
+                  fontSize: '0.74rem',
+                  color: '#34d399',
+                }}
+              >
+                {recoveryFeedback}
+              </div>
+            )}
+          </div>
+        )}
     </div>
   );
 }

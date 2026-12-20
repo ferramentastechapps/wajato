@@ -10,6 +10,7 @@ import {
   upsertContactForSubscription,
 } from '@/lib/repositories/subscription-repository';
 import { advanceContactCrmStage } from '@/lib/crm-pipeline';
+import { isPaidSubscriptionExpired } from '@/lib/subscriptions-expiry';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
 const VALID_STATUSES = ['trial', 'active', 'expired'];
@@ -75,7 +76,7 @@ function applyCoreSubscriptionFields(
 
 function buildSubscriptionUpdateInput(
   body: Record<string, unknown>,
-  existingExpiresAt: Date
+  existing: { expiresAt: Date; status: string }
 ):
   | { data: Prisma.SubscriptionUpdateInput; nextPhone?: string }
   | { error: string } {
@@ -95,11 +96,21 @@ function buildSubscriptionUpdateInput(
     const expiresAt = new Date(String(body.expiresAt));
     if (isNaN(expiresAt.getTime())) return { error: 'Vencimento inválido' };
     data.expiresAt = expiresAt;
-    if (expiresAt.getTime() !== existingExpiresAt.getTime()) {
+    if (expiresAt.getTime() !== existing.expiresAt.getTime()) {
       data.warnedAt = null;
       data.alertSentAt = null;
       data.expiryNoticeSentAt = null;
       data.feedbackSentAt = null;
+    }
+  }
+
+  if (data.status !== undefined || data.expiresAt !== undefined) {
+    const targetStatus =
+      typeof data.status === 'string' ? data.status : existing.status;
+    const targetExpiresAt =
+      data.expiresAt instanceof Date ? data.expiresAt : existing.expiresAt;
+    if (isPaidSubscriptionExpired(targetStatus, targetExpiresAt)) {
+      data.status = 'expired';
     }
   }
 
@@ -160,7 +171,7 @@ export async function PUT(
     }
 
     const body = (await request.json()) as Record<string, unknown>;
-    const built = buildSubscriptionUpdateInput(body, existing.expiresAt);
+    const built = buildSubscriptionUpdateInput(body, existing);
     if ('error' in built) {
       return NextResponse.json({ message: built.error }, { status: 400 });
     }

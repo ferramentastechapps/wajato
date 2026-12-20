@@ -71,3 +71,33 @@ export function formatDatetimeLocalBRT(isoOrDate: string | Date): string {
   const { year, month, day, hour, minute } = getBrazilDateTimeParts(d);
   return `${year}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}`;
 }
+
+/**
+ * Retorna true quando uma assinatura paga (`active`) já ultrapassou `expiresAt`.
+ * Assinaturas `trial` mantêm status `trial` até serem convertidas ou tratadas pelos fluxos de teste.
+ */
+export function isPaidSubscriptionExpired(
+  status: string,
+  expiresAt: Date | string,
+  nowMs: number = Date.now()
+): boolean {
+  if (status !== 'active') return false;
+  const target =
+    expiresAt instanceof Date
+      ? expiresAt.getTime()
+      : new Date(expiresAt).getTime();
+  return !Number.isNaN(target) && target <= nowMs;
+}
+
+/**
+ * Resolve o status efetivo da assinatura considerando a data de vencimento.
+ */
+export function getEffectiveSubscriptionStatus(
+  status: string,
+  expiresAt: Date | string,
+  nowMs: number = Date.now()
+): string {
+  return isPaidSubscriptionExpired(status, expiresAt, nowMs)
+    ? 'expired'
+    : status;
+}

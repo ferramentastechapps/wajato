@@ -196,4 +196,31 @@ describe('subscriptions-warnings instance selection', () => {
       expect.stringContaining('vence')
     );
   });
+
+  it('sendManualSubscriptionNotice usa texto de vencido quando assinatura active já passou de expiresAt', async () => {
+    vi.mocked(prisma.subscription.findUnique).mockResolvedValue({
+      id: 'sub-overdue',
+      phone: '5516991677954',
+      username: 'thiagoassis1',
+      status: 'active',
+      expiresAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      payUrl: null,
+      contact: {
+        companyId: 'comp-1',
+        optOut: false,
+        preferredInstanceName: 'cineon',
+      },
+    } as never);
+    vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValue([
+      { name: 'cineon', isOfficial: true, status: 'CONNECTED' } as never,
+    ]);
+
+    const res = await sendManualSubscriptionNotice('sub-overdue');
+    expect(res).toEqual({ result: 'sent', instanceName: 'cineon' });
+    expect(evolutionApi.sendTextMessage).toHaveBeenLastCalledWith(
+      'cineon',
+      '5516991677954',
+      expect.stringContaining('venceu em')
+    );
+  });
 });

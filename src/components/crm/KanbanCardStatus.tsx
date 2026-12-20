@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { BadgeCheck, Clock, MessageSquare, Send, Sparkles } from 'lucide-react';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import type { Contact } from './crm-types';
 
 export interface FunnelStatusPillData {
@@ -15,7 +16,11 @@ export interface FunnelStatusPillData {
 function getSubscriptionPill(contact: Contact): FunnelStatusPillData | null {
   const sub = contact.crmSummary?.subscription;
   if (!sub) return null;
-  if (sub.status === 'active') {
+  const effectiveStatus = getEffectiveSubscriptionStatus(
+    sub.status,
+    sub.expiresAt
+  );
+  if (effectiveStatus === 'active') {
     return {
       label: `Assinou • ${sub.planName || sub.username}`,
       bg: 'rgba(16, 185, 129, 0.14)',
@@ -25,10 +30,14 @@ function getSubscriptionPill(contact: Contact): FunnelStatusPillData | null {
     };
   }
   const expired =
-    sub.status === 'expired' || new Date(sub.expiresAt).getTime() <= Date.now();
+    effectiveStatus === 'expired' ||
+    new Date(sub.expiresAt).getTime() <= Date.now();
   if (expired) {
     return {
-      label: `Teste vencido • ${sub.username}`,
+      label:
+        effectiveStatus === 'expired'
+          ? `Assinatura vencida • ${sub.username}`
+          : `Teste vencido • ${sub.username}`,
       bg: 'rgba(249, 115, 22, 0.14)',
       color: '#fb923c',
       border: 'rgba(249, 115, 22, 0.32)',

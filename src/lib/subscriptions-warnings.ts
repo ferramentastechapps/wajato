@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { evolutionApi } from './evolution';
 import { getPhoneCandidates } from './repositories/subscription-repository';
+import { getEffectiveSubscriptionStatus } from './subscriptions-expiry';
 
 async function resolvePreferredInstanceName(
   phone: string,
@@ -368,8 +369,12 @@ export async function sendManualSubscriptionNotice(
   );
   if (!instance) return { result: 'no_instance' };
 
+  const effectiveStatus = getEffectiveSubscriptionStatus(
+    sub.status,
+    sub.expiresAt
+  );
   const message = buildManualNoticeText({
-    status: sub.status,
+    status: effectiveStatus,
     expiresAt: sub.expiresAt,
     payUrl: sub.payUrl,
     username: sub.username,

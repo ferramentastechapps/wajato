@@ -186,4 +186,40 @@ describe('subscriptions-helpers', () => {
     expect(computeExpiresAtFromPreset('1m', base)).toBe('2027-01-19T23:59');
     expect(computeExpiresAtFromPreset('3h', base)).toBe('2026-12-19T17:35');
   });
+
+  it('trata assinatura ativa com expiresAt no passado como vencida nas estatísticas e abas', () => {
+    const overdueActive: Subscription = {
+      ...BASE_SUB,
+      id: 'sub-overdue',
+      status: 'active',
+      expiresAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    const stats = computeSubscriptionStats([overdueActive], []);
+    expect(stats.active).toBe(0);
+    expect(stats.expired).toBe(1);
+    expect(stats.convertedFromCampaigns).toBe(0);
+
+    expect(
+      filterAndSortSubscriptions({
+        subscriptions: [overdueActive],
+        activeTab: 'active',
+        search: '',
+        panelFilter: 'all',
+        screensFilter: 'all',
+        sortBy: 'expiry_asc',
+      })
+    ).toHaveLength(0);
+
+    expect(
+      filterAndSortSubscriptions({
+        subscriptions: [overdueActive],
+        activeTab: 'expired',
+        search: '',
+        panelFilter: 'all',
+        screensFilter: 'all',
+        sortBy: 'expiry_asc',
+      }).map((s) => s.id)
+    ).toEqual(['sub-overdue']);
+  });
 });

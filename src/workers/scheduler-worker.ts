@@ -51,12 +51,34 @@ scheduleDailyUtcTask(3, 5, 'Reset de chips', async () => {
   await runChipDailyResetCheck('cron 00:05 BRT');
 });
 
+async function syncExpiredSubscriptions(source: string): Promise<void> {
+  const { expireOverdueSubscriptions } = await import('../lib/subscriptions');
+  await expireOverdueSubscriptions();
+  logger.debug?.(
+    `[Scheduler] Verificação de assinaturas vencidas (${source}).`
+  );
+}
+
+syncExpiredSubscriptions('startup').catch((err) =>
+  logger.error('[Scheduler] Erro ao verificar assinaturas vencidas:', err)
+);
+setInterval(
+  () => {
+    syncExpiredSubscriptions('periódico').catch((err) =>
+      logger.error('[Scheduler] Erro ao verificar assinaturas vencidas:', err)
+    );
+  },
+  5 * 60 * 1000
+);
+
 // Cron diário 09:05 BRT (12:05 UTC): avisos de vencimento de assinaturas
 scheduleDailyUtcTask(12, 5, 'Avisos de vencimento', async () => {
-  const { runExpiryWarnings } = await import('../lib/subscriptions');
+  const { expireOverdueSubscriptions, runExpiryWarnings } =
+    await import('../lib/subscriptions');
   logger.info(
     '[Scheduler] Iniciando avisos diários de vencimento de assinaturas...'
   );
+  await expireOverdueSubscriptions();
   await runExpiryWarnings();
   logger.info('[Scheduler] ✅ Avisos de vencimento concluídos.');
 });

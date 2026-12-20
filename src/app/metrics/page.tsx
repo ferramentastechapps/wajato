@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Download } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { logger } from '@/lib/logger';
+import type { AnalyticsPeriod } from '@/lib/analytics/periods';
 import {
   MetricsData,
   exportMetricsToCsv,
@@ -15,35 +16,100 @@ import {
 import { MetricsDailyVolumeChart } from '@/components/metrics/MetricsDailyVolumeChart';
 import { MetricsChipsAndFailuresGrid } from '@/components/metrics/MetricsChipsAndFailuresGrid';
 import { MetricsNavSwitcher } from '@/components/analytics/AnalyticsTopControls';
+import { PeriodFilterBar } from '@/components/analytics/PeriodFilterBar';
+import { ConversionMetricsRow } from '@/components/analytics/ConversionMetricsRow';
 
 export default function MetricsPage() {
+  const [period, setPeriod] = useState<AnalyticsPeriod>('all');
   const [metrics, setMetrics] = useState<MetricsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const hasLoadedRef = useRef(false);
 
-  const fetchMetrics = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/metrics');
-      if (response.ok) {
-        const data = await response.json();
-        setMetrics(data.metrics);
+  const fetchMetrics = useCallback(
+    async (initialLoad = false) => {
+      if (initialLoad) setLoading(true);
+      else setIsRefreshing(true);
+
+      try {
+        const params = new URLSearchParams({ days: period });
+        const response = await fetch(`/api/metrics?${params.toString()}`);
+        if (response.ok) {
+          const data = await response.json();
+          setMetrics(data.metrics);
+        }
+      } catch (err) {
+        logger.error('Erro ao carregar métricas', {
+          message: err instanceof Error ? err.message : String(err),
+        });
+      } finally {
+        hasLoadedRef.current = true;
+        setLoading(false);
+        setIsRefreshing(false);
       }
-    } catch (err) {
-      logger.error('Erro ao carregar métricas', {
-        message: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [period]
+  );
 
   useEffect(() => {
-    fetchMetrics();
-  }, []);
+    void fetchMetrics(!hasLoadedRef.current);
+  }, [fetchMetrics]);
 
-  if (loading) {
-    return (
-      <AppLayout title="Métricas & Relatórios">
+  return (
+    <AppLayout title="Métricas & Relatórios">
+      <MetricsNavSwitcher activeRoute="metrics" />
+
+      <div
+        className="card-glass"
+        style={{
+          padding: '1rem 1.25rem',
+          marginBottom: '1.5rem',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <PeriodFilterBar period={period} onChange={setPeriod} />
+
+        <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => fetchMetrics(false)}
+            disabled={isRefreshing || loading}
+            className="btn btn-secondary"
+            style={{
+              minHeight: '36px',
+              padding: '0.45rem 0.9rem',
+              fontSize: '0.82rem',
+            }}
+          >
+            <RefreshCw
+              size={15}
+              className={isRefreshing ? 'spin' : undefined}
+            />
+            Atualizar
+          </button>
+
+          <button
+            type="button"
+            onClick={() => metrics && exportMetricsToCsv(metrics.exportLogs)}
+            disabled={!metrics}
+            className="btn btn-primary"
+            style={{
+              minHeight: '36px',
+              padding: '0.45rem 0.95rem',
+              fontSize: '0.82rem',
+            }}
+          >
+            <Download size={15} />
+            Exportar Relatório (CSV)
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
         <div
           className="card-glass"
           style={{ padding: '4rem', textAlign: 'center', color: '#9ca3af' }}
@@ -61,13 +127,7 @@ export default function MetricsPage() {
           />
           <span>Carregando métricas...</span>
         </div>
-      </AppLayout>
-    );
-  }
-
-  if (!metrics) {
-    return (
-      <AppLayout title="Métricas & Relatórios">
+      ) : !metrics ? (
         <div
           className="card-glass"
           style={{ padding: '3rem', textAlign: 'center', color: '#9ca3af' }}
@@ -76,36 +136,23 @@ export default function MetricsPage() {
             Falha ao obter métricas. Verifique as tabelas do banco de dados.
           </span>
         </div>
-      </AppLayout>
-    );
-  }
-
-  return (
-    <AppLayout title="Métricas & Relatórios">
-      <MetricsNavSwitcher activeRoute="metrics" />
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          marginBottom: '2rem',
-        }}
-      >
-        <button
-          onClick={() => exportMetricsToCsv(metrics.exportLogs)}
-          className="btn btn-primary"
-        >
-          <Download size={16} />
-          Exportar Relatório (CSV)
-        </button>
-      </div>
-
-      <MetricsRatesRow statusCounts={metrics.statusCounts} />
-      <MetricsDailyVolumeChart dailyHistory={metrics.dailyHistory || []} />
-      <MetricsChipsAndFailuresGrid
-        chipPerformance={metrics.chipPerformance}
-        failedLogs={metrics.failedLogs}
-      />
-      <MetricsStatusDistribution statusCounts={metrics.statusCounts} />
+      ) : (
+        <>
+          {metrics.conversion && (
+            <ConversionMetricsRow conversion={metrics.conversion} />
+          )}
+          <MetricsRatesRow statusCounts={metrics.statusCounts} />
+          <MetricsDailyVolumeChart
+            dailyHistory={metrics.dailyHistory || []}
+            period={period}
+          />
+          <MetricsChipsAndFailuresGrid
+            chipPerformance={metrics.chipPerformance}
+            failedLogs={metrics.failedLogs}
+          />
+          <MetricsStatusDistribution statusCounts={metrics.statusCounts} />
+        </>
+      )}
 
       <style jsx global>{`
         @keyframes spin {

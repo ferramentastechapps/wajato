@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import type { Contact, FunnelQuickFilter } from '@/components/crm/crm-types';
 import { useCrmData } from '@/components/crm/useCrmData';
 import { CrmKpiHeader } from '@/components/crm/CrmKpiHeader';
@@ -22,19 +23,23 @@ function matchesQuickFilter(
   const s = c.crmSummary;
   const sub = s?.subscription;
 
-  if (quickFilter === 'SIGNED_UP') return sub?.status === 'active';
+  const effectiveStatus = sub
+    ? getEffectiveSubscriptionStatus(sub.status, sub.expiresAt)
+    : null;
+
+  if (quickFilter === 'SIGNED_UP') return effectiveStatus === 'active';
   if (quickFilter === 'TRIAL_ACTIVE') {
     return Boolean(
       sub &&
-      sub.status === 'trial' &&
+      effectiveStatus === 'trial' &&
       new Date(sub.expiresAt).getTime() > Date.now()
     );
   }
   if (quickFilter === 'TRIAL_EXPIRED') {
     return Boolean(
       sub &&
-      sub.status !== 'active' &&
-      (sub.status === 'expired' ||
+      effectiveStatus !== 'active' &&
+      (effectiveStatus === 'expired' ||
         new Date(sub.expiresAt).getTime() <= Date.now())
     );
   }

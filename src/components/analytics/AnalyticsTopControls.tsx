@@ -17,6 +17,7 @@ import type {
   AnalyticsPeriod,
   AnalyticsTabId,
 } from './analytics-types';
+import { PeriodFilterBar } from './PeriodFilterBar';
 
 export function MetricsNavSwitcher({
   activeRoute,
@@ -81,6 +82,45 @@ const SUB_TABS: Array<{
   { id: 'chips', label: 'Chips & Instâncias', icon: Smartphone },
 ];
 
+function AnalyticsSubTabs({
+  activeTab,
+  onTabChange,
+}: {
+  activeTab: AnalyticsTabId;
+  onTabChange: (tab: AnalyticsTabId) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        gap: '0.5rem',
+        flexWrap: 'wrap',
+      }}
+    >
+      {SUB_TABS.map((tab) => {
+        const Icon = tab.icon;
+        const active = activeTab === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onTabChange(tab.id)}
+            className={active ? 'btn btn-primary' : 'btn btn-secondary'}
+            style={{
+              minHeight: '38px',
+              padding: '0.5rem 1rem',
+              fontSize: '0.84rem',
+            }}
+          >
+            <Icon size={16} />
+            <span>{tab.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AnalyticsTopControls({
   period,
   onPeriodChange,
@@ -132,22 +172,7 @@ export function AnalyticsTopControls({
             alignItems: 'center',
           }}
         >
-          <select
-            className="input-control"
-            value={period}
-            onChange={(e) => onPeriodChange(e.target.value as AnalyticsPeriod)}
-            style={{
-              width: 'auto',
-              minWidth: '160px',
-              padding: '0.45rem 0.75rem',
-            }}
-            aria-label="Filtrar período"
-          >
-            <option value="all">Todo o período</option>
-            <option value="7">Últimos 7 dias</option>
-            <option value="30">Últimos 30 dias</option>
-            <option value="90">Últimos 90 dias</option>
-          </select>
+          <PeriodFilterBar period={period} onChange={onPeriodChange} />
 
           <select
             className="input-control"
@@ -226,34 +251,7 @@ export function AnalyticsTopControls({
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        {SUB_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onTabChange(tab.id)}
-              className={active ? 'btn btn-primary' : 'btn btn-secondary'}
-              style={{
-                minHeight: '38px',
-                padding: '0.5rem 1rem',
-                fontSize: '0.84rem',
-              }}
-            >
-              <Icon size={16} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <AnalyticsSubTabs activeTab={activeTab} onTabChange={onTabChange} />
     </div>
   );
 }

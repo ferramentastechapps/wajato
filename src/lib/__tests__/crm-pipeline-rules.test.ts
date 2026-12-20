@@ -86,6 +86,23 @@ describe('crm-pipeline-rules', () => {
         notes: null,
         subscriptions: [
           {
+            status: 'active',
+            expiresAt: new Date(NOW.getTime() - 86400_000),
+          },
+        ],
+        hasInboundReply: true,
+        hasOutboundMessage: true,
+        now: NOW,
+      })
+    ).toBe('RECOVERY_REMARKETING');
+
+    expect(
+      classifyContactFunnelRole({
+        optOut: false,
+        tags: [],
+        notes: null,
+        subscriptions: [
+          {
             status: 'trial',
             expiresAt: new Date(NOW.getTime() + 3600_000),
           },

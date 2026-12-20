@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { buildDailyHistory, toBrazilDateKey } from '../ops-repository';
+import {
+  buildDailyHistory,
+  buildPeriodVolumeHistory,
+  toBrazilDateKey,
+} from '../ops-repository';
 
 describe('ops-repository daily metrics', () => {
   it('converte timestamps UTC de fim de noite para a data correta no Brasil', () => {
@@ -69,5 +73,28 @@ describe('ops-repository daily metrics', () => {
     const history = buildDailyHistory([], now);
     expect(history[0].date).toBe('2026-12-11');
     expect(history[6].date).toBe('2026-12-17');
+  });
+
+  it('gera séries horárias para Dia (1), 30/90 dias e mensais para 1 ano (365)', () => {
+    const now = new Date('2026-12-17T22:25:00Z'); // 19:25 BRT em 17/12
+    const logs = [
+      {
+        status: 'READ',
+        sentAt: new Date('2026-12-17T18:10:00Z'), // 15:10 BRT
+        updatedAt: new Date('2026-12-17T18:10:00Z'),
+      },
+    ];
+
+    const todayHourly = buildPeriodVolumeHistory(logs, '1', now);
+    expect(todayHourly).toHaveLength(24);
+    expect(todayHourly[15].label).toBe('15h');
+    expect(todayHourly[15].read).toBe(1);
+
+    expect(buildPeriodVolumeHistory(logs, '30', now)).toHaveLength(30);
+    expect(buildPeriodVolumeHistory(logs, '90', now)).toHaveLength(90);
+
+    const yearly = buildPeriodVolumeHistory(logs, '365', now);
+    expect(yearly).toHaveLength(12);
+    expect(yearly[11].read).toBe(1);
   });
 });

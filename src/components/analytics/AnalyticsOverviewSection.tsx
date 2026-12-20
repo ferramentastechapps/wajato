@@ -7,11 +7,13 @@ import type {
   HourlyPerformancePoint,
   HookVsDirectStats,
 } from '@/lib/analytics';
+import type { ConversionMetricsSummary } from '@/lib/conversion-metrics';
 import {
   formatDurationSec,
   formatPct,
   type AnalyticsTabId,
 } from './analytics-types';
+import { ConversionMetricsRow } from './ConversionMetricsRow';
 import {
   ChampionsPodium,
   HourlyPerformanceCard,
@@ -75,17 +77,35 @@ function KpiCard({
 
 export function AnalyticsOverviewSection({
   overview,
+  conversion,
   hookVsDirect,
   hourlyPerformance,
   onNavigateTab,
 }: {
   overview: AnalyticsOverview;
+  conversion?: ConversionMetricsSummary;
   hookVsDirect: HookVsDirectStats;
   hourlyPerformance: HourlyPerformancePoint[];
   onNavigateTab: (tab: AnalyticsTabId) => void;
 }) {
+  const effectiveConversion: ConversionMetricsSummary = conversion ?? {
+    dispatchReplies: overview.totalReplies,
+    dispatchHookReplies: overview.hookReplies,
+    dispatchMainReplies: overview.mainReplies,
+    dispatchContactsReached: overview.contactsReached,
+    dispatchReplyRate: overview.replyRate,
+    trialsGenerated: 0,
+    trialsFromDispatches: 0,
+    clientsConverted: 0,
+    clientsFromTrials: 0,
+    clientsFromDispatches: 0,
+    trialToClientRate: 0,
+  };
+
   return (
     <>
+      <ConversionMetricsRow conversion={effectiveConversion} />
+
       <div
         style={{
           display: 'grid',

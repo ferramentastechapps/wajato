@@ -1,10 +1,51 @@
 import React, { useState } from 'react';
 import { BarChart3 } from 'lucide-react';
+import type { AnalyticsPeriod } from '@/lib/analytics/periods';
 import { DailyMetric } from '@/components/metrics/metrics-types';
 
 function parseMetricDay(dateStr: string): Date {
   // Usa meio-dia UTC para evitar que "YYYY-MM-DD" recue para o dia anterior em fusos UTC-3
   return new Date(`${dateStr}T12:00:00Z`);
+}
+
+function formatPointHeading(day: DailyMetric): string {
+  const formattedDay = parseMetricDay(day.date).toLocaleDateString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  if (day.label && day.label.endsWith('h')) {
+    return `Hoje às ${day.label}`;
+  }
+  if (day.label) return day.label;
+  return formattedDay;
+}
+
+function formatAxisLabel(day: DailyMetric): string {
+  if (day.label) return day.label;
+  return parseMetricDay(day.date).toLocaleDateString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function getChartTitle(period: AnalyticsPeriod): string {
+  switch (period) {
+    case '1':
+      return 'Volume de Envios Hoje (por Hora)';
+    case '7':
+      return 'Volume de Envios nos Últimos 7 Dias';
+    case '30':
+      return 'Volume de Envios nos Últimos 30 Dias';
+    case '90':
+      return 'Volume de Envios nos Últimos 90 Dias';
+    case '365':
+      return 'Volume de Envios no Último Ano (por Mês)';
+    default:
+      return 'Volume de Envios (Últimos 12 Meses)';
+  }
 }
 
 function VolumeChartTooltip({
@@ -35,12 +76,7 @@ function VolumeChartTooltip({
         stroke="rgba(255,255,255,0.14)"
       />
       <text x={tipX + 9} y={tipY + 14} fill="#9ca3af" fontSize="8.5">
-        {parseMetricDay(day.date).toLocaleDateString('pt-BR', {
-          timeZone: 'America/Sao_Paulo',
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-        })}
+        {formatPointHeading(day)}
       </text>
       <text
         x={tipX + 9}
@@ -100,8 +136,10 @@ function buildChartGeometry(dailyHistory: DailyMetric[]) {
 
 export function MetricsDailyVolumeChart({
   dailyHistory,
+  period = '7',
 }: {
   dailyHistory: DailyMetric[];
+  period?: AnalyticsPeriod;
 }) {
   const [activePoint, setActivePoint] = useState<number | null>(null);
   const chartHeight = CHART_HEIGHT;
@@ -109,6 +147,9 @@ export function MetricsDailyVolumeChart({
   const chartPadding = CHART_PADDING;
   const { maxMsgCount, points, pathD, areaD } =
     buildChartGeometry(dailyHistory);
+  const labelStep =
+    dailyHistory.length > 12 ? Math.ceil(dailyHistory.length / 8) : 1;
+  const baseRadius = dailyHistory.length > 35 ? 2.2 : 4;
 
   return (
     <div
@@ -125,7 +166,7 @@ export function MetricsDailyVolumeChart({
         }}
       >
         <BarChart3 size={18} style={{ color: '#3b82f6' }} />
-        Volume de Envios nos Últimos 7 Dias
+        {getChartTitle(period)}
       </h3>
 
       <div style={{ width: '100%', overflowX: 'auto' }}>
@@ -185,44 +226,45 @@ export function MetricsDailyVolumeChart({
             />
           )}
 
-          {points.map((p, idx) => (
-            <g key={idx}>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r={activePoint === idx ? '5.5' : '4'}
-                fill={activePoint === idx ? '#3b82f6' : '#121318'}
-                stroke="#3b82f6"
-                strokeWidth="2"
-              />
-              <text
-                x={p.x}
-                y={chartHeight - 6}
-                fill="#6b7280"
-                fontSize="8"
-                textAnchor="middle"
-              >
-                {parseMetricDay(dailyHistory[idx].date).toLocaleDateString(
-                  'pt-BR',
-                  {
-                    timeZone: 'America/Sao_Paulo',
-                    day: 'numeric',
-                    month: 'short',
-                  }
+          {points.map((p, idx) => {
+            const showLabel =
+              idx % labelStep === 0 || idx === points.length - 1;
+            return (
+              <g key={idx}>
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={activePoint === idx ? '5.5' : String(baseRadius)}
+                  fill={activePoint === idx ? '#3b82f6' : '#121318'}
+                  stroke="#3b82f6"
+                  strokeWidth={dailyHistory.length > 35 ? '1.5' : '2'}
+                />
+                {showLabel && (
+                  <text
+                    x={p.x}
+                    y={chartHeight - 6}
+                    fill="#6b7280"
+                    fontSize="8"
+                    textAnchor="middle"
+                  >
+                    {formatAxisLabel(dailyHistory[idx])}
+                  </text>
                 )}
-              </text>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r="16"
-                fill="transparent"
-                style={{ cursor: 'pointer' }}
-                onMouseEnter={() => setActivePoint(idx)}
-                onMouseLeave={() => setActivePoint(null)}
-                onClick={() => setActivePoint(activePoint === idx ? null : idx)}
-              />
-            </g>
-          ))}
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r="14"
+                  fill="transparent"
+                  style={{ cursor: 'pointer' }}
+                  onMouseEnter={() => setActivePoint(idx)}
+                  onMouseLeave={() => setActivePoint(null)}
+                  onClick={() =>
+                    setActivePoint(activePoint === idx ? null : idx)
+                  }
+                />
+              </g>
+            );
+          })}
 
           {activePoint !== null && points[activePoint] && (
             <VolumeChartTooltip

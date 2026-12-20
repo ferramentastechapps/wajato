@@ -1,3 +1,4 @@
+import type { ConversionMetricsSummary } from '../conversion-metrics';
 import type { VariantStat } from '../variant-stats';
 
 export const UNKNOWN_CHIP_LABEL = 'Não identificado (legado)';
@@ -280,6 +281,7 @@ export interface AnalyticsOverview {
 
 export interface CompleteAnalyticsResult {
   overview: AnalyticsOverview;
+  conversion?: ConversionMetricsSummary;
   templates: TemplateAnalyticsItem[];
   saudacaoSummary: SaudacaoSummary;
   hookVariants: HookVariantStatItem[];

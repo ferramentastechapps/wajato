@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Award, Clock, Sparkles, TrendingUp } from 'lucide-react';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import { formatCurrency, type PipelineMetrics, type Stage } from './crm-types';
 
 function KpiStatCard({
@@ -93,11 +94,14 @@ export function CrmKpiHeader({
   for (const c of allContacts) {
     const summary = c.crmSummary;
     const sub = summary?.subscription;
-    if (sub?.status === 'active') {
+    const effectiveStatus = sub
+      ? getEffectiveSubscriptionStatus(sub.status, sub.expiresAt)
+      : null;
+    if (effectiveStatus === 'active') {
       signedUpCount++;
     } else if (sub) {
       const isExpired =
-        sub.status === 'expired' ||
+        effectiveStatus === 'expired' ||
         new Date(sub.expiresAt).getTime() <= Date.now();
       if (isExpired) recoveryCount++;
       else trialActiveCount++;

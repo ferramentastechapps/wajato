@@ -7,10 +7,12 @@ import {
 } from '@/lib/repositories/subscription-campaign-queries';
 import {
   createSubscriptionRecord,
+  expireOverdueSubscriptions,
   getPhoneCandidates,
   listSubscriptionInstanceOptions,
   normalizeBrPhone,
 } from '@/lib/repositories/subscription-repository';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
 const VALID_STATUSES = ['trial', 'active', 'expired'];
@@ -76,7 +78,7 @@ function parseSubscriptionBody(body: Record<string, unknown>) {
       connections: parseConnections(body.connections),
       expiresAt,
       payUrl: optionalTrimmedStr(body.payUrl),
-      status,
+      status: getEffectiveSubscriptionStatus(status, expiresAt),
       ...(body.preferredInstanceName !== undefined
         ? {
             preferredInstanceName: optionalTrimmedStr(
@@ -95,15 +97,18 @@ export async function GET() {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
+    await expireOverdueSubscriptions();
+
     const [subscriptions, instances] = await Promise.all([
       listSubscriptionsWithOrigin(),
       listSubscriptionInstanceOptions(
         user.role !== 'ADMIN' ? user.companyId : undefined
       ),
     ]);
+    const nowMs = Date.now();
     const activePhoneCandidates = new Set<string>();
     for (const sub of subscriptions) {
-      if (sub.status === 'active') {
+      if (sub.status === 'active' && sub.expiresAt.getTime() > nowMs) {
         for (const cand of getPhoneCandidates(sub.phone)) {
           activePhoneCandidates.add(cand);
         }

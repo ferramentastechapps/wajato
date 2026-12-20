@@ -1,3 +1,5 @@
+import { isPaidSubscriptionExpired } from './subscriptions-expiry';
+
 export type FunnelRole =
   | 'NEW_LEAD'
   | 'MESSAGE_SENT'
@@ -199,17 +201,31 @@ export function classifyContactFunnelRole(
     return 'LOST';
   }
 
-  if (signals.subscriptions.some((s) => s.status === 'active')) {
+  if (
+    signals.subscriptions.some(
+      (s) =>
+        s.status === 'active' &&
+        !isPaidSubscriptionExpired(s.status, s.expiresAt, now.getTime())
+    )
+  ) {
     return 'SIGNED_UP';
   }
 
   const trialSub = signals.subscriptions.find(
-    (s) => s.status === 'trial' || s.status === 'expired'
+    (s) =>
+      s.status === 'trial' ||
+      s.status === 'expired' ||
+      isPaidSubscriptionExpired(s.status, s.expiresAt, now.getTime())
   );
   if (trialSub) {
     const expiresMs = new Date(trialSub.expiresAt).getTime();
     const isExpired =
       trialSub.status === 'expired' ||
+      isPaidSubscriptionExpired(
+        trialSub.status,
+        trialSub.expiresAt,
+        now.getTime()
+      ) ||
       (!Number.isNaN(expiresMs) && expiresMs <= now.getTime()) ||
       Boolean(trialSub.expiryNoticeSentAt) ||
       Boolean(trialSub.feedbackSentAt);

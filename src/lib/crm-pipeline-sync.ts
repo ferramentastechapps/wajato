@@ -1,7 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { logger } from './logger';
-import { getPhoneCandidates } from './repositories/subscription-repository';
+import {
+  expireOverdueSubscriptions,
+  getPhoneCandidates,
+} from './repositories/subscription-repository';
 import {
   type FunnelRole,
   classifyContactFunnelRole,
@@ -129,6 +132,7 @@ export async function syncCrmPipelineLeads(options?: {
   const mode = options?.mode ?? 'advance';
   const roleMap = await resolveStageByRoleMap();
   const now = new Date();
+  await expireOverdueSubscriptions(now);
 
   const where: Prisma.ContactWhereInput = {};
   if (options?.companyId) where.companyId = options.companyId;
@@ -238,7 +242,11 @@ export async function syncExpiredTrialsToRecovery(
     );
     const activeSubs = allPhones.length
       ? await prisma.subscription.findMany({
-          where: { phone: { in: allPhones }, status: 'active' },
+          where: {
+            phone: { in: allPhones },
+            status: 'active',
+            expiresAt: { gt: now },
+          },
           select: { phone: true },
         })
       : [];

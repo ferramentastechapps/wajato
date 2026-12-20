@@ -8,13 +8,18 @@ import {
   type AnalyticsTemplateMeta,
 } from '@/lib/analytics';
 import {
+  buildPeriodSinceDate,
+  type AnalyticsPeriod,
+} from '@/lib/analytics/periods';
+import { fetchConversionMetrics } from '@/lib/repositories/conversion-metrics-repository';
+import {
   REPLY_AFTER_TOLERANCE_SEC,
   REPLY_SENT_TOLERANCE_SEC,
   type InboundMessageRow,
 } from '@/lib/variant-replies';
 
 export interface AnalyticsQueryFilters {
-  days?: '7' | '30' | '90' | 'all';
+  days?: AnalyticsPeriod;
   campaignId?: string | null;
   companyId?: string | null;
 }
@@ -45,13 +50,7 @@ interface RawAnalyticsLogRow {
 }
 
 function buildSinceDate(days: AnalyticsQueryFilters['days']): Date | null {
-  if (!days || days === 'all') return null;
-  const numDays = parseInt(days, 10);
-  if (!Number.isFinite(numDays) || numDays <= 0) return null;
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - numDays);
-  cutoff.setHours(0, 0, 0, 0);
-  return cutoff;
+  return buildPeriodSinceDate(days ?? 'all');
 }
 
 async function fetchEnrichedAnalyticsLogs(
@@ -190,7 +189,7 @@ async function fetchInboundMessagesForRepliedLogs(
 export async function fetchCompleteAnalytics(
   filters: AnalyticsQueryFilters = {}
 ) {
-  const [logs, rawTemplates, rawChips, campaigns, companies] =
+  const [logs, rawTemplates, rawChips, campaigns, companies, conversion] =
     await Promise.all([
       fetchEnrichedAnalyticsLogs(filters),
       prisma.template.findMany({
@@ -234,6 +233,11 @@ export async function fetchCompleteAnalytics(
         orderBy: { name: 'asc' },
         select: { id: true, name: true },
       }),
+      fetchConversionMetrics({
+        period: filters.days ?? 'all',
+        campaignId: filters.campaignId ?? null,
+        companyId: filters.companyId ?? null,
+      }),
     ]);
 
   const [inboundMessages, chipsMeta] = await Promise.all([
@@ -265,7 +269,10 @@ export async function fetchCompleteAnalytics(
   });
 
   return {
-    analytics,
+    analytics: {
+      ...analytics,
+      conversion,
+    },
     filtersMeta: {
       campaigns,
       companies,

@@ -24,6 +24,7 @@ import {
   getExpiryBadge,
   isPhoneLikeName,
 } from '@/components/subscriptions/subscriptions-types';
+import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 
 interface SubscriptionRowProps {
   sub: Subscription;
@@ -307,7 +308,11 @@ export function SubscriptionRow(props: SubscriptionRowProps) {
     onChangeInstance,
     isUpdatingInstance,
   } = props;
-  const expiryBadge = getExpiryBadge(sub.expiresAt, sub.status);
+  const effectiveStatus = getEffectiveSubscriptionStatus(
+    sub.status,
+    sub.expiresAt
+  );
+  const expiryBadge = getExpiryBadge(sub.expiresAt, effectiveStatus);
   const selectedChip = sub.contact?.preferredInstanceName || '';
   const selectedChipObj = selectedChip
     ? instances.find((i) => i.name === selectedChip)
@@ -367,8 +372,8 @@ export function SubscriptionRow(props: SubscriptionRowProps) {
             alignItems: 'flex-start',
           }}
         >
-          <span className={STATUS_BADGE[sub.status] || 'badge'}>
-            {STATUS_LABELS[sub.status] || sub.status}
+          <span className={STATUS_BADGE[effectiveStatus] || 'badge'}>
+            {STATUS_LABELS[effectiveStatus] || effectiveStatus}
           </span>
           <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
             {sub.warnedAt

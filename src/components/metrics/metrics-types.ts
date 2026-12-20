@@ -1,3 +1,6 @@
+import type { AnalyticsPeriod } from '@/lib/analytics/periods';
+import type { ConversionMetricsSummary } from '@/lib/conversion-metrics';
+
 export interface FailedLog {
   id: string;
   status: string;
@@ -18,6 +21,7 @@ export interface ExportLog {
 
 export interface DailyMetric {
   date: string;
+  label?: string;
   sent: number;
   delivered: number;
   read: number;
@@ -34,6 +38,7 @@ export interface ChipMetric {
 }
 
 export interface MetricsData {
+  period?: AnalyticsPeriod;
   statusCounts: {
     PENDING: number;
     SENT: number;
@@ -41,6 +46,7 @@ export interface MetricsData {
     READ: number;
     FAILED: number;
   };
+  conversion?: ConversionMetricsSummary;
   campaignsCount: number;
   contactsCount: number;
   failedLogs: FailedLog[];

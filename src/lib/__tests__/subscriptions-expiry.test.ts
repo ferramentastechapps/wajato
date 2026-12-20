@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addMonthsEndOfDayBRT,
   formatDatetimeLocalBRT,
+  getEffectiveSubscriptionStatus,
+  isPaidSubscriptionExpired,
   toEndOfDayBRT,
 } from '../subscriptions-expiry';
 
@@ -25,5 +27,26 @@ describe('subscriptions-expiry (23:59 BRT)', () => {
     const jan31 = new Date('2027-01-31T14:10:00-03:00');
     const feb = addMonthsEndOfDayBRT(jan31, 1);
     expect(formatDatetimeLocalBRT(feb)).toBe('2027-02-28T23:59');
+  });
+
+  it('marca assinaturas pagas vencidas como expired e mantém trial como trial', () => {
+    const nowMs = new Date('2026-12-19T23:00:00Z').getTime();
+    const past = '2026-12-18T02:59:00.000Z';
+    const future = '2027-01-18T02:59:00.000Z';
+
+    expect(isPaidSubscriptionExpired('active', past, nowMs)).toBe(true);
+    expect(isPaidSubscriptionExpired('active', future, nowMs)).toBe(false);
+    expect(isPaidSubscriptionExpired('trial', past, nowMs)).toBe(false);
+
+    expect(getEffectiveSubscriptionStatus('active', past, nowMs)).toBe(
+      'expired'
+    );
+    expect(getEffectiveSubscriptionStatus('active', future, nowMs)).toBe(
+      'active'
+    );
+    expect(getEffectiveSubscriptionStatus('trial', past, nowMs)).toBe('trial');
+    expect(getEffectiveSubscriptionStatus('expired', past, nowMs)).toBe(
+      'expired'
+    );
   });
 });

@@ -107,7 +107,7 @@ async function applyFunnelFilters(
     if (s.contactId) anySubIds.add(s.contactId);
     for (const p of getPhoneCandidates(s.phone)) anySubPhones.add(p);
 
-    if (s.status === 'active') {
+    if (s.status === 'active' && s.expiresAt.getTime() > now.getTime()) {
       if (s.contactId) activeContactIds.add(s.contactId);
       for (const p of getPhoneCandidates(s.phone)) activePhones.add(p);
     } else if (

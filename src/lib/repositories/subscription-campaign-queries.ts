@@ -165,8 +165,11 @@ export async function listCampaignLeadsWithoutActiveSub(
     if (seenContacts.has(log.contactId)) continue;
     seenContacts.add(log.contactId);
 
+    const nowMs = Date.now();
     const hasActiveSub =
-      log.contact.subscriptions.some((s) => s.status === 'active') ||
+      log.contact.subscriptions.some(
+        (s) => s.status === 'active' && new Date(s.expiresAt).getTime() > nowMs
+      ) ||
       getPhoneCandidates(log.contact.phone).some((p) =>
         activePhoneCandidates.has(p)
       );

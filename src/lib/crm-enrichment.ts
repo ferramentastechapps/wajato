@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { getPhoneCandidates } from './repositories/subscription-repository';
+import { getEffectiveSubscriptionStatus } from './subscriptions-expiry';
 
 export interface CrmSubscriptionSummary {
   id: string;
@@ -83,11 +84,18 @@ function deriveCampaignStatus(
 
 function pickBestSubscription(subs: SubRow[]): CrmSubscriptionSummary | null {
   if (subs.length === 0) return null;
-  const active = subs.find((s) => s.status === 'active');
+  const nowMs = Date.now();
+  const active = subs.find(
+    (s) => s.status === 'active' && s.expiresAt.getTime() > nowMs
+  );
   const chosen = active ?? subs[0];
   return {
     id: chosen.id,
-    status: chosen.status,
+    status: getEffectiveSubscriptionStatus(
+      chosen.status,
+      chosen.expiresAt,
+      nowMs
+    ),
     panel: chosen.panel,
     username: chosen.username,
     planName: chosen.planName,
