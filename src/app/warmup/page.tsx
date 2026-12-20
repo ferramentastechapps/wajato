@@ -194,11 +194,12 @@ export default function WarmupPage() {
           <div
             style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
           >
-            {campaignsByChip.map(([instanceName, chipCampaigns]) => (
+            {campaignsByChip.map(({ instanceName, ownCampaigns, summary }) => (
               <WarmupChipGroupCard
                 key={instanceName}
                 instanceName={instanceName}
-                chipCampaigns={chipCampaigns}
+                ownCampaigns={ownCampaigns}
+                summary={summary}
                 inst={instances.find((i) => i.name === instanceName)}
                 isCollapsed={collapsedChips.has(instanceName)}
                 actionLoading={actionLoading}

@@ -4,6 +4,8 @@ export interface WarmupCampaign {
   sourceInstance: string;
   targetInstance?: string;
   targetPhone: string;
+  targetPhones?: string | null;
+  isGroup?: boolean;
   status: 'RUNNING' | 'PAUSED' | 'STOPPED' | 'COMPLETED';
   continuousMode?: boolean;
   isPrimaryContact?: boolean;

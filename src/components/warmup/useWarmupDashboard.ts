@@ -6,6 +6,10 @@ import type {
   WarmupPool,
   WhatsAppInst,
 } from './warmup-page-types';
+import {
+  buildChipGroupSummary,
+  type ChipGroupSummary,
+} from './warmup-chip-grouping';
 
 export function useWarmupDashboard() {
   const [campaigns, setCampaigns] = useState<WarmupCampaign[]>([]);
@@ -77,26 +81,39 @@ export function useWarmupDashboard() {
   }, []);
 
   const campaignsByChip = useMemo(() => {
-    const map = new Map<string, WarmupCampaign[]>();
-    instances.forEach((inst) => map.set(inst.name, []));
+    const ownMap = new Map<string, WarmupCampaign[]>();
+    instances.forEach((inst) => ownMap.set(inst.name, []));
     campaigns.forEach((c) => {
-      const key = c.sourceInstance;
-      const list = map.get(key) ?? [];
+      const list = ownMap.get(c.sourceInstance) ?? [];
       list.push(c);
-      map.set(key, list);
+      ownMap.set(c.sourceInstance, list);
     });
-    return Array.from(map.entries()).sort(
-      ([nameA, campaignsA], [nameB, campaignsB]) => {
-        const instA = instances.find((i) => i.name === nameA);
-        const instB = instances.find((i) => i.name === nameB);
-        const aRunning = campaignsA.some((c) => c.status === 'RUNNING') ? 0 : 1;
-        const bRunning = campaignsB.some((c) => c.status === 'RUNNING') ? 0 : 1;
-        if (aRunning !== bRunning) return aRunning - bRunning;
-        const aConnected = instA?.status === 'CONNECTED' ? 0 : 1;
-        const bConnected = instB?.status === 'CONNECTED' ? 0 : 1;
-        return aConnected - bConnected;
-      }
-    );
+
+    const entries: Array<{
+      instanceName: string;
+      ownCampaigns: WarmupCampaign[];
+      summary: ChipGroupSummary;
+    }> = Array.from(ownMap.entries()).map(([instanceName, ownCampaigns]) => ({
+      instanceName,
+      ownCampaigns,
+      summary: buildChipGroupSummary({
+        instanceName,
+        ownCampaigns,
+        allCampaigns: campaigns,
+        instances,
+      }),
+    }));
+
+    return entries.sort((a, b) => {
+      const instA = instances.find((i) => i.name === a.instanceName);
+      const instB = instances.find((i) => i.name === b.instanceName);
+      const aRunning = a.summary.runningCount > 0 ? 0 : 1;
+      const bRunning = b.summary.runningCount > 0 ? 0 : 1;
+      if (aRunning !== bRunning) return aRunning - bRunning;
+      const aConnected = instA?.status === 'CONNECTED' ? 0 : 1;
+      const bConnected = instB?.status === 'CONNECTED' ? 0 : 1;
+      return aConnected - bConnected;
+    });
   }, [campaigns, instances]);
 
   const handleQuickAction = async (
