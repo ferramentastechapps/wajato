@@ -21,19 +21,11 @@ function RoleAndStageBadge({
   if (role === 'PARTNER') {
     return (
       <span
-        style={{
-          fontSize: '0.62rem',
-          background: 'rgba(56, 189, 248, 0.14)',
-          color: '#38bdf8',
-          border: '1px solid rgba(56, 189, 248, 0.3)',
-          padding: '1px 6px',
-          borderRadius: '4px',
-          fontWeight: 700,
-          flexShrink: 0,
-        }}
+        className="badge badge-info"
+        style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
         title={`Conversa iniciada pelo chip ${sourceInstance} com este chip`}
       >
-        🔗 Iniciada por {sourceInstance}
+        Iniciada por {sourceInstance}
       </span>
     );
   }
@@ -41,38 +33,22 @@ function RoleAndStageBadge({
   if (isBaseContact) {
     return (
       <span
-        style={{
-          fontSize: '0.62rem',
-          background: 'rgba(245, 158, 11, 0.15)',
-          color: '#fbbf24',
-          border: '1px solid rgba(245, 158, 11, 0.25)',
-          padding: '1px 6px',
-          borderRadius: '4px',
-          fontWeight: 700,
-          flexShrink: 0,
-        }}
+        className="badge badge-warning"
+        style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
         title="Primeiro contato do chip (Fundação). Cria o histórico e a confiança inicial."
       >
-        ⭐ Contato Base
+        Contato Base
       </span>
     );
   }
 
   return (
     <span
-      style={{
-        fontSize: '0.62rem',
-        background: 'rgba(59, 130, 246, 0.15)',
-        color: '#60a5fa',
-        border: '1px solid rgba(59, 130, 246, 0.25)',
-        padding: '1px 6px',
-        borderRadius: '4px',
-        fontWeight: 700,
-        flexShrink: 0,
-      }}
+      className="badge badge-info"
+      style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
       title="Contato de Expansão de Rede. Prepara o chip para falar com pessoas novas."
     >
-      🔄 Expansão
+      Expansão
     </span>
   );
 }
@@ -91,51 +67,50 @@ function CampaignProgressCell({
   const reachedGoal = msgsSentToday >= targetMsgsToday;
 
   return (
-    <div style={{ width: 150, flexShrink: 0 }}>
+    <div style={{ width: 155, flexShrink: 0 }}>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '3px',
+          fontSize: '0.72rem',
         }}
       >
         <span
           style={{
-            fontSize: '0.72rem',
-            color: reachedGoal ? '#10b981' : 'rgba(255,255,255,0.75)',
+            color: reachedGoal ? 'var(--success)' : 'var(--text-primary)',
             fontWeight: 700,
           }}
         >
           {msgsSentToday}/{targetMsgsToday} msgs hoje
         </span>
-        <span style={{ fontSize: '0.64rem', color: 'rgba(255,255,255,0.4)' }}>
+        <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>
           {Math.round(progressPct)}%
         </span>
       </div>
       <div
-        style={{
-          height: 4,
-          background: 'rgba(255,255,255,0.08)',
-          borderRadius: 2,
-          overflow: 'hidden',
-        }}
+        className="progress-container"
+        style={{ height: '5px', marginTop: '4px' }}
       >
         <div
+          className="progress-bar"
           style={{
-            height: '100%',
             width: `${progressPct}%`,
-            background:
-              progressPct >= 100
-                ? '#10b981'
-                : 'linear-gradient(90deg, #10b981, #34d399)',
-            borderRadius: 2,
-            transition: 'width 0.3s',
+            background: reachedGoal
+              ? 'var(--success)'
+              : 'linear-gradient(90deg, var(--secondary), var(--primary))',
           }}
         />
       </div>
     </div>
   );
+}
+
+function getRowStatusClass(status: WarmupCampaign['status']): string {
+  if (status === 'RUNNING') return 'badge badge-success';
+  if (status === 'PAUSED') return 'badge badge-warning';
+  if (status === 'COMPLETED') return 'badge badge-info';
+  return 'badge badge-error';
 }
 
 export function WarmupCampaignRow({
@@ -171,34 +146,22 @@ export function WarmupCampaignRow({
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '0.75rem',
-        padding: '0.75rem 1.1rem',
-        borderBottom: isLast ? 'none' : '1px solid rgba(255,255,255,0.05)',
-        background:
-          camp.status === 'RUNNING' ? 'rgba(16,185,129,0.02)' : 'transparent',
+        gap: '0.85rem',
+        padding: '0.85rem 1.25rem',
+        borderBottom: isLast ? 'none' : '1px solid var(--border)',
+        flexWrap: 'wrap',
         transition: 'background 0.15s',
       }}
     >
-      <span
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: '50%',
-          background: statusCfg.dot,
-          flexShrink: 0,
-        }}
-        title={statusCfg.label}
-      />
-
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: 1, minWidth: '220px' }}>
         <div
           style={{
-            fontSize: '0.85rem',
+            fontSize: '0.88rem',
             fontWeight: 600,
-            color: 'rgba(255,255,255,0.92)',
+            color: 'var(--text-primary)',
             display: 'flex',
             alignItems: 'center',
-            gap: '6px',
+            gap: '0.45rem',
             flexWrap: 'wrap',
           }}
         >
@@ -217,21 +180,21 @@ export function WarmupCampaignRow({
             <span
               key={partner}
               style={{
-                fontSize: '0.64rem',
-                background: 'rgba(16, 185, 129, 0.14)',
-                color: '#34d399',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
-                padding: '1px 6px',
-                borderRadius: '4px',
+                fontSize: '0.68rem',
+                background: 'var(--bg-tertiary)',
+                color: 'var(--success)',
+                border: '1px solid var(--border)',
+                padding: '0.14rem 0.5rem',
+                borderRadius: 'var(--radius-full)',
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '3px',
+                gap: '4px',
                 flexShrink: 0,
               }}
               title={`Chip conectado em conversa: ${partner}`}
             >
-              <Smartphone size={10} />↔ {partner}
+              <Smartphone size={11} />↔ {partner}
             </span>
           ))}
 
@@ -242,32 +205,21 @@ export function WarmupCampaignRow({
           />
 
           <span
-            style={{
-              fontSize: '0.62rem',
-              background: statusCfg.bg,
-              color: statusCfg.color,
-              padding: '1px 6px',
-              borderRadius: '4px',
-              fontWeight: 700,
-              flexShrink: 0,
-            }}
+            className={getRowStatusClass(camp.status)}
+            style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
           >
             {statusCfg.label}
           </span>
 
           <span
             style={{
-              fontSize: '0.62rem',
-              background: isMatured
-                ? 'rgba(16, 185, 129, 0.12)'
-                : 'rgba(255, 255, 255, 0.06)',
-              color: isMatured ? '#34d399' : 'rgba(255, 255, 255, 0.65)',
-              padding: '1px 6px',
-              borderRadius: '4px',
-              border: isMatured
-                ? '1px solid rgba(16, 185, 129, 0.25)'
-                : '1px solid rgba(255, 255, 255, 0.12)',
-              fontWeight: isMatured ? 700 : 600,
+              fontSize: '0.66rem',
+              background: 'var(--bg-tertiary)',
+              color: isMatured ? 'var(--success)' : 'var(--text-secondary)',
+              padding: '0.14rem 0.5rem',
+              borderRadius: 'var(--radius-full)',
+              border: '1px solid var(--border)',
+              fontWeight: 600,
               display: 'inline-flex',
               alignItems: 'center',
               gap: '3px',
@@ -281,7 +233,7 @@ export function WarmupCampaignRow({
           >
             {isMatured ? (
               <>
-                <RotateCw size={9} /> Maturado
+                <RotateCw size={10} /> Maturado
               </>
             ) : (
               `Dia ${Math.min(camp.currentDay, camp.totalDays)}/${camp.totalDays}`
@@ -290,19 +242,8 @@ export function WarmupCampaignRow({
 
           {hasConsecutiveFailures && (
             <span
-              style={{
-                fontSize: '0.62rem',
-                background: 'rgba(239, 68, 68, 0.15)',
-                color: '#f87171',
-                padding: '1px 6px',
-                borderRadius: '4px',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                fontWeight: 600,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px',
-                flexShrink: 0,
-              }}
+              className="badge badge-error"
+              style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
               title="O aquecimento foi pausado automaticamente após 3 falhas consecutivas de envio."
             >
               <AlertTriangle size={10} />
@@ -314,12 +255,12 @@ export function WarmupCampaignRow({
         {lastMessage && (
           <div
             style={{
-              fontSize: '0.7rem',
-              color: 'rgba(255,255,255,0.45)',
+              fontSize: '0.74rem',
+              color: 'var(--text-muted)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
-              marginTop: '3px',
+              marginTop: '4px',
             }}
           >
             {TYPE_ICONS[lastMessage.type] || ''} {lastMessage.text}
@@ -334,17 +275,23 @@ export function WarmupCampaignRow({
 
       <div
         style={{
-          fontSize: '0.65rem',
-          color: 'rgba(255,255,255,0.4)',
+          fontSize: '0.68rem',
+          color: 'var(--text-muted)',
+          background: 'var(--bg-tertiary)',
+          border: '1px solid var(--border)',
+          borderRadius: '10px',
+          padding: '0.3rem 0.55rem',
           flexShrink: 0,
-          minWidth: 52,
-          textAlign: 'center',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '4px',
         }}
         title={`Janela de envio permitida: ${camp.startHour}h às ${camp.endHour}h`}
       >
-        <Clock size={10} style={{ marginBottom: 1 }} />
-        <br />
-        {camp.startHour}h–{camp.endHour}h
+        <Clock size={11} />
+        <span>
+          {camp.startHour}h–{camp.endHour}h
+        </span>
       </div>
 
       <WarmupCampaignActions

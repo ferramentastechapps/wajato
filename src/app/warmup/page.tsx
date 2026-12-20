@@ -77,24 +77,23 @@ export default function WarmupPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.75rem' }}>
-          {activeTab === 'single' ? (
+          {activeTab === 'pool' ? (
             <button
+              type="button"
               className="btn btn-primary"
-              onClick={() => setIsModalOpen(true)}
+              onClick={() => setIsPoolModalOpen(true)}
             >
-              <Plus size={18} />
-              <span>Novo Ciclo Individual</span>
+              <Users size={16} />
+              <span>Novo Grupo Mútuo (P2P)</span>
             </button>
           ) : (
             <button
+              type="button"
               className="btn btn-primary"
-              style={{
-                background: 'linear-gradient(135deg, #3b82f6, #06b6d4)',
-              }}
-              onClick={() => setIsPoolModalOpen(true)}
+              onClick={() => setIsModalOpen(true)}
             >
-              <Users size={18} style={{ marginRight: '0.4rem' }} />
-              <span>Novo Grupo Mútuo (P2P)</span>
+              <Plus size={16} />
+              <span>Novo Ciclo Individual</span>
             </button>
           )}
         </div>
@@ -111,26 +110,40 @@ export default function WarmupPage() {
       {activeTab === 'chips' ? (
         <ChipHealthDashboard />
       ) : loading ? (
-        <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-          <div style={{ fontSize: '0.9rem', color: 'rgba(255,255,255,0.5)' }}>
-            Carregando dados...
-          </div>
+        <div
+          className="card-glass"
+          style={{
+            textAlign: 'center',
+            padding: '4rem',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              border: '3px solid rgba(59, 130, 246, 0.15)',
+              borderTopColor: '#3b82f6',
+              borderRadius: '50%',
+              animation: 'spin 1s linear infinite',
+              margin: '0 auto 1rem',
+            }}
+          />
+          <span>Carregando dados de aquecimento...</span>
         </div>
       ) : activeTab === 'single' ? (
         instances.length === 0 ? (
           <div
-            className="card"
+            className="card-glass"
             style={{ textAlign: 'center', padding: '4rem 2rem' }}
           >
             <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>📱</div>
-            <h3
-              style={{ margin: '0 0 0.5rem', color: 'rgba(255,255,255,0.8)' }}
-            >
+            <h3 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>
               Nenhuma instância conectada
             </h3>
             <p
               style={{
-                color: 'rgba(255,255,255,0.4)',
+                color: 'var(--text-muted)',
                 fontSize: '0.9rem',
                 margin: '0 0 1.5rem',
               }}
@@ -152,18 +165,16 @@ export default function WarmupPage() {
           </div>
         ) : campaigns.length === 0 ? (
           <div
-            className="card"
+            className="card-glass"
             style={{ textAlign: 'center', padding: '4rem 2rem' }}
           >
             <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔥</div>
-            <h3
-              style={{ margin: '0 0 0.5rem', color: 'rgba(255,255,255,0.8)' }}
-            >
+            <h3 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>
               Nenhum ciclo de aquecimento individual
             </h3>
             <p
               style={{
-                color: 'rgba(255,255,255,0.4)',
+                color: 'var(--text-muted)',
                 fontSize: '0.9rem',
                 margin: '0 0 1.5rem',
               }}
@@ -171,11 +182,9 @@ export default function WarmupPage() {
               Crie o primeiro ciclo individual para começar.
             </p>
             <button
+              type="button"
               className="btn btn-primary"
               style={{
-                background: 'linear-gradient(135deg, #10b981, #059669)',
-                padding: '0.75rem 1.5rem',
-                fontWeight: 700,
                 margin: '0 auto',
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -192,7 +201,7 @@ export default function WarmupPage() {
           </div>
         ) : (
           <div
-            style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
+            style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}
           >
             {campaignsByChip.map(({ instanceName, ownCampaigns, summary }) => (
               <WarmupChipGroupCard
@@ -225,16 +234,16 @@ export default function WarmupPage() {
         )
       ) : pools.length === 0 ? (
         <div
-          className="card"
+          className="card-glass"
           style={{ textAlign: 'center', padding: '4rem 2rem' }}
         >
           <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>👥</div>
-          <h3 style={{ margin: '0 0 0.5rem', color: 'rgba(255,255,255,0.8)' }}>
+          <h3 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>
             Nenhum grupo de aquecimento mútuo (P2P)
           </h3>
           <p
             style={{
-              color: 'rgba(255,255,255,0.4)',
+              color: 'var(--text-muted)',
               fontSize: '0.9rem',
               margin: '0 0 1.5rem',
             }}
@@ -243,8 +252,8 @@ export default function WarmupPage() {
             si automaticamente.
           </p>
           <button
+            type="button"
             className="btn btn-primary"
-            style={{ background: 'linear-gradient(135deg, #3b82f6, #06b6d4)' }}
             onClick={() => setIsPoolModalOpen(true)}
           >
             <Plus size={16} />

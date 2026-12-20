@@ -36,14 +36,11 @@ export function WarmupPoolCard({
 
   return (
     <div
-      className="card"
+      className="card-glass"
       style={{
         padding: 0,
         overflow: 'hidden',
-        border:
-          pool.status === 'RUNNING'
-            ? '1px solid rgba(59,130,246,0.3)'
-            : '1px solid rgba(255,255,255,0.06)',
+        borderLeft: `4px solid ${pool.status === 'RUNNING' ? 'var(--primary)' : 'var(--border)'}`,
         transition: 'transform 0.2s',
         cursor: 'default',
       }}
@@ -51,7 +48,7 @@ export function WarmupPoolCard({
       <div
         style={{
           padding: '1rem 1rem 0.75rem',
-          borderBottom: '1px solid rgba(255,255,255,0.06)',
+          borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
@@ -111,7 +108,7 @@ export function WarmupPoolCard({
             style={{
               fontWeight: 700,
               fontSize: '0.95rem',
-              color: 'white',
+              color: 'var(--text-primary)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
               whiteSpace: 'nowrap',
@@ -122,7 +119,7 @@ export function WarmupPoolCard({
           <div
             style={{
               fontSize: '0.72rem',
-              color: 'rgba(255,255,255,0.4)',
+              color: 'var(--text-muted)',
               marginTop: '2px',
             }}
           >
@@ -142,13 +139,13 @@ export function WarmupPoolCard({
             marginBottom: '0.3rem',
           }}
         >
-          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
             Progresso do grupo
           </span>
           <span
             style={{
               fontSize: '0.72rem',
-              color: 'rgba(255,255,255,0.7)',
+              color: 'var(--text-primary)',
               fontWeight: 600,
             }}
           >
@@ -156,19 +153,13 @@ export function WarmupPoolCard({
           </span>
         </div>
         <div
-          style={{
-            height: 5,
-            background: 'rgba(255,255,255,0.08)',
-            borderRadius: 3,
-            marginBottom: '0.75rem',
-          }}
+          className="progress-container"
+          style={{ height: 6, marginBottom: '0.75rem', marginTop: 0 }}
         >
           <div
+            className="progress-bar"
             style={{
-              height: '100%',
               width: `${dayProgressPct}%`,
-              background: 'linear-gradient(90deg, #3b82f6, #06b6d4)',
-              borderRadius: 3,
             }}
           />
         </div>
@@ -181,7 +172,7 @@ export function WarmupPoolCard({
             marginBottom: '0.3rem',
           }}
         >
-          <span style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.5)' }}>
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
             Mensagens trocadas hoje
           </span>
           <span
@@ -190,30 +181,22 @@ export function WarmupPoolCard({
               fontWeight: 700,
               color:
                 pool.msgsSentToday >= pool.targetMsgsToday
-                  ? '#10b981'
-                  : 'white',
+                  ? 'var(--success)'
+                  : 'var(--text-primary)',
             }}
           >
             {pool.msgsSentToday} / {pool.targetMsgsToday}
           </span>
         </div>
         <div
-          style={{
-            height: 5,
-            background: 'rgba(255,255,255,0.08)',
-            borderRadius: 3,
-            marginBottom: '0.75rem',
-          }}
+          className="progress-container"
+          style={{ height: 6, marginBottom: '0.75rem', marginTop: 0 }}
         >
           <div
+            className="progress-bar"
             style={{
-              height: '100%',
               width: `${progressPct}%`,
-              background:
-                progressPct >= 100
-                  ? '#10b981'
-                  : 'linear-gradient(90deg, #10b981, #34d399)',
-              borderRadius: 3,
+              background: 'var(--success)',
             }}
           />
         </div>
@@ -232,7 +215,7 @@ export function WarmupPoolCard({
               alignItems: 'center',
               gap: '0.4rem',
               fontSize: '0.7rem',
-              color: 'rgba(255,255,255,0.4)',
+              color: 'var(--text-muted)',
             }}
           >
             <Clock size={12} />
@@ -255,11 +238,12 @@ export function WarmupPoolCard({
 
         <div
           style={{
-            padding: '0.2rem',
-            background: 'rgba(255,255,255,0.02)',
-            borderRadius: '6px',
-            fontSize: '0.7rem',
-            color: 'rgba(255,255,255,0.4)',
+            padding: '0.35rem 0.6rem',
+            background: 'var(--bg-tertiary)',
+            border: '1px solid var(--border)',
+            borderRadius: '8px',
+            fontSize: '0.72rem',
+            color: 'var(--text-secondary)',
             textAlign: 'center',
           }}
         >
@@ -271,15 +255,15 @@ export function WarmupPoolCard({
             style={{
               marginTop: '0.6rem',
               padding: '0.5rem 0.75rem',
-              background: 'rgba(255,255,255,0.04)',
+              background: 'var(--bg-tertiary)',
               borderRadius: '8px',
-              borderLeft: '3px solid #3b82f6',
+              borderLeft: '3px solid var(--primary)',
             }}
           >
             <div
               style={{
-                fontSize: '0.65rem',
-                color: 'rgba(255,255,255,0.3)',
+                fontSize: '0.66rem',
+                color: 'var(--text-muted)',
                 marginBottom: '2px',
               }}
             >
@@ -289,7 +273,7 @@ export function WarmupPoolCard({
             <div
               style={{
                 fontSize: '0.78rem',
-                color: 'rgba(255,255,255,0.7)',
+                color: 'var(--text-secondary)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',

@@ -20,11 +20,11 @@ export function WarmupPoolActions({
   return (
     <div
       style={{
-        padding: '0.6rem 1rem',
-        borderTop: '1px solid rgba(255,255,255,0.06)',
+        padding: '0.65rem 1rem',
+        borderTop: '1px solid var(--border)',
         display: 'flex',
         gap: '0.5rem',
-        background: 'rgba(0,0,0,0.15)',
+        background: 'var(--bg-tertiary)',
       }}
     >
       <button

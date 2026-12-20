@@ -20,18 +20,8 @@ function ChipStageBadge({
   if (currentStage === 'FOUNDATION') {
     return (
       <span
-        style={{
-          fontSize: '0.68rem',
-          background: 'rgba(245, 158, 11, 0.12)',
-          color: '#fbbf24',
-          border: '1px solid rgba(245, 158, 11, 0.25)',
-          borderRadius: '5px',
-          padding: '1px 7px',
-          fontWeight: 700,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '4px',
-        }}
+        className="badge badge-warning"
+        style={{ fontSize: '0.68rem', padding: '0.18rem 0.55rem' }}
         title="Fase 1: Aquecendo primeiro contato base para criar histórico e confiança."
       >
         🌱 Fase 1: Fundação
@@ -42,18 +32,8 @@ function ChipStageBadge({
   if (currentStage === 'EXPANSION') {
     return (
       <span
-        style={{
-          fontSize: '0.68rem',
-          background: 'rgba(59, 130, 246, 0.15)',
-          color: '#60a5fa',
-          border: '1px solid rgba(59, 130, 246, 0.3)',
-          borderRadius: '5px',
-          padding: '1px 7px',
-          fontWeight: 700,
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '4px',
-        }}
+        className="badge badge-info"
+        style={{ fontSize: '0.68rem', padding: '0.18rem 0.55rem' }}
         title="Fase 2: Contato base concluído! Adicionando novas conversas para acostumar a Meta com novos contatos antes de disparos frios."
       >
         🚀 Fase 2: Expansão ({distinctContacts} contatos)
@@ -63,21 +43,11 @@ function ChipStageBadge({
 
   return (
     <span
-      style={{
-        fontSize: '0.68rem',
-        background: 'rgba(16, 185, 129, 0.15)',
-        color: '#34d399',
-        border: '1px solid rgba(16, 185, 129, 0.3)',
-        borderRadius: '5px',
-        padding: '1px 7px',
-        fontWeight: 700,
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '4px',
-      }}
+      className="badge badge-success"
+      style={{ fontSize: '0.68rem', padding: '0.18rem 0.55rem' }}
       title="Fase 3: Chip maturado e rede expandida com sucesso! Liberado para disparos frios em massa."
     >
-      🛡️ 100% Maturado (Pronto)
+      🛡️ 100% Maturado
     </span>
   );
 }
@@ -91,36 +61,18 @@ function ConnectedPartnersLine({ partnerChips }: { partnerChips: string[] }) {
         alignItems: 'center',
         gap: '5px',
         flexWrap: 'wrap',
-        marginTop: '4px',
+        marginTop: '6px',
       }}
     >
-      <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}>
+      <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
         Aquecendo com:
       </span>
       {partnerChips.map((chip) => (
         <span
           key={chip}
-          style={{
-            fontSize: '0.66rem',
-            fontWeight: 700,
-            color: '#34d399',
-            background: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.25)',
-            borderRadius: '999px',
-            padding: '1px 7px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '4px',
-          }}
+          className="badge badge-success"
+          style={{ fontSize: '0.66rem', padding: '0.12rem 0.5rem' }}
         >
-          <span
-            style={{
-              width: 5,
-              height: 5,
-              borderRadius: '50%',
-              background: '#10b981',
-            }}
-          />
           {chip}
         </span>
       ))}
@@ -128,10 +80,16 @@ function ConnectedPartnersLine({ partnerChips }: { partnerChips: string[] }) {
   );
 }
 
-function getStatusDotColor(status: string | undefined): string {
-  if (status === 'CONNECTED') return '#10b981';
-  if (status === 'INITIALIZING') return '#f59e0b';
-  return '#ef4444';
+function getStatusBadgeClass(status: string | undefined): string {
+  if (status === 'CONNECTED') return 'badge badge-success';
+  if (status === 'INITIALIZING') return 'badge badge-warning';
+  return 'badge badge-error';
+}
+
+function getStatusLabel(status: string | undefined): string {
+  if (status === 'CONNECTED') return 'Online';
+  if (status === 'INITIALIZING') return 'Conectando';
+  return 'Offline';
 }
 
 export function WarmupChipGroupCard({
@@ -169,13 +127,11 @@ export function WarmupChipGroupCard({
 
   return (
     <div
-      className="card"
+      className="card-glass"
       style={{
         padding: 0,
         overflow: 'hidden',
-        border: chipHasActive
-          ? '1px solid rgba(16,185,129,0.25)'
-          : '1px solid rgba(255,255,255,0.07)',
+        borderLeft: `4px solid ${chipHasActive ? 'var(--success)' : 'var(--border)'}`,
       }}
     >
       <div
@@ -183,95 +139,103 @@ export function WarmupChipGroupCard({
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '0.75rem',
-          padding: '0.9rem 1.1rem',
+          justifyContent: 'space-between',
+          gap: '0.85rem',
+          padding: '1rem 1.25rem',
           cursor: 'pointer',
-          background: chipHasActive
-            ? 'rgba(16,185,129,0.06)'
-            : 'rgba(255,255,255,0.02)',
-          borderBottom: isCollapsed
-            ? 'none'
-            : '1px solid rgba(255,255,255,0.07)',
+          flexWrap: 'wrap',
+          borderBottom: isCollapsed ? 'none' : '1px solid var(--border)',
           transition: 'background 0.2s',
         }}
       >
-        <div style={{ color: 'rgba(255,255,255,0.4)', flexShrink: 0 }}>
-          {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-        </div>
-
         <div
           style={{
-            width: 34,
-            height: 34,
-            borderRadius: '50%',
-            background: chipHasActive
-              ? 'rgba(16,185,129,0.15)'
-              : 'rgba(255,255,255,0.07)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            flexShrink: 0,
+            gap: '0.75rem',
+            flex: 1,
+            minWidth: '240px',
           }}
         >
-          <Smartphone size={16} color={chipHasActive ? '#10b981' : '#6b7280'} />
-        </div>
+          <div style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
+            {isCollapsed ? (
+              <ChevronRight size={17} />
+            ) : (
+              <ChevronDown size={17} />
+            )}
+          </div>
 
-        <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
-              fontWeight: 700,
-              fontSize: '0.97rem',
-              color: 'white',
+              width: 38,
+              height: 38,
+              borderRadius: '12px',
+              background: chipHasActive
+                ? 'rgba(16, 185, 129, 0.14)'
+                : 'var(--bg-tertiary)',
+              color: chipHasActive ? 'var(--success)' : 'var(--text-muted)',
               display: 'flex',
               alignItems: 'center',
-              gap: '8px',
-              flexWrap: 'wrap',
+              justifyContent: 'center',
+              flexShrink: 0,
             }}
           >
-            <span>{instanceName}</span>
-            <span
+            <Smartphone size={18} />
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
               style={{
-                width: 8,
-                height: 8,
-                borderRadius: '50%',
-                background: getStatusDotColor(inst?.status),
-                display: 'inline-block',
+                fontWeight: 700,
+                fontSize: '1rem',
+                color: 'var(--text-primary)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                flexWrap: 'wrap',
               }}
-              title={inst?.status || 'OFFLINE'}
-            />
-            <ChipStageBadge
-              currentStage={metrics.currentStage}
-              distinctContacts={metrics.distinctContacts}
-            />
-          </div>
+            >
+              <span>{instanceName}</span>
+              <span
+                className={getStatusBadgeClass(inst?.status)}
+                style={{ fontSize: '0.66rem', padding: '0.14rem 0.5rem' }}
+              >
+                {getStatusLabel(inst?.status)}
+              </span>
+              <ChipStageBadge
+                currentStage={metrics.currentStage}
+                distinctContacts={metrics.distinctContacts}
+              />
+            </div>
 
-          <div
-            style={{
-              fontSize: '0.72rem',
-              color: 'rgba(255,255,255,0.45)',
-              marginTop: 2,
-            }}
-          >
-            {rows.length} conversa{rows.length !== 1 ? 's' : ''}
-            {runningCount > 0 && (
-              <span style={{ color: '#10b981', marginLeft: 6 }}>
-                ● {runningCount} ativa{runningCount !== 1 ? 's' : ''}
-              </span>
-            )}
-            {pausedCount > 0 && (
-              <span style={{ color: '#f59e0b', marginLeft: 6 }}>
-                ⏸ {pausedCount} pausada{pausedCount !== 1 ? 's' : ''}
-              </span>
-            )}
-            {summary.partnerCount > 0 && (
-              <span style={{ color: 'rgba(255,255,255,0.35)', marginLeft: 6 }}>
-                ({summary.ownCount} própria{summary.ownCount !== 1 ? 's' : ''} •{' '}
-                {summary.partnerCount} de parceiros)
-              </span>
-            )}
-          </div>
+            <div
+              style={{
+                fontSize: '0.75rem',
+                color: 'var(--text-secondary)',
+                marginTop: '3px',
+              }}
+            >
+              {rows.length} conversa{rows.length !== 1 ? 's' : ''}
+              {runningCount > 0 && (
+                <span style={{ color: 'var(--success)', marginLeft: 8 }}>
+                  ● {runningCount} ativa{runningCount !== 1 ? 's' : ''}
+                </span>
+              )}
+              {pausedCount > 0 && (
+                <span style={{ color: 'var(--warning)', marginLeft: 8 }}>
+                  ⏸ {pausedCount} pausada{pausedCount !== 1 ? 's' : ''}
+                </span>
+              )}
+              {summary.partnerCount > 0 && (
+                <span style={{ color: 'var(--text-muted)', marginLeft: 8 }}>
+                  ({summary.ownCount} própria{summary.ownCount !== 1 ? 's' : ''}{' '}
+                  • {summary.partnerCount} de parceiros)
+                </span>
+              )}
+            </div>
 
-          <ConnectedPartnersLine partnerChips={connectedPartnerChips} />
+            <ConnectedPartnersLine partnerChips={connectedPartnerChips} />
+          </div>
         </div>
 
         <WarmupChipHeaderMetrics
@@ -294,7 +258,7 @@ export function WarmupChipGroupCard({
               style={{
                 padding: '2rem 1.5rem',
                 textAlign: 'center',
-                color: 'rgba(255,255,255,0.4)',
+                color: 'var(--text-muted)',
                 fontSize: '0.85rem',
               }}
             >

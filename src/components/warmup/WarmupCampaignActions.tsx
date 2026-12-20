@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import type { WarmupCampaign } from './warmup-page-types';
 
+const compactBtnStyle: React.CSSProperties = {
+  minHeight: '32px',
+  padding: '0.32rem 0.6rem',
+  fontSize: '0.75rem',
+};
+
 export function WarmupCampaignActions({
   camp,
   isLoading,
@@ -27,10 +33,11 @@ export function WarmupCampaignActions({
   onDeleteCampaign: (id: string) => void;
 }) {
   return (
-    <div style={{ display: 'flex', gap: '0.35rem', flexShrink: 0 }}>
+    <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
       <button
+        type="button"
         className="btn btn-secondary"
-        style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem' }}
+        style={compactBtnStyle}
         onClick={() => onSelectCampaign(camp.id)}
         title="Ver conversa"
       >
@@ -38,8 +45,9 @@ export function WarmupCampaignActions({
       </button>
 
       <button
+        type="button"
         className="btn btn-secondary"
-        style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem' }}
+        style={compactBtnStyle}
         onClick={() => onEditCampaign(camp.id)}
         title="Editar ciclo"
       >
@@ -48,8 +56,9 @@ export function WarmupCampaignActions({
 
       {camp.status === 'RUNNING' && (
         <button
+          type="button"
           className="btn btn-secondary"
-          style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem' }}
+          style={compactBtnStyle}
           onClick={() => onQuickAction(camp.id, 'pause')}
           disabled={isLoading}
           title="Pausar"
@@ -60,8 +69,9 @@ export function WarmupCampaignActions({
 
       {camp.status === 'PAUSED' && (
         <button
+          type="button"
           className="btn btn-primary"
-          style={{ padding: '0.3rem 0.55rem', fontSize: '0.72rem' }}
+          style={compactBtnStyle}
           onClick={() => onQuickAction(camp.id, 'resume')}
           disabled={isLoading}
           title="Retomar"
@@ -72,16 +82,9 @@ export function WarmupCampaignActions({
 
       {camp.status === 'COMPLETED' && (
         <button
+          type="button"
           className="btn btn-primary"
-          style={{
-            padding: '0.3rem 0.6rem',
-            fontSize: '0.72rem',
-            background: 'linear-gradient(135deg, #3b82f6, #06b6d4)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-            border: 'none',
-          }}
+          style={compactBtnStyle}
           onClick={() => onQuickAction(camp.id, 'resume')}
           disabled={isLoading}
           title="Continuar Aquecendo em Modo Manutenção Perpétua"
@@ -93,12 +96,9 @@ export function WarmupCampaignActions({
 
       {(camp.status === 'RUNNING' || camp.status === 'PAUSED') && (
         <button
+          type="button"
           className="btn btn-secondary"
-          style={{
-            padding: '0.3rem 0.55rem',
-            fontSize: '0.72rem',
-            color: '#fca5a5',
-          }}
+          style={{ ...compactBtnStyle, color: 'var(--error)' }}
           onClick={() => {
             if (confirm('Encerrar este aquecimento?')) {
               onQuickAction(camp.id, 'stop');
@@ -113,12 +113,9 @@ export function WarmupCampaignActions({
 
       {(camp.status === 'STOPPED' || camp.status === 'COMPLETED') && (
         <button
+          type="button"
           className="btn btn-secondary"
-          style={{
-            padding: '0.3rem 0.55rem',
-            fontSize: '0.72rem',
-            color: '#ef4444',
-          }}
+          style={{ ...compactBtnStyle, color: 'var(--error)' }}
           onClick={() => onDeleteCampaign(camp.id)}
           disabled={isLoading}
           title="Apagar permanentemente"
