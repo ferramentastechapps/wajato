@@ -5,6 +5,7 @@ import { cancelCampaignJobs, queueMessage } from '@/lib/queue';
 import {
   cancelPendingCampaignLogs,
   countConnectedCampaignInstances,
+  countPendingCampaignLogs,
   findCampaignWithSegmentAndGroup,
   prepareCampaignLogsForStart,
   resolveCampaignTargetContacts,
@@ -57,7 +58,10 @@ async function startCampaignAction(
       0
     );
   } else {
-    await setCampaignStatus(id, 'COMPLETED');
+    const remainingPending = await countPendingCampaignLogs(id);
+    if (remainingPending === 0) {
+      await setCampaignStatus(id, 'COMPLETED');
+    }
   }
 
   logger.info(

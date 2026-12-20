@@ -1,14 +1,13 @@
 import { prisma } from '../lib/prisma';
-import { evolutionApi, extractSentMessageId } from '../lib/evolution';
-import {
-  getNextWhatsAppInstance,
-  reportChipFailure,
-  reportChipSuccess,
-} from '../lib/chip-router';
+import { evolutionApi } from '../lib/evolution';
+import { getNextWhatsAppInstance } from '../lib/chip-router';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
 import { recordMessageLogHookTracking } from '../lib/message-log-tracking';
 import { advanceContactCrmStage } from '../lib/crm-pipeline';
+import { isOnReplyHookTemplate } from '../lib/campaign-hook-query';
+import { dispatchHookMessageWithFallback } from './message-worker-hook-dispatch';
+import { handleFailedMessageDelivery } from './message-worker-post-send';
 import {
   checkAndUpdateCampaignStatus,
   computeBatchAwareNextDelayMs,
@@ -110,84 +109,6 @@ export interface HookCampaignLogLike {
   };
 }
 
-async function dispatchHookMessageWithFallback(params: {
-  phone: string;
-  hookText: string;
-  messageLogId: string;
-  campaignAllowedInstances: string[] | null;
-  isOnlyMature: boolean;
-}): Promise<{
-  hookSentSuccess: boolean;
-  hookMessageId: string | null;
-  hookInstanceName: string | null;
-}> {
-  const {
-    phone,
-    hookText,
-    messageLogId,
-    campaignAllowedInstances,
-    isOnlyMature,
-  } = params;
-  const hookInstanceName = await getNextWhatsAppInstance(
-    [],
-    campaignAllowedInstances,
-    isOnlyMature
-  );
-
-  try {
-    const hookResp = await evolutionApi.sendTextMessage(
-      hookInstanceName,
-      phone,
-      hookText
-    );
-    const hookMessageId = extractSentMessageId(hookResp);
-    await reportChipSuccess(hookInstanceName);
-    logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', {
-      messageLogId,
-      phone,
-      instance: hookInstanceName,
-      hookMessageId,
-    });
-    return { hookSentSuccess: true, hookMessageId, hookInstanceName };
-  } catch (hookErr: unknown) {
-    const primaryMsg = errMsg(hookErr);
-    logger.warn(
-      'Falha no envio da mensagem prévia anti-bloqueio com chip primário, tentando fallback...',
-      { error: primaryMsg }
-    );
-    await reportChipFailure(hookInstanceName, primaryMsg);
-
-    const fallback = await getNextWhatsAppInstance(
-      [hookInstanceName],
-      campaignAllowedInstances,
-      isOnlyMature
-    );
-    if (fallback && fallback !== hookInstanceName) {
-      try {
-        const hookFbResp = await evolutionApi.sendTextMessage(
-          fallback,
-          phone,
-          hookText
-        );
-        const hookMessageId = extractSentMessageId(hookFbResp);
-        await reportChipSuccess(fallback);
-        return {
-          hookSentSuccess: true,
-          hookMessageId,
-          hookInstanceName: fallback,
-        };
-      } catch (fbErr: unknown) {
-        await reportChipFailure(fallback, errMsg(fbErr));
-      }
-    }
-    return {
-      hookSentSuccess: false,
-      hookMessageId: null,
-      hookInstanceName: null,
-    };
-  }
-}
-
 interface ChosenHookMessage {
   formattedText: string;
   rawTemplateText: string;
@@ -199,11 +120,7 @@ function buildHookMessageText(
   contactName: string,
   groupLink: string
 ): ChosenHookMessage | null {
-  const hasHookEnabled =
-    template.enableHook &&
-    (template.hookMessage ||
-      (template.hookVariants && template.hookVariants.length > 0));
-  if (!hasHookEnabled) return null;
+  if (!template.enableHook) return null;
 
   const candidates: Array<{ index: number; text: string }> = [];
   if (template.hookMessage && template.hookMessage.trim().length > 0) {
@@ -241,17 +158,6 @@ async function handleHookFollowUpTiming(params: {
   const { hookMode, hookDelay, campaign, campaignId, phone, messageLogId } =
     params;
 
-  if (hookMode === 'ON_REPLY') {
-    logger.info(
-      'Aguardando resposta do contato para disparar o template principal',
-      { phone, messageLogId }
-    );
-    await checkAndUpdateCampaignStatus(campaignId);
-    const nextDelayMs = await computeBatchAwareNextDelayMs(campaign);
-    await scheduleNextInCampaign(campaignId, nextDelayMs);
-    return true;
-  }
-
   if (hookMode === 'DELAY') {
     const delayMs = (hookDelay || 15) * 1000;
     logger.info(
@@ -259,18 +165,58 @@ async function handleHookFollowUpTiming(params: {
       { phone }
     );
     await new Promise((resolve) => setTimeout(resolve, delayMs));
+    return false;
   }
 
-  return false;
+  logger.info(
+    'Aguardando resposta do contato para disparar o template principal',
+    { phone, messageLogId }
+  );
+  await checkAndUpdateCampaignStatus(campaignId);
+  const nextDelayMs = await computeBatchAwareNextDelayMs(campaign);
+  await scheduleNextInCampaign(campaignId, nextDelayMs);
+  return true;
+}
+
+async function resolveExistingHookGuard(params: {
+  hookStatus?: string | null;
+  template: HookCampaignLogLike['campaign']['template'];
+  phone: string;
+  messageLogId: string;
+  campaignId: string;
+}): Promise<boolean | null> {
+  const { hookStatus, template, phone, messageLogId, campaignId } = params;
+  if (hookStatus === 'SENT') {
+    if (isOnReplyHookTemplate(template)) {
+      logger.info(
+        '[Hook] Contato já recebeu mensagem prévia e aguarda resposta (ON_REPLY); bloqueando envio direto do template principal.',
+        { phone, messageLogId }
+      );
+      await scheduleNextInCampaign(campaignId, 1000);
+      return true;
+    }
+    return false;
+  }
+
+  if (hookStatus === 'REPLIED') {
+    logger.info(
+      '[Hook] Contato já respondeu à mensagem prévia; entrega conduzida pelo webhook.',
+      { phone, messageLogId }
+    );
+    return true;
+  }
+
+  return null;
 }
 
 /**
- * Executa envio de mensagem prévia (gancho anti-bloqueio). Retorna `true` se o modo
- * for ON_REPLY e o job atual já encerrou esperando resposta do contato.
+ * Executa envio de mensagem prévia (gancho anti-bloqueio). Retorna `true` quando o
+ * fluxo já tratou/interrompeu a etapa atual e NÃO deve disparar o template principal direto.
  */
 export async function processAntiBanHookStep(params: {
   log: HookCampaignLogLike;
   phone: string;
+  contactId: string;
   contactName: string;
   groupLink: string;
   campaignId: string;
@@ -281,6 +227,7 @@ export async function processAntiBanHookStep(params: {
   const {
     log,
     phone,
+    contactId,
     contactName,
     groupLink,
     campaignId,
@@ -288,30 +235,59 @@ export async function processAntiBanHookStep(params: {
     campaignAllowedInstances,
     isOnlyMature,
   } = params;
-  if (log.hookStatus === 'SENT' || log.hookStatus === 'REPLIED') return false;
-
   const template = log.campaign.template;
+  if (!template.enableHook) return false;
+
+  const existingDecision = await resolveExistingHookGuard({
+    hookStatus: log.hookStatus,
+    template,
+    phone,
+    messageLogId,
+    campaignId,
+  });
+  if (existingDecision !== null) return existingDecision;
+
   const chosenHook = buildHookMessageText(template, contactName, groupLink);
   if (!chosenHook) return false;
 
-  const { hookSentSuccess, hookMessageId, hookInstanceName } =
-    await dispatchHookMessageWithFallback({
-      phone,
-      hookText: chosenHook.formattedText,
-      messageLogId,
-      campaignAllowedInstances,
-      isOnlyMature,
-    });
+  const dispatchResult = await dispatchHookMessageWithFallback({
+    phone,
+    hookText: chosenHook.formattedText,
+    messageLogId,
+    campaignId,
+    contactId,
+    campaignAllowedInstances,
+    isOnlyMature,
+  });
 
-  if (!hookSentSuccess) return false;
+  if (dispatchResult.status === 'rescheduled') return true;
+  if (dispatchResult.status === 'failed') {
+    logger.warn(
+      '🛡️❌ Falha no envio da mensagem prévia anti-bloqueio — disparo direto do template principal bloqueado.',
+      { phone, messageLogId, error: dispatchResult.lastErrorMsg }
+    );
+    await handleFailedMessageDelivery({
+      messageLogId,
+      campaignId,
+      contactId,
+      phone,
+      activeInstanceName: dispatchResult.activeInstanceName,
+      lastErrorMsg: dispatchResult.lastErrorMsg,
+    });
+    return true;
+  }
 
   await prisma.messageLog.update({
     where: { id: messageLogId },
-    data: { hookStatus: 'SENT', hookMessageId, hookSentAt: new Date() },
+    data: {
+      hookStatus: 'SENT',
+      hookMessageId: dispatchResult.hookMessageId,
+      hookSentAt: new Date(),
+    },
   });
   await recordMessageLogHookTracking({
     messageLogId,
-    hookInstanceName,
+    hookInstanceName: dispatchResult.hookInstanceName,
     hookVariantIndex: chosenHook.hookVariantIndex,
     hookVariantText: chosenHook.rawTemplateText,
   });

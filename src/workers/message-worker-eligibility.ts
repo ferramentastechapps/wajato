@@ -81,6 +81,14 @@ export async function validateLogEligibility(
   params: MessageJobData
 ): Promise<boolean> {
   const { messageLogId, campaignId, contactId, phone } = params;
+  if (['SENT', 'DELIVERED', 'READ'].includes(log.status)) {
+    logger.info('Log de mensagem já entregue anteriormente — ignorando job.', {
+      messageLogId,
+      status: log.status,
+      phone,
+    });
+    return false;
+  }
   if (await rejectDuplicateOrOptedOutLog(log, params)) return false;
 
   const alreadySent = await prisma.messageLog.findFirst({

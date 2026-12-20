@@ -4,6 +4,10 @@ import {
   type SegmentFilters,
   resolveContactsForSegment,
 } from '../lib/segment-resolver';
+import {
+  type HookTemplateFlags,
+  buildDispatchablePendingWhere,
+} from '../lib/campaign-hook-query';
 import { logger } from '../lib/logger';
 
 function errMsg(err: unknown): string {
@@ -133,6 +137,7 @@ async function healSingleRunningCampaign(camp: {
   allowedDays: number[];
   startHour: number | null;
   endHour: number | null;
+  template: HookTemplateFlags | null;
 }): Promise<void> {
   const nowBRT = new Date(
     new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })
@@ -147,16 +152,21 @@ async function healSingleRunningCampaign(camp: {
   if (!isDayAllowed || !isHourAllowed) return;
 
   const nextPending = await prisma.messageLog.findFirst({
-    where: { campaignId: camp.id, status: 'PENDING' },
+    where: buildDispatchablePendingWhere(camp.id, camp.template),
     orderBy: { updatedAt: 'asc' },
     include: { contact: true },
   });
 
   if (!nextPending) {
-    await prisma.campaign.update({
-      where: { id: camp.id },
-      data: { status: 'COMPLETED' },
+    const totalPending = await prisma.messageLog.count({
+      where: { campaignId: camp.id, status: 'PENDING' },
     });
+    if (totalPending === 0) {
+      await prisma.campaign.update({
+        where: { id: camp.id },
+        data: { status: 'COMPLETED' },
+      });
+    }
     return;
   }
 
@@ -186,6 +196,9 @@ export async function runCampaignAutoHealer(): Promise<void> {
   try {
     const runningCampaigns = await prisma.campaign.findMany({
       where: { status: 'SENDING' },
+      include: {
+        template: { select: { enableHook: true, hookMode: true } },
+      },
     });
 
     for (const camp of runningCampaigns) {

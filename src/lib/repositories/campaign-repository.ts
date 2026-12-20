@@ -1,5 +1,6 @@
 import type { CampaignStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { buildDispatchablePendingWhere } from '@/lib/campaign-hook-query';
 import {
   type SegmentFilters,
   resolveContactsForSegment,
@@ -262,6 +263,14 @@ export async function prepareCampaignLogsForStart(
     if (existing && ['SENT', 'DELIVERED', 'READ'].includes(existing.status)) {
       continue;
     }
+    if (
+      existing &&
+      existing.status === 'PENDING' &&
+      !existing.error &&
+      (existing.hookStatus === 'SENT' || existing.hookStatus === 'REPLIED')
+    ) {
+      continue;
+    }
     if (!existing) {
       await prisma.messageLog.create({
         data: { campaignId, contactId: contact.id, status: 'PENDING' },
@@ -274,10 +283,21 @@ export async function prepareCampaignLogsForStart(
     }
   }
 
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { template: { select: { enableHook: true, hookMode: true } } },
+  });
+
   return prisma.messageLog.findFirst({
-    where: { campaignId, status: 'PENDING' },
+    where: buildDispatchablePendingWhere(campaignId, campaign?.template),
     orderBy: { updatedAt: 'asc' },
     include: { contact: true },
+  });
+}
+
+export async function countPendingCampaignLogs(campaignId: string) {
+  return prisma.messageLog.count({
+    where: { campaignId, status: 'PENDING' },
   });
 }
 

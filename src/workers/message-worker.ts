@@ -72,6 +72,7 @@ async function runPreSendGates(
   return processAntiBanHookStep({
     log,
     phone,
+    contactId,
     contactName,
     groupLink,
     campaignId,

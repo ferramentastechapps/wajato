@@ -2,6 +2,7 @@ import { prisma } from '../lib/prisma';
 import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { sendSystemAlert } from '../lib/system-alert';
+import { buildDispatchablePendingWhere } from '../lib/campaign-hook-query';
 
 /**
  * Gera número aleatório entre min e max (inclusivo).
@@ -38,7 +39,10 @@ export async function scheduleNextInCampaign(
   try {
     const currentCampaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { status: true },
+      select: {
+        status: true,
+        template: { select: { enableHook: true, hookMode: true } },
+      },
     });
 
     if (!currentCampaign || currentCampaign.status !== 'SENDING') {
@@ -49,7 +53,10 @@ export async function scheduleNextInCampaign(
     }
 
     const nextLog = await prisma.messageLog.findFirst({
-      where: { campaignId, status: 'PENDING' },
+      where: buildDispatchablePendingWhere(
+        campaignId,
+        currentCampaign.template
+      ),
       orderBy: { updatedAt: 'asc' },
       include: { contact: true },
     });
@@ -68,13 +75,22 @@ export async function scheduleNextInCampaign(
         delayMs
       );
     } else {
-      await prisma.campaign.update({
-        where: { id: campaignId },
-        data: { status: 'COMPLETED' },
+      const remainingPending = await prisma.messageLog.count({
+        where: { campaignId, status: 'PENDING' },
       });
-      logger.info(
-        `[Worker] 🏁 Campanha ${campaignId} concluída com sucesso! Todos os contatos processados.`
-      );
+      if (remainingPending === 0) {
+        await prisma.campaign.update({
+          where: { id: campaignId },
+          data: { status: 'COMPLETED' },
+        });
+        logger.info(
+          `[Worker] 🏁 Campanha ${campaignId} concluída com sucesso! Todos os contatos processados.`
+        );
+      } else {
+        logger.info(
+          `[Worker] 🛡️ Todos os ganchos da campanha ${campaignId} foram disparados (${remainingPending} aguardando resposta). Mantendo campanha em SENDING.`
+        );
+      }
     }
   } catch (err: unknown) {
     logger.error('[Worker] Erro ao agendar próximo contato da campanha:', {
@@ -228,10 +244,10 @@ export async function checkCampaignDegradation(
         );
         await sendSystemAlert(
           `⚠️ *Campanha Pausada Automaticamente*\n\n` +
-          `📣 Campanha: ${campaign?.name || campaignId}\n` +
-          `❌ Taxa de falha: ${Math.round(failureRate * 100)}%\n` +
-          `📊 ${totalFailed}/${totalProcessed} mensagens falharam\n\n` +
-          `Sistema pausou envios por segurança.`
+            `📣 Campanha: ${campaign?.name || campaignId}\n` +
+            `❌ Taxa de falha: ${Math.round(failureRate * 100)}%\n` +
+            `📊 ${totalFailed}/${totalProcessed} mensagens falharam\n\n` +
+            `Sistema pausou envios por segurança.`
         );
       }
     }
@@ -281,16 +297,19 @@ export async function computeBatchAwareNextDelayMs(campaign: {
     Math.floor(Math.random() * (delayMaxMs - delayMinMs + 1)) + delayMinMs;
 
   if (campaign.batchSize && campaign.batchSize > 0) {
-    const sentCount = await prisma.messageLog.count({
+    const dispatchedCount = await prisma.messageLog.count({
       where: {
         campaignId: campaign.id,
-        status: { in: ['SENT', 'DELIVERED', 'READ'] },
+        OR: [
+          { status: { in: ['SENT', 'DELIVERED', 'READ'] } },
+          { hookStatus: { in: ['SENT', 'REPLIED'] } },
+        ],
       },
     });
-    if (sentCount % campaign.batchSize === 0) {
+    if (dispatchedCount > 0 && dispatchedCount % campaign.batchSize === 0) {
       nextDelayMs = (campaign.batchCooldown || 600) * 1000;
       logger.info(
-        `[Worker] Pausa de lote atingida (${sentCount} mensagens enviadas). Aguardando ${nextDelayMs / 1000}s.`
+        `[Worker] Pausa de lote atingida (${dispatchedCount} mensagens enviadas). Aguardando ${nextDelayMs / 1000}s.`
       );
     }
   }
