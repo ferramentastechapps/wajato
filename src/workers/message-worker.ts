@@ -28,6 +28,7 @@ import './warmup-worker';
 import './warmup-pool-worker';
 import './scheduler-worker';
 import './trial-feedback-worker';
+import './template-followup-worker';
 
 export { isTransientSocketError };
 

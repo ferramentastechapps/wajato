@@ -292,7 +292,7 @@ export function QuickRepliesPopover({
   quickSearch: string;
   onQuickSearchChange: (value: string) => void;
   templates: QuickTemplate[];
-  onSelectTemplate: (body: string) => void;
+  onSelectTemplate: (body: string, template?: QuickTemplate) => void;
   onTriggerGenerateTrial?: () => void;
   onClose: () => void;
 }) {
@@ -419,7 +419,8 @@ export function QuickRepliesPopover({
                     ? selChat.name
                     : '';
                 onSelectTemplate(
-                  tpl.body.replace(/{nome}/gi, recipientName || 'amigo(a)')
+                  tpl.body.replace(/{nome}/gi, recipientName || 'amigo(a)'),
+                  tpl
                 );
               }}
               style={{

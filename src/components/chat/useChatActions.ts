@@ -1,8 +1,8 @@
 'use client';
 
 import type React from 'react';
-import { useState } from 'react';
-import type { Chat, Message } from './chat-types';
+import { useRef, useState } from 'react';
+import type { Chat, Message, QuickTemplate } from './chat-types';
 import { useAudioRecorder } from './useAudioRecorder';
 
 interface UseChatActionsArgs {
@@ -13,7 +13,7 @@ interface UseChatActionsArgs {
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
   setShowInfo: React.Dispatch<React.SetStateAction<boolean>>;
   msgEndRef: React.RefObject<HTMLDivElement | null>;
-  onChatbotPaused?: (pausedUntil: string) => void;
+  onChatbotPaused?: (pausedUntil: string | null) => void;
 }
 
 export function useChatActions({
@@ -26,7 +26,18 @@ export function useChatActions({
   msgEndRef,
   onChatbotPaused,
 }: UseChatActionsArgs) {
-  const [newMsg, setNewMsg] = useState('');
+  const [newMsg, setNewMsgState] = useState('');
+  const selectedTemplateRef = useRef<{ name: string } | null>(null);
+  const setNewMsg = (value: string) => {
+    if (!value.trim()) {
+      selectedTemplateRef.current = null;
+    }
+    setNewMsgState(value);
+  };
+  const selectQuickTemplate = (body: string, template?: QuickTemplate) => {
+    selectedTemplateRef.current = template ? { name: template.name } : null;
+    setNewMsgState(body);
+  };
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [sending, setSending] = useState(false);
   const [generatingTrial, setGeneratingTrial] = useState(false);
@@ -152,6 +163,8 @@ export function useChatActions({
       return;
     }
     const reply = replyTo;
+    const activeTemplate = selectedTemplateRef.current;
+    selectedTemplateRef.current = null;
     setNewMsg('');
     setReplyTo(null);
     setSending(true);
@@ -181,11 +194,17 @@ export function useChatActions({
           message: txt,
           quotedMessageId: reply?.key.id,
           quotedMessage: reply?.message,
+          ...(activeTemplate
+            ? { isTemplate: true, templateName: activeTemplate.name }
+            : {}),
         }),
       });
       if (sendRes.ok) {
         const sendData = await sendRes.json().catch(() => ({}));
-        if (typeof sendData.chatbotPausedUntil === 'string') {
+        if (
+          typeof sendData.chatbotPausedUntil === 'string' ||
+          sendData.chatbotPausedUntil === null
+        ) {
           onChatbotPaused?.(sendData.chatbotPausedUntil);
         }
       }
@@ -334,6 +353,7 @@ export function useChatActions({
   return {
     newMsg,
     setNewMsg,
+    selectQuickTemplate,
     replyTo,
     setReplyTo,
     sending,

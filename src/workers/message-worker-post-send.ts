@@ -4,6 +4,7 @@ import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { recordMessageLogMainInstance } from '../lib/message-log-tracking';
 import { advanceContactCrmStage } from '../lib/crm-pipeline';
+import { queueTemplateDownloadCheck } from '../lib/template-followup-queue';
 import {
   checkAndUpdateCampaignStatus,
   checkCampaignDegradation,
@@ -162,6 +163,14 @@ export async function finalizeSuccessfulDelivery(params: {
     campaignId,
     contactId,
     phone,
+  });
+
+  await queueTemplateDownloadCheck({
+    phone,
+    instanceName: activeInstanceName,
+    templateSentAtMs: Date.now(),
+    companyId: log.campaign.companyId ?? null,
+    templateName: log.campaign.template?.name ?? null,
   });
 
   await checkAndUpdateCampaignStatus(campaignId);

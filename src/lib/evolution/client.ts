@@ -83,7 +83,16 @@ function readIdCandidate(obj: Record<string, unknown> | null): string | null {
   if (!obj) return null;
   const keyObj = asRecord(obj.key);
   const infoObj = asRecord(obj.Info);
-  const candidates = [obj.id, keyObj?.id, infoObj?.ID, infoObj?.id];
+  const candidates = [
+    obj.id,
+    obj.ID,
+    obj.messageId,
+    obj.MessageId,
+    obj.MessageID,
+    keyObj?.id,
+    infoObj?.ID,
+    infoObj?.id,
+  ];
   for (const c of candidates) {
     if (typeof c === 'string' && c.trim()) return c;
   }

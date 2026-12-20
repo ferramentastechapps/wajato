@@ -5,6 +5,7 @@ import {
   isPhoneChatbotPaused,
   pauseChatbotForPhone,
   resolveTargetPhoneFromJid,
+  unpauseChatbotForPhone,
 } from '../chatbot-pause';
 import { prisma } from '../prisma';
 import { sentMessagesCache } from '../sent-messages-cache';
@@ -26,6 +27,7 @@ vi.mock('../sent-messages-cache', () => ({
     has: vi.fn(),
     add: vi.fn(),
     delete: vi.fn(),
+    hasPendingSend: vi.fn(),
   },
 }));
 
@@ -46,6 +48,7 @@ describe('chatbot-pause', () => {
     vi.mocked(prisma.contact.updateMany).mockResolvedValue({ count: 0 });
     vi.mocked(prisma.contact.upsert).mockResolvedValue({} as never);
     vi.mocked(sentMessagesCache.has).mockResolvedValue(false);
+    vi.mocked(sentMessagesCache.hasPendingSend).mockResolvedValue(false);
     vi.mocked(lidResolver.getPhone).mockReturnValue(null);
   });
 
@@ -172,5 +175,31 @@ describe('chatbot-pause', () => {
     ]);
 
     expect(await isPhoneChatbotPaused('5543988246012')).toBe(false);
+  });
+
+  it('handleOutgoingManualPauseFromWebhook NÃO pausa quando webhook chega antes de registerSentMessage (hasPendingSend)', async () => {
+    vi.mocked(sentMessagesCache.has).mockResolvedValueOnce(false);
+    vi.mocked(sentMessagesCache.hasPendingSend).mockResolvedValueOnce(true);
+
+    const pausedUntil = await handleOutgoingManualPauseFromWebhook({
+      remoteJid: '5583921584537@s.whatsapp.net',
+      incomingMessageId: 'msg-race-1',
+      messageText: 'Template de boas-vindas',
+    });
+
+    expect(pausedUntil).toBeNull();
+    expect(prisma.contact.updateMany).not.toHaveBeenCalled();
+    expect(prisma.contact.upsert).not.toHaveBeenCalled();
+  });
+
+  it('unpauseChatbotForPhone limpa chatbotPausedUntil nas variantes do número', async () => {
+    await unpauseChatbotForPhone('5583921584537');
+
+    expect(prisma.contact.updateMany).toHaveBeenCalledWith({
+      where: {
+        phone: { in: expect.arrayContaining(['5583921584537']) },
+      },
+      data: { chatbotPausedUntil: null },
+    });
   });
 });

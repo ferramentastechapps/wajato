@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { recordChatMessage } from '@/lib/chat-store';
 import { pauseChatbotForPhone } from '@/lib/chatbot-pause';
+import { cancelTemplateDownloadCheck } from '@/lib/template-followup-queue';
 import { resolveChatbotConfig } from '@/lib/chatbot/company-and-rules';
 import { extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
@@ -155,6 +156,7 @@ export async function POST(req: Request) {
     });
 
     const pausedUntil = await pauseChatbotForPhone(phone);
+    await cancelTemplateDownloadCheck(phone, { recordInbound: false });
 
     return NextResponse.json({
       success: true,

@@ -6,6 +6,11 @@ import {
   isPhoneInCampaignCooldown,
   setChatbotCooldown,
 } from '@/lib/chatbot-processor';
+import { expandBrazilianPhoneVariants } from '@/lib/chat-phone';
+import {
+  cancelTemplateDownloadCheck,
+  queueTemplateDownloadCheck,
+} from '@/lib/template-followup-queue';
 import {
   queueWarmupMessage,
   cancelCampaignWarmupJobs,
@@ -887,6 +892,7 @@ export async function POST(request: Request) {
                   );
                 }
               } else {
+                await cancelTemplateDownloadCheck(phone);
                 await advanceContactCrmStage({ phone, targetRole: 'REPLIED' });
                 // ── Detecção de Resposta a Mensagem Prévia (Hook Anti-Bloqueio) ──────
                 let hookHandled = false;
@@ -900,9 +906,17 @@ export async function POST(request: Request) {
                   );
                 } else {
                   try {
+                    const phoneVariants = expandBrazilianPhoneVariants(phone);
                     const pendingHookLog = await prisma.messageLog.findFirst({
                       where: {
-                        contact: { phone },
+                        contact: {
+                          phone: {
+                            in:
+                              phoneVariants.length > 0
+                                ? phoneVariants
+                                : [phone],
+                          },
+                        },
                         hookStatus: 'SENT',
                         status: 'PENDING',
                       },
@@ -949,8 +963,9 @@ export async function POST(request: Request) {
                         );
                         hookHandled = true;
 
-                        // Ativa imediatamente o cooldown de resguardo para este contato
-                        await setChatbotCooldown(phone, 90);
+                        // Cooldown curto (4s) apenas para absorver rajada imediata pré-entrega;
+                        // após o template chegar, o cliente volta a ser atendido normalmente pela IA.
+                        await setChatbotCooldown(phone, 4);
 
                         // Marca hookStatus como REPLIED
                         await prisma.messageLog.update({
@@ -1019,6 +1034,15 @@ export async function POST(request: Request) {
 
                         await reportChipSuccess(instanceName);
 
+                        await queueTemplateDownloadCheck({
+                          phone,
+                          instanceName,
+                          templateSentAtMs: Date.now(),
+                          companyId: pendingHookLog.campaign.companyId ?? null,
+                          contactName,
+                          templateName: template.name ?? null,
+                        });
+
                         console.log(
                           `[Webhook] ✅ Template principal entregue com sucesso para ${phone} pós-resposta.`
                         );
@@ -1078,10 +1102,21 @@ export async function POST(request: Request) {
             info?.RecipientAlt ||
             info?.ChatAlt ||
             null;
+          const outgoingMsg = messageData?.Message || messageData?.message;
+          const outgoingText =
+            (typeof outgoingMsg === 'string' ? outgoingMsg : '') ||
+            outgoingMsg?.conversation ||
+            outgoingMsg?.extendedTextMessage?.text ||
+            outgoingMsg?.imageMessage?.caption ||
+            outgoingMsg?.videoMessage?.caption ||
+            messageData?.text ||
+            messageData?.body ||
+            null;
           await handleOutgoingManualPauseFromWebhook({
             remoteJid,
             altJid,
             incomingMessageId,
+            messageText: outgoingText,
           });
         }
       }
@@ -1127,10 +1162,21 @@ export async function POST(request: Request) {
             sendInfo?.RecipientAlt ||
             sendInfo?.ChatAlt ||
             null;
+          const sendMsg = data?.Message || data?.message;
+          const sendText =
+            (typeof sendMsg === 'string' ? sendMsg : '') ||
+            sendMsg?.conversation ||
+            sendMsg?.extendedTextMessage?.text ||
+            sendMsg?.imageMessage?.caption ||
+            sendMsg?.videoMessage?.caption ||
+            data?.text ||
+            data?.body ||
+            null;
           await handleOutgoingManualPauseFromWebhook({
             remoteJid: sendRemoteJid,
             altJid: sendAltJid,
             incomingMessageId: sendMsgId,
+            messageText: sendText,
           });
         }
       }

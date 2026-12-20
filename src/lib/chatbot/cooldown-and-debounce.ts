@@ -1,6 +1,7 @@
 import { prisma } from '../prisma';
 import { logger } from '../logger';
 import { redisConnection } from '../redis';
+import { expandBrazilianPhoneVariants } from '../chat-phone';
 import type { ChatbotMediaAttachment } from './types';
 
 export interface ProcessorOptions {
@@ -15,7 +16,7 @@ export interface ProcessorOptions {
 const lastResponseMap = new Map<string, number>();
 export const inFlightPhones = new Set<string>();
 const RATE_LIMIT_MS = 4_000;
-const HOOK_COOLDOWN_SECONDS = 90;
+const HOOK_COOLDOWN_SECONDS = 4;
 const REDIS_COOLDOWN_PREFIX = 'wajato:hook_cooldown:';
 
 const WAIT_POLL_MS = 500;
@@ -84,6 +85,8 @@ export async function isPhoneInCampaignCooldown(
   phone: string
 ): Promise<boolean> {
   const normPhone = phone.replace(/\D/g, '');
+  const variants = expandBrazilianPhoneVariants(normPhone);
+  const targets = variants.length > 0 ? variants : [normPhone];
 
   const last = lastResponseMap.get(normPhone);
   if (last && Date.now() - last < RATE_LIMIT_MS) {
@@ -91,17 +94,19 @@ export async function isPhoneInCampaignCooldown(
   }
 
   try {
-    const exists = await redisConnection.exists(
-      `${REDIS_COOLDOWN_PREFIX}${normPhone}`
-    );
-    if (exists === 1) return true;
+    for (const target of targets) {
+      const exists = await redisConnection.exists(
+        `${REDIS_COOLDOWN_PREFIX}${target}`
+      );
+      if (exists === 1) return true;
+    }
   } catch {}
 
   try {
     const cutoff = new Date(Date.now() - HOOK_COOLDOWN_SECONDS * 1000);
     const recentRepliedLog = await prisma.messageLog.findFirst({
       where: {
-        contact: { phone: normPhone },
+        contact: { phone: { in: targets } },
         hookStatus: 'REPLIED',
         hookRepliedAt: { gte: cutoff },
       },
@@ -113,7 +118,7 @@ export async function isPhoneInCampaignCooldown(
           `${REDIS_COOLDOWN_PREFIX}${normPhone}`,
           '1',
           'EX',
-          30
+          HOOK_COOLDOWN_SECONDS
         );
       } catch {}
       return true;

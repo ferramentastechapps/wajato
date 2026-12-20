@@ -3,11 +3,16 @@ import { recordChatMessage } from '@/lib/chat-store';
 import {
   pauseChatbotForPhone,
   resolveTargetPhoneFromJid,
+  unpauseChatbotForPhone,
 } from '@/lib/chatbot-pause';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import { findFirstConnectedInstanceName } from '@/lib/repositories/chat-repository';
 import { advanceContactCrmStage } from '@/lib/crm-pipeline';
+import {
+  cancelTemplateDownloadCheck,
+  queueTemplateDownloadCheck,
+} from '@/lib/template-followup-queue';
 
 const MEDIA_LABELS: Record<string, string> = {
   image: '[Imagem]',
@@ -73,6 +78,9 @@ async function sendAndRecordMedia(params: {
   const pausedUntil = pausePhone
     ? await pauseChatbotForPhone(pausePhone)
     : null;
+  if (pausePhone) {
+    await cancelTemplateDownloadCheck(pausePhone, { recordInbound: false });
+  }
   const responsePayload =
     sentMedia && typeof sentMedia === 'object'
       ? {
@@ -92,6 +100,8 @@ async function sendAndRecordText(params: {
   message: string;
   quotedMessageId?: string;
   quotedMessage?: Record<string, unknown>;
+  isTemplate?: boolean;
+  templateName?: string | null;
 }) {
   const formattedPhone = evolutionApi.formatPhone(params.remoteJid);
   const quoted = params.quotedMessageId
@@ -128,9 +138,22 @@ async function sendAndRecordText(params: {
   const pausePhone = resolveTargetPhoneFromJid({
     remoteJid: params.remoteJid,
   });
-  const pausedUntil = pausePhone
-    ? await pauseChatbotForPhone(pausePhone)
-    : null;
+
+  let pausedUntil: Date | null = null;
+  if (pausePhone) {
+    if (params.isTemplate) {
+      await unpauseChatbotForPhone(pausePhone);
+      await queueTemplateDownloadCheck({
+        phone: pausePhone,
+        instanceName: params.activeInstance,
+        templateSentAtMs: Date.now(),
+        templateName: params.templateName ?? null,
+      });
+    } else {
+      pausedUntil = await pauseChatbotForPhone(pausePhone);
+      await cancelTemplateDownloadCheck(pausePhone, { recordInbound: false });
+    }
+  }
   const responsePayload =
     data && typeof data === 'object'
       ? {
@@ -155,6 +178,8 @@ export async function POST(req: Request) {
       mediaType,
       quotedMessageId,
       quotedMessage,
+      isTemplate,
+      templateName,
     } = await req.json();
 
     if (!remoteJid || (!message && !mediaUrl)) {
@@ -184,6 +209,8 @@ export async function POST(req: Request) {
       message,
       quotedMessageId,
       quotedMessage,
+      isTemplate: Boolean(isTemplate),
+      templateName: typeof templateName === 'string' ? templateName : null,
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);

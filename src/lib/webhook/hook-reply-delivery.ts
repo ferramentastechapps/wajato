@@ -9,6 +9,8 @@ import {
 import { formatMessageText } from '@/lib/spintax';
 import { recordMessageLogMainInstance } from '@/lib/message-log-tracking';
 import { redisConnection } from '@/lib/redis';
+import { expandBrazilianPhoneVariants } from '@/lib/chat-phone';
+import { queueTemplateDownloadCheck } from '@/lib/template-followup-queue';
 import { toWebhookErrMeta } from '@/lib/webhook/types';
 
 async function acquireHookLock(phone: string): Promise<boolean> {
@@ -83,9 +85,12 @@ async function tryDeliverPendingHook(
   pushName: string | null,
   instanceName: string
 ): Promise<boolean> {
+  const phoneVariants = expandBrazilianPhoneVariants(phone);
   const pendingHookLog = await prisma.messageLog.findFirst({
     where: {
-      contact: { phone },
+      contact: {
+        phone: { in: phoneVariants.length > 0 ? phoneVariants : [phone] },
+      },
       hookStatus: 'SENT',
       status: 'PENDING',
     },
@@ -114,20 +119,30 @@ async function tryDeliverPendingHook(
     `[Webhook] 🎯 Contato ${phone} respondeu à mensagem prévia! Disparando template principal...`
   );
 
-  await setChatbotCooldown(phone, 90);
+  await setChatbotCooldown(phone, 4);
   await prisma.messageLog.update({
     where: { id: pendingHookLog.id },
     data: { hookStatus: 'REPLIED', hookRepliedAt: new Date() },
   });
 
+  const contactName = pendingHookLog.contact.name || pushName || 'Cliente';
   await dispatchMainHookTemplate({
     logId: pendingHookLog.id,
     phone,
-    contactName: pendingHookLog.contact.name || pushName || 'Cliente',
+    contactName,
     instanceName,
     template: pendingHookLog.campaign.template,
     messageVariants: pendingHookLog.campaign.messageVariants || [],
     groupLink: pendingHookLog.campaign.group?.description || '',
+  });
+
+  await queueTemplateDownloadCheck({
+    phone,
+    instanceName,
+    templateSentAtMs: Date.now(),
+    companyId: pendingHookLog.campaign.companyId ?? null,
+    contactName,
+    templateName: pendingHookLog.campaign.template?.name ?? null,
   });
 
   logger.info(

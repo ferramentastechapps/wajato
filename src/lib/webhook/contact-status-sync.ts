@@ -1,6 +1,7 @@
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { handleOutgoingManualPauseFromWebhook } from '@/lib/chatbot-pause';
+import { extractMessageText } from '@/lib/webhook/jid-phone';
 import {
   toWebhookErrMeta,
   type WebhookMessageContent,
@@ -180,9 +181,13 @@ export async function handleOutgoingFromMe(params: {
     (info as Record<string, unknown> | undefined)?.ChatAlt?.toString() ||
     null;
 
+  const msg = messageData.Message || messageData.message;
+  const messageText = extractMessageText(msg, messageData) || null;
+
   await handleOutgoingManualPauseFromWebhook({
     remoteJid,
     altJid,
     incomingMessageId,
+    messageText,
   });
 }

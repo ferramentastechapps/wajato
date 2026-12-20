@@ -36,6 +36,7 @@ interface ChatMessagesPaneProps {
   groupMembers: GroupMember[];
   newMsg: string;
   onNewMsgChange: (value: string) => void;
+  onSelectTemplate?: (body: string, template?: QuickTemplate) => void;
   replyTo: Message | null;
   onReplyTo: (msg: Message | null) => void;
   showEmoji: boolean;
@@ -262,6 +263,7 @@ export function ChatMessagesPane(props: ChatMessagesPaneProps) {
         selChat={selChat}
         newMsg={props.newMsg}
         onNewMsgChange={props.onNewMsgChange}
+        onSelectTemplate={props.onSelectTemplate}
         replyTo={props.replyTo}
         onClearReply={() => onReplyTo(null)}
         showEmoji={props.showEmoji}

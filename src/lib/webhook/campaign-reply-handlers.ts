@@ -1,6 +1,7 @@
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
 import { detectOptOutRequest } from '@/lib/opt-out';
+import { cancelTemplateDownloadCheck } from '@/lib/template-followup-queue';
 import { attributeCampaignReply } from '@/lib/webhook/owner-alert-attribution';
 import { deliverHookReplyOrRouteChatbot } from '@/lib/webhook/hook-reply-delivery';
 import { toWebhookErrMeta } from '@/lib/webhook/types';
@@ -93,6 +94,7 @@ export async function handleCampaignReplyOrChatbot(params: {
   messageText: string;
   instanceName: string;
 }): Promise<void> {
+  await cancelTemplateDownloadCheck(params.phone);
   await attributeCampaignReply(params);
 
   if (detectOptOutRequest(params.messageText)) {

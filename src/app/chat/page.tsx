@@ -202,6 +202,7 @@ export default function ChatPage() {
             groupMembers={data.groupMembers}
             newMsg={actions.newMsg}
             onNewMsgChange={actions.setNewMsg}
+            onSelectTemplate={actions.selectQuickTemplate}
             replyTo={actions.replyTo}
             onReplyTo={actions.setReplyTo}
             showEmoji={showEmoji}

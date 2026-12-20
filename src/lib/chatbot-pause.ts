@@ -116,6 +116,30 @@ export async function pauseChatbotForPhone(
 }
 
 /**
+ * Remove a pausa manual do chatbot/IA para o contato (em todas as variantes BR).
+ */
+export async function unpauseChatbotForPhone(rawPhone: string): Promise<void> {
+  const cleanPhone = rawPhone.replace(/\D/g, '');
+  if (cleanPhone.length < 8) return;
+
+  const variants = expandBrazilianPhoneVariants(cleanPhone);
+  const targets = variants.length > 0 ? variants : [cleanPhone];
+  try {
+    if (typeof prisma.contact?.updateMany === 'function') {
+      await prisma.contact.updateMany({
+        where: { phone: { in: targets } },
+        data: { chatbotPausedUntil: null },
+      });
+    }
+  } catch (err: unknown) {
+    logger.warn('[ChatbotPause] Erro ao retomar chatbot para contato', {
+      phone: cleanPhone,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
  * Verifica se o contato (em qualquer variante brasileira do número) está com a IA pausada.
  */
 export async function isPhoneChatbotPaused(rawPhone: string): Promise<boolean> {
@@ -162,8 +186,9 @@ export async function handleOutgoingManualPauseFromWebhook(params: {
   remoteJid: string;
   altJid?: string | null;
   incomingMessageId?: string | null;
+  messageText?: string | null;
 }): Promise<Date | null> {
-  const { remoteJid, altJid, incomingMessageId } = params;
+  const { remoteJid, altJid, incomingMessageId, messageText } = params;
 
   const isSystem = incomingMessageId
     ? await sentMessagesCache.has(incomingMessageId)
@@ -176,6 +201,14 @@ export async function handleOutgoingManualPauseFromWebhook(params: {
 
   const phone = resolveTargetPhoneFromJid({ remoteJid, altJid });
   if (!phone) return null;
+
+  const isPendingSystemSend =
+    typeof sentMessagesCache.hasPendingSend === 'function'
+      ? await sentMessagesCache.hasPendingSend(phone, messageText)
+      : false;
+  if (isPendingSystemSend) {
+    return null;
+  }
 
   const pausedUntil = await pauseChatbotForPhone(phone);
   if (pausedUntil) {

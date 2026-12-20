@@ -1,5 +1,6 @@
 import { logger } from '../logger';
 import { prisma } from '../prisma';
+import { sentMessagesCache } from '../sent-messages-cache';
 import { recordOutboundTraffic } from '../warmup-rate-limiter';
 import {
   computeTypingDelay,
@@ -75,6 +76,7 @@ export async function sendAudioUrl(
   };
 
   try {
+    await sentMessagesCache.markPendingSend(formattedPhone, transcript || null);
     try {
       const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/media',
@@ -151,6 +153,7 @@ export async function sendSticker(
   const finalStickerUrl = resolvePublicMediaUrl(stickerUrl);
 
   try {
+    await sentMessagesCache.markPendingSend(formattedPhone, null);
     try {
       const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/sticker',
@@ -377,6 +380,7 @@ export async function sendButtonMessage(
     params.recordText || `${params.title}\n\n${params.description}`.trim();
 
   try {
+    await sentMessagesCache.markPendingSend(formattedPhone, bodyToRecord);
     const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
       '/send/button',
       {

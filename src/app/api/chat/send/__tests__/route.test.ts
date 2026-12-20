@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { POST } from '../route';
 import { evolutionApi } from '@/lib/evolution';
 import { recordChatMessage } from '@/lib/chat-store';
-import { pauseChatbotForPhone } from '@/lib/chatbot-pause';
+import {
+  pauseChatbotForPhone,
+  unpauseChatbotForPhone,
+} from '@/lib/chatbot-pause';
+import {
+  cancelTemplateDownloadCheck,
+  queueTemplateDownloadCheck,
+} from '@/lib/template-followup-queue';
 
 // Mock da Evolution API (formatPhone fiel ao real: JID com '@' passa intacto)
 vi.mock('@/lib/evolution', () => {
@@ -41,8 +48,14 @@ vi.mock('@/lib/chatbot-pause', async (importOriginal) => {
     pauseChatbotForPhone: vi
       .fn()
       .mockResolvedValue(new Date('2026-12-19T21:30:00.000Z')),
+    unpauseChatbotForPhone: vi.fn().mockResolvedValue(undefined),
   };
 });
+
+vi.mock('@/lib/template-followup-queue', () => ({
+  queueTemplateDownloadCheck: vi.fn().mockResolvedValue(undefined),
+  cancelTemplateDownloadCheck: vi.fn().mockResolvedValue(undefined),
+}));
 
 function postRequest(body: Record<string, unknown>) {
   return new Request('http://localhost/api/chat/send', {
@@ -131,5 +144,34 @@ describe('POST /api/chat/send', () => {
     expect(arg.mediaUrl).toBe('/api/uploads/media_test.ogg');
     expect(arg.mediaType).toBe('audio');
     expect(arg.mimeType).toBe('audio/ogg');
+    expect(cancelTemplateDownloadCheck).toHaveBeenCalledWith('554196723153', {
+      recordInbound: false,
+    });
+  });
+
+  it('envio de template via Rápidas (isTemplate) não pausa a IA e agenda check de 5 minutos', async () => {
+    const res = await POST(
+      postRequest({
+        instanceName: 'diogo',
+        remoteJid: '5583921584537@s.whatsapp.net',
+        message:
+          'Baixa ele, assim que baixar me fala aqui que gero seu teste grátis.',
+        isTemplate: true,
+        templateName: 'Zuxo IPTV',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(pauseChatbotForPhone).not.toHaveBeenCalled();
+    expect(unpauseChatbotForPhone).toHaveBeenCalledWith('5583921584537');
+    expect(queueTemplateDownloadCheck).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateName: 'Zuxo IPTV',
+      })
+    );
+    const json = await res.json();
+    expect(json.chatbotPausedUntil).toBeNull();
   });
 });

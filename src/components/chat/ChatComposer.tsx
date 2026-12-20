@@ -31,6 +31,7 @@ interface ChatComposerProps {
   selChat: Chat;
   newMsg: string;
   onNewMsgChange: (value: string) => void;
+  onSelectTemplate?: (body: string, template?: QuickTemplate) => void;
   replyTo: Message | null;
   onClearReply: () => void;
   showEmoji: boolean;
@@ -61,6 +62,7 @@ export function ChatComposer({
   selChat,
   newMsg,
   onNewMsgChange,
+  onSelectTemplate,
   replyTo,
   onClearReply,
   showEmoji,
@@ -183,8 +185,12 @@ export function ChatComposer({
             quickSearch={quickSearch}
             onQuickSearchChange={onQuickSearchChange}
             templates={templates}
-            onSelectTemplate={(text) => {
-              onNewMsgChange(text);
+            onSelectTemplate={(text, tpl) => {
+              if (onSelectTemplate) {
+                onSelectTemplate(text, tpl);
+              } else {
+                onNewMsgChange(text);
+              }
               onCloseQuickReplies();
               inputRef.current?.focus();
             }}

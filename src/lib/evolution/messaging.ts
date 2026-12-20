@@ -1,4 +1,5 @@
 import { logger } from '../logger';
+import { sentMessagesCache } from '../sent-messages-cache';
 import { recordOutboundTraffic } from '../warmup-rate-limiter';
 import {
   computeTypingDelay,
@@ -54,6 +55,7 @@ export async function sendTextMessage(
   const typingDelay = delay ?? computeTypingDelay(text);
 
   try {
+    await sentMessagesCache.markPendingSend(formattedPhone, text);
     try {
       const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
         '/send/text',
@@ -124,6 +126,7 @@ export async function sendMediaMessage(
   const fileName = resolveMediaFileName(finalMediaUrl, mediaType);
 
   // No Evolution Go o campo do tipo é "type" (MediaStruct.Type), NÃO "mediaType"
+  await sentMessagesCache.markPendingSend(formattedPhone, caption || null);
   try {
     const goData = await postEvolutionGoWithJidFallback<EvolutionApiResponse>(
       '/send/media',
