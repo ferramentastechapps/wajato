@@ -9,11 +9,14 @@ const PUBLIC_PATHS = [
   '/api/auth/google',
   '/api/health',
   '/api/webhooks/sigma', // protegido por assinatura HMAC na própria rota
+  '/api/webhooks/cineon-trial', // protegido por x-webhook-secret na própria rota
   '/api/uploads/', // mídia precisa ser baixada pela Evolution ao enviar
 ];
 
 function isPublic(pathname: string): boolean {
-  return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : p + '/'));
+  return PUBLIC_PATHS.some(
+    (p) => pathname === p || pathname.startsWith(p.endsWith('/') ? p : p + '/')
+  );
 }
 
 export function proxy(request: NextRequest) {

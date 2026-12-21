@@ -2,6 +2,7 @@ import { prisma } from './prisma';
 import { logger } from './logger';
 import { evolutionApi } from './evolution';
 import { advanceContactCrmStage } from './crm-pipeline';
+import { notifyCineonSubscriptionActivated } from './cineon-webhook';
 import {
   pickInstanceWithFallback,
   runExpiryWarnings,
@@ -331,6 +332,13 @@ export async function recordPaidRenewal(
       phone: existing.phone,
       targetRole: 'SIGNED_UP',
     });
+
+    if (existing.status !== 'active') {
+      void notifyCineonSubscriptionActivated({
+        subscriptionId: existing.id,
+        phone: existing.phone,
+      });
+    }
 
     if (input.sendConfirmation === false) return 'updated';
 

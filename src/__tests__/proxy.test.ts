@@ -4,7 +4,9 @@ import jwt from 'jsonwebtoken';
 import { proxy } from '../proxy';
 
 const SECRET = 'test_secret';
-beforeAll(() => { process.env.JWT_SECRET = SECRET; });
+beforeAll(() => {
+  process.env.JWT_SECRET = SECRET;
+});
 
 function req(path: string, opts: { token?: string; cf?: boolean } = {}) {
   const headers = new Headers();
@@ -35,6 +37,7 @@ describe('proxy', () => {
     expect(proxy(req('/api/auth/google/callback')).status).toBe(200);
     expect(proxy(req('/api/uploads/media_1.png')).status).toBe(200);
     expect(proxy(req('/api/health')).status).toBe(200);
+    expect(proxy(req('/api/webhooks/cineon-trial')).status).toBe(200);
   });
 
   it('não confunde prefixo parecido', () => {

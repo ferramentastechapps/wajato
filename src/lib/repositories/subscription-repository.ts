@@ -5,6 +5,7 @@ import {
   advanceContactCrmStage,
   getDefaultNewLeadStageId,
 } from '@/lib/crm-pipeline';
+import { notifyCineonSubscriptionActivated } from '@/lib/cineon-webhook';
 
 export const SUBSCRIPTION_CONTACT_INCLUDE = {
   contact: {
@@ -219,6 +220,13 @@ export async function createSubscriptionRecord(data: {
     phone: data.phone,
     targetRole,
   });
+
+  if (createdSub.status === 'active') {
+    void notifyCineonSubscriptionActivated({
+      subscriptionId: createdSub.id,
+      phone: createdSub.phone,
+    });
+  }
 
   return createdSub;
 }

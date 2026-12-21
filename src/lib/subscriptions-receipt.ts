@@ -1,6 +1,7 @@
 import { prisma } from './prisma';
 import { logger } from './logger';
 import { advanceContactCrmStage } from './crm-pipeline';
+import { notifyCineonSubscriptionActivated } from './cineon-webhook';
 import {
   getPhoneCandidates,
   normalizeBrPhone,
@@ -174,16 +175,25 @@ async function activateExistingSubscription(params: {
     },
   });
 
+  const isNewSubscriber = existing.status !== 'active';
+
   await advanceContactCrmStage({
     contactId,
     phone: normPhone,
     targetRole: 'SIGNED_UP',
   });
 
+  if (isNewSubscriber) {
+    void notifyCineonSubscriptionActivated({
+      subscriptionId: existing.id,
+      phone: normPhone,
+    });
+  }
+
   return {
     success: true,
     subscriptionId: existing.id,
-    isNewSubscriber: existing.status !== 'active',
+    isNewSubscriber,
     createdNewRecord: false,
     username: nextUsername,
     panel,
@@ -230,6 +240,11 @@ async function createNewReceiptSubscription(params: {
     contactId,
     phone: normPhone,
     targetRole: 'SIGNED_UP',
+  });
+
+  void notifyCineonSubscriptionActivated({
+    subscriptionId: created.id,
+    phone: normPhone,
   });
 
   return {

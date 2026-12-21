@@ -10,6 +10,7 @@ import {
   upsertContactForSubscription,
 } from '@/lib/repositories/subscription-repository';
 import { advanceContactCrmStage } from '@/lib/crm-pipeline';
+import { notifyCineonSubscriptionActivated } from '@/lib/cineon-webhook';
 import { isPaidSubscriptionExpired } from '@/lib/subscriptions-expiry';
 
 const VALID_PANELS = ['painel_plus', 'smartplay'];
@@ -196,6 +197,12 @@ export async function PUT(
         contactId: subscription.contactId ?? undefined,
         phone: subscription.phone,
         targetRole,
+      });
+    }
+    if (existing.status !== 'active' && subscription.status === 'active') {
+      void notifyCineonSubscriptionActivated({
+        subscriptionId: subscription.id,
+        phone: subscription.phone,
       });
     }
     return NextResponse.json({ success: true, subscription });
