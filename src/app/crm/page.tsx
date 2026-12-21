@@ -6,11 +6,15 @@ import { X } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { getEffectiveSubscriptionStatus } from '@/lib/subscriptions-expiry';
 import type { Contact, FunnelQuickFilter } from '@/components/crm/crm-types';
+import { findTargetStageIdForQuickFilter } from '@/components/crm/crm-helpers';
 import { useCrmData } from '@/components/crm/useCrmData';
 import { CrmKpiHeader } from '@/components/crm/CrmKpiHeader';
 import { CrmToolbar } from '@/components/crm/CrmToolbar';
 import { StageConfigPanel } from '@/components/crm/StageConfigPanel';
-import { KanbanBoard } from '@/components/crm/KanbanBoard';
+import {
+  KanbanBoard,
+  type KanbanScrollTarget,
+} from '@/components/crm/KanbanBoard';
 import { LeadDetailDrawer } from '@/components/crm/LeadDetailDrawer';
 import { NewLeadModal } from '@/components/crm/NewLeadModal';
 import { RemarketingModal } from '@/components/crm/RemarketingModal';
@@ -72,6 +76,24 @@ export default function CrmPage() {
   const [selectedLeadStageId, setSelectedLeadStageId] = useState<string | null>(
     null
   );
+  const [scrollTarget, setScrollTarget] = useState<KanbanScrollTarget | null>(
+    null
+  );
+
+  const handleQuickFilterChange = (nextFilter: FunnelQuickFilter) => {
+    setQuickFilter(nextFilter);
+    const targetStageId = findTargetStageIdForQuickFilter(
+      nextFilter,
+      crm.stages,
+      (c) => matchesQuickFilter(c, nextFilter)
+    );
+    if (nextFilter === 'ALL' || targetStageId) {
+      setScrollTarget((prev) => ({
+        stageId: nextFilter === 'ALL' ? null : targetStageId,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    }
+  };
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -140,6 +162,13 @@ export default function CrmPage() {
         .custom-scrollbar::-webkit-scrollbar-track { background: rgba(255,255,255,0.02); }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 4px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.2); }
+        .kanban-top-scrollbar { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.45) var(--bg-tertiary); }
+        .kanban-top-scrollbar::-webkit-scrollbar { height: 10px; }
+        .kanban-top-scrollbar::-webkit-scrollbar-track { background: var(--bg-tertiary); border-radius: 999px; }
+        .kanban-top-scrollbar::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+        .kanban-top-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+        .kanban-board-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+        .kanban-board-scroll::-webkit-scrollbar { display: none; }
       `}</style>
 
       <CrmKpiHeader
@@ -154,7 +183,7 @@ export default function CrmPage() {
         selectedTagFilter={selectedTagFilter}
         onTagFilterChange={setSelectedTagFilter}
         quickFilter={quickFilter}
-        onQuickFilterChange={setQuickFilter}
+        onQuickFilterChange={handleQuickFilterChange}
         allTags={allTags}
         isSyncing={crm.isSyncing}
         onSyncPipeline={() => crm.syncPipeline({ mode: 'advance' })}
@@ -218,6 +247,7 @@ export default function CrmPage() {
         unassigned={crm.unassigned}
         dragOverStageId={crm.dragOverStageId}
         isSyncing={crm.isSyncing}
+        scrollTarget={scrollTarget}
         filterContact={filterContact}
         onDragStart={crm.handleDragStart}
         onDragEnd={crm.handleDragEnd}

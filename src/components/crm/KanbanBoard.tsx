@@ -5,6 +5,13 @@ import { Megaphone, Plus } from 'lucide-react';
 import { formatCurrency, type Contact, type Stage } from './crm-types';
 import { KanbanCard } from './KanbanCard';
 import { type ColumnActionHandlers, UnassignedColumn } from './KanbanColumns';
+import {
+  KanbanTopScrollbar,
+  useKanbanScroll,
+  type KanbanScrollTarget,
+} from './KanbanTopScrollbar';
+
+export type { KanbanScrollTarget };
 
 function StageColumnHeader({
   stage,
@@ -139,6 +146,7 @@ function StageColumn({
   nextStage,
   filteredContacts,
   isOver,
+  colRef,
   onQuickAddInStage,
   onRemarketingStage,
   handlers,
@@ -147,6 +155,7 @@ function StageColumn({
   nextStage: { id: string; name: string } | null;
   filteredContacts: Contact[];
   isOver: boolean;
+  colRef?: (el: HTMLDivElement | null) => void;
   onQuickAddInStage: (stageId: string) => void;
   onRemarketingStage?: (stageId: string) => void;
   handlers: ColumnActionHandlers;
@@ -163,6 +172,7 @@ function StageColumn({
 
   return (
     <div
+      ref={colRef}
       onDragOver={(e) => handlers.onDragOver(e, stage.id)}
       onDragLeave={handlers.onDragLeave}
       onDrop={(e) => handlers.onDrop(e, stage.id)}
@@ -243,6 +253,7 @@ export function KanbanBoard({
   unassigned,
   dragOverStageId,
   isSyncing,
+  scrollTarget,
   filterContact,
   onDragStart,
   onDragEnd,
@@ -260,6 +271,7 @@ export function KanbanBoard({
   unassigned: Contact[];
   dragOverStageId: string | null;
   isSyncing?: boolean;
+  scrollTarget?: KanbanScrollTarget | null;
   filterContact: (c: Contact) => boolean;
   onDragStart: (e: React.DragEvent, contactId: string) => void;
   onDragEnd: () => void;
@@ -287,51 +299,78 @@ export function KanbanBoard({
   const showUnassigned =
     unassigned.length > 0 || dragOverStageId === 'unassigned';
 
-  return (
-    <div
-      className="custom-scrollbar"
-      style={{
-        display: 'flex',
-        gap: '1.15rem',
-        overflowX: 'auto',
-        paddingBottom: '1.5rem',
-        alignItems: 'flex-start',
-        minHeight: '68vh',
-      }}
-    >
-      {showUnassigned && (
-        <UnassignedColumn
-          unassigned={unassigned}
-          filtered={unassigned.filter(filterContact)}
-          firstStage={
-            stages[0] ? { id: stages[0].id, name: stages[0].name } : null
-          }
-          isOver={dragOverStageId === 'unassigned'}
-          isSyncing={isSyncing}
-          onAutoClassify={onAutoClassify}
-          handlers={handlers}
-        />
-      )}
+  const {
+    topScrollRef,
+    boardRef,
+    scrollWidth,
+    hasHorizontalOverflow,
+    handleTopScroll,
+    handleBoardScroll,
+    setColumnRef,
+  } = useKanbanScroll({
+    stageCount: stages.length,
+    showUnassigned,
+    scrollTarget,
+  });
 
-      {stages.map((stage, idx) => {
-        const candidateNext = stages[idx + 1];
-        const nextStage =
-          candidateNext && !candidateNext.name.toLowerCase().includes('perdido')
-            ? { id: candidateNext.id, name: candidateNext.name }
-            : null;
-        return (
-          <StageColumn
-            key={stage.id}
-            stage={stage}
-            nextStage={nextStage}
-            filteredContacts={stage.contacts.filter(filterContact)}
-            isOver={dragOverStageId === stage.id}
-            onQuickAddInStage={onQuickAddInStage}
-            onRemarketingStage={onRemarketingStage}
+  return (
+    <div>
+      <KanbanTopScrollbar
+        topScrollRef={topScrollRef}
+        scrollWidth={scrollWidth}
+        visible={hasHorizontalOverflow}
+        onScroll={handleTopScroll}
+      />
+
+      <div
+        ref={boardRef}
+        onScroll={handleBoardScroll}
+        className="kanban-board-scroll"
+        style={{
+          display: 'flex',
+          gap: '1.15rem',
+          overflowX: 'auto',
+          paddingBottom: '1.5rem',
+          alignItems: 'flex-start',
+          minHeight: '68vh',
+        }}
+      >
+        {showUnassigned && (
+          <UnassignedColumn
+            unassigned={unassigned}
+            filtered={unassigned.filter(filterContact)}
+            firstStage={
+              stages[0] ? { id: stages[0].id, name: stages[0].name } : null
+            }
+            isOver={dragOverStageId === 'unassigned'}
+            isSyncing={isSyncing}
+            onAutoClassify={onAutoClassify}
             handlers={handlers}
           />
-        );
-      })}
+        )}
+
+        {stages.map((stage, idx) => {
+          const candidateNext = stages[idx + 1];
+          const nextStage =
+            candidateNext &&
+            !candidateNext.name.toLowerCase().includes('perdido')
+              ? { id: candidateNext.id, name: candidateNext.name }
+              : null;
+          return (
+            <StageColumn
+              key={stage.id}
+              stage={stage}
+              nextStage={nextStage}
+              filteredContacts={stage.contacts.filter(filterContact)}
+              isOver={dragOverStageId === stage.id}
+              colRef={setColumnRef(stage.id)}
+              onQuickAddInStage={onQuickAddInStage}
+              onRemarketingStage={onRemarketingStage}
+              handlers={handlers}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 }

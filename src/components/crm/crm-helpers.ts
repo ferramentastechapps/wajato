@@ -1,5 +1,9 @@
 import { logger } from '@/lib/logger';
-import type { Contact, Stage } from './crm-types';
+import {
+  inferFunnelRoleFromStageName,
+  type FunnelRole,
+} from '@/lib/crm-pipeline-rules';
+import type { Contact, FunnelQuickFilter, Stage } from './crm-types';
 
 export function toLogError(err: unknown): Error | Record<string, string> {
   return err instanceof Error ? err : { error: String(err) };
@@ -192,4 +196,48 @@ export async function deleteCrmStage(
   } catch (err) {
     logger.error('Erro ao excluir estágio:', toLogError(err));
   }
+}
+
+const QUICK_FILTER_TO_ROLE: Partial<Record<FunnelQuickFilter, FunnelRole>> = {
+  MESSAGE_SENT: 'MESSAGE_SENT',
+  REPLIED: 'REPLIED',
+  TRIAL_ACTIVE: 'TRIAL_GENERATED',
+  TRIAL_EXPIRED: 'RECOVERY_REMARKETING',
+  SIGNED_UP: 'SIGNED_UP',
+};
+
+/**
+ * Resolves the Kanban stage ID that best matches a quick filter pill so
+ * clicking a filter scrolls that column into view. Returns null for 'ALL'
+ * (scroll back to the start of the board) or when no matching stage exists.
+ */
+export function findTargetStageIdForQuickFilter(
+  quickFilter: FunnelQuickFilter,
+  stages: Stage[],
+  filterContact?: (c: Contact) => boolean
+): string | null {
+  if (quickFilter === 'ALL' || stages.length === 0) return null;
+
+  const targetRole = QUICK_FILTER_TO_ROLE[quickFilter];
+  if (targetRole) {
+    const roleMatches = stages.filter(
+      (s) => inferFunnelRoleFromStageName(s.name) === targetRole
+    );
+    if (roleMatches.length > 0) {
+      if (filterContact) {
+        const withContacts = roleMatches.find((s) =>
+          s.contacts.some(filterContact)
+        );
+        if (withContacts) return withContacts.id;
+      }
+      return roleMatches[0].id;
+    }
+  }
+
+  if (filterContact) {
+    const firstNonEmpty = stages.find((s) => s.contacts.some(filterContact));
+    if (firstNonEmpty) return firstNonEmpty.id;
+  }
+
+  return null;
 }
