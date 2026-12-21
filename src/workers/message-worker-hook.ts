@@ -84,10 +84,21 @@ export async function handlePreflightWhatsAppCheck(params: {
     return true;
   } catch (checkErr: unknown) {
     logger.warn(
-      '[Pre-flight Check] Erro ao verificar WhatsApp (prosseguindo com envio normal):',
-      { error: errMsg(checkErr) }
+      '[Pre-flight Check] Verificação indisponível; envio bloqueado e campanha pausada:',
+      { error: errMsg(checkErr), campaignId, messageLogId }
     );
-    return false;
+    await prisma.messageLog.update({
+      where: { id: messageLogId },
+      data: {
+        status: 'FAILED',
+        error: 'Verificação pré-envio indisponível; mensagem não enviada',
+      },
+    });
+    await prisma.campaign.update({
+      where: { id: campaignId },
+      data: { status: 'PAUSED' },
+    });
+    return true;
   }
 }
 

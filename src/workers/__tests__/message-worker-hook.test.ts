@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  handlePreflightWhatsAppCheck,
   processAntiBanHookStep,
   type HookCampaignLogLike,
 } from '../message-worker-hook';
@@ -29,12 +30,16 @@ vi.mock('../../lib/prisma', () => ({
     messageLog: {
       update: vi.fn().mockResolvedValue({}),
     },
+    campaign: {
+      update: vi.fn().mockResolvedValue({}),
+    },
   },
 }));
 
 vi.mock('../../lib/evolution', () => ({
   evolutionApi: {
     sendTextMessage: vi.fn(),
+    checkWhatsAppNumber: vi.fn(),
   },
   extractSentMessageId: vi.fn().mockReturnValue('HOOK_MSG_1'),
 }));
@@ -104,6 +109,41 @@ function makeLog(
 describe('processAntiBanHookStep', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(evolutionApi.checkWhatsAppNumber).mockResolvedValue({
+      exists: true,
+      jid: '5522992820494@s.whatsapp.net',
+      name: null,
+    });
+  });
+
+  it('blocks the campaign when the WhatsApp preflight check fails', async () => {
+    vi.mocked(getNextWhatsAppInstance).mockResolvedValueOnce('chip-1');
+    vi.mocked(evolutionApi.checkWhatsAppNumber).mockRejectedValueOnce(
+      new Error('404 route unavailable')
+    );
+
+    const stopSend = await handlePreflightWhatsAppCheck({
+      phone: '5522992820494',
+      contactId: 'contact-1',
+      campaignId: 'camp-1',
+      messageLogId: 'log-1',
+      existingTags: [],
+      campaignAllowedInstances: null,
+      isOnlyMature: true,
+    });
+
+    expect(stopSend).toBe(true);
+    expect(prisma.messageLog.update).toHaveBeenCalledWith({
+      where: { id: 'log-1' },
+      data: {
+        status: 'FAILED',
+        error: 'Verificação pré-envio indisponível; mensagem não enviada',
+      },
+    });
+    expect(prisma.campaign.update).toHaveBeenCalledWith({
+      where: { id: 'camp-1' },
+      data: { status: 'PAUSED' },
+    });
   });
 
   it('bloqueia envio direto do template principal quando envio do gancho falha no primário e fallback', async () => {

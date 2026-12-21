@@ -42,6 +42,11 @@ interface ScoredChipCandidate extends HealthyChipCandidate {
   compositeScore: number;
 }
 
+async function getLiveConnectionState(instanceName: string): Promise<string> {
+  const { getConnectionState } = await import('./evolution/instance-lifecycle');
+  return getConnectionState(instanceName);
+}
+
 function createNoChipError(message: string): Error {
   const err = new Error(message);
   err.name = 'NoChipAvailableError';
@@ -111,8 +116,25 @@ async function fetchHealthyInstances(
     }
   }
 
+  const verifiedInstances = await Promise.all(
+    instancesFound.map(async (instance) => {
+      const state = await getLiveConnectionState(instance.name);
+      if (state !== 'CONNECTED') {
+        logger.warn(
+          `[ChipRouter] Instância ${instance.name} removida: Evolution reporta ${state}.`
+        );
+        await prisma.whatsAppInstance.update({
+          where: { id: instance.id },
+          data: { status: state },
+        });
+        return null;
+      }
+      return instance;
+    })
+  );
+
   const withDailyCounts = await Promise.all(
-    instancesFound.map(async (inst) => {
+    verifiedInstances.filter((instance): instance is WhatsAppInstanceRow => instance !== null).map(async (inst) => {
       const redisDaily = await safeGetDailyCount(inst.name);
       return {
         instance: inst,

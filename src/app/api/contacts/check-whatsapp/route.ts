@@ -45,7 +45,9 @@ export async function POST(request: Request) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error('Erro ao verificar WhatsApp', { message });
-    // Retorna false em vez de 500 para não quebrar a UI
-    return NextResponse.json({ exists: false, error: message });
+    return NextResponse.json(
+      { message: 'Verificação temporariamente indisponível' },
+      { status: 503 }
+    );
   }
 }

@@ -60,9 +60,9 @@ export async function checkWhatsAppNumber(
   } catch (error: unknown) {
     const errText = error instanceof Error ? error.message : String(error);
     logger.warn(
-      `[Pre-flight] Falha técnica ao verificar WhatsApp para ${phone} via ${instanceName} (${errText}), prosseguindo com envio normal.`
+      `[Pre-flight] Falha técnica ao verificar WhatsApp para ${phone} via ${instanceName} (${errText}); resultado indisponível.`
     );
-    return { exists: true, jid: null, name: null };
+    throw error;
   }
 }
 

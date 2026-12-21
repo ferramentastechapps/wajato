@@ -9,6 +9,7 @@ import {
 } from '../chip-router';
 import { prisma } from '../prisma';
 import { redisConnection } from '../redis';
+import { getConnectionState } from '../evolution/instance-lifecycle';
 
 vi.mock('../redis', () => {
   return {
@@ -24,7 +25,10 @@ vi.mock('../redis', () => {
   };
 });
 
-// Mock do prisma
+vi.mock('../evolution/instance-lifecycle', () => ({
+  getConnectionState: vi.fn().mockResolvedValue('CONNECTED'),
+}));
+
 vi.mock('../prisma', () => {
   return {
     prisma: {
@@ -70,6 +74,7 @@ const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
 describe('Chip Router Unit Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getConnectionState).mockResolvedValue('CONNECTED');
     vi.mocked(redisConnection.get).mockResolvedValue(null);
     vi.mocked(redisConnection.set).mockResolvedValue('OK');
     const typedRedis = redisConnection as unknown as {
