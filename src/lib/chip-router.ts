@@ -162,13 +162,13 @@ function resolveEmptyHealthyFallback(
     );
   }
   if (onlyMature) {
-    throw new Error(
+    throw createNoChipError(
       `Nenhum chip habilitado para disparos em massa. ` +
         `Ative "Pode Disparar" em pelo menos um chip maturado na tela de Conexões, ` +
         `ou aguarde a maturação automática ao atingir 100% de aquecimento.`
     );
   }
-  throw new Error(
+  throw createNoChipError(
     `Nenhuma instância de WhatsApp conectada e saudável encontrada no banco.`
   );
 }

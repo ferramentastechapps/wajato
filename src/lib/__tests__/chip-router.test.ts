@@ -280,6 +280,26 @@ describe('Chip Router Unit Tests', () => {
         name: 'NoChipAvailableError',
       });
     });
+
+    it('deve lançar NoChipAvailableError no modo AUTO_MATURE sem nenhum chip habilitado', async () => {
+      vi.mocked(prisma.whatsAppInstance.findMany)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await expect(getNextWhatsAppInstance([], null, true)).rejects.toMatchObject({
+        name: 'NoChipAvailableError',
+      });
+    });
+
+    it('deve lançar NoChipAvailableError sem nenhuma instância conectada e saudável', async () => {
+      vi.mocked(prisma.whatsAppInstance.findMany)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await expect(getNextWhatsAppInstance([], null, false)).rejects.toMatchObject({
+        name: 'NoChipAvailableError',
+      });
+    });
   });
 
   describe('generateDailyLimitWithJitter', () => {
