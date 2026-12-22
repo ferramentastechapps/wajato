@@ -6,10 +6,12 @@ import type {
   WarmupPool,
   WhatsAppInst,
 } from './warmup-page-types';
+import { buildChipGroupSummary } from './warmup-chip-grouping';
 import {
-  buildChipGroupSummary,
-  type ChipGroupSummary,
-} from './warmup-chip-grouping';
+  sortChipGroups,
+  type ChipGroupEntry,
+  type ChipSortOption,
+} from './warmup-chip-sorting';
 
 export function useWarmupDashboard() {
   const [campaigns, setCampaigns] = useState<WarmupCampaign[]>([]);
@@ -18,6 +20,7 @@ export function useWarmupDashboard() {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean>(true);
+  const [sortBy, setSortBy] = useState<ChipSortOption>('active_first');
 
   const fetchCampaigns = async () => {
     try {
@@ -89,32 +92,21 @@ export function useWarmupDashboard() {
       ownMap.set(c.sourceInstance, list);
     });
 
-    const entries: Array<{
-      instanceName: string;
-      ownCampaigns: WarmupCampaign[];
-      summary: ChipGroupSummary;
-    }> = Array.from(ownMap.entries()).map(([instanceName, ownCampaigns]) => ({
-      instanceName,
-      ownCampaigns,
-      summary: buildChipGroupSummary({
+    const entries: ChipGroupEntry[] = Array.from(ownMap.entries()).map(
+      ([instanceName, ownCampaigns]) => ({
         instanceName,
         ownCampaigns,
-        allCampaigns: campaigns,
-        instances,
-      }),
-    }));
+        summary: buildChipGroupSummary({
+          instanceName,
+          ownCampaigns,
+          allCampaigns: campaigns,
+          instances,
+        }),
+      })
+    );
 
-    return entries.sort((a, b) => {
-      const instA = instances.find((i) => i.name === a.instanceName);
-      const instB = instances.find((i) => i.name === b.instanceName);
-      const aRunning = a.summary.runningCount > 0 ? 0 : 1;
-      const bRunning = b.summary.runningCount > 0 ? 0 : 1;
-      if (aRunning !== bRunning) return aRunning - bRunning;
-      const aConnected = instA?.status === 'CONNECTED' ? 0 : 1;
-      const bConnected = instB?.status === 'CONNECTED' ? 0 : 1;
-      return aConnected - bConnected;
-    });
-  }, [campaigns, instances]);
+    return sortChipGroups(entries, instances, sortBy);
+  }, [campaigns, instances, sortBy]);
 
   const handleQuickAction = async (
     id: string,
@@ -209,6 +201,8 @@ export function useWarmupDashboard() {
     actionLoading,
     apiKeyConfigured,
     campaignsByChip,
+    sortBy,
+    setSortBy,
     fetchCampaigns,
     fetchPools,
     handleQuickAction,

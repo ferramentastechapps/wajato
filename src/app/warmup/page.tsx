@@ -11,6 +11,7 @@ import ChipHealthDashboard from '@/components/warmup/ChipHealthDashboard';
 import { useWarmupDashboard } from '@/components/warmup/useWarmupDashboard';
 import { WarmupStatsOverview } from '@/components/warmup/WarmupStatsOverview';
 import { WarmupChipGroupCard } from '@/components/warmup/WarmupChipGroupCard';
+import { WarmupChipSortToolbar } from '@/components/warmup/WarmupChipSortToolbar';
 import { WarmupPoolCard } from '@/components/warmup/WarmupPoolCard';
 import { ChipCapacityModal } from '@/components/warmup/ChipCapacityModal';
 
@@ -32,7 +33,7 @@ export default function WarmupPage() {
   );
   const [selectedCampaign, setSelectedCampaign] = useState<string | null>(null);
   const [, setSelectedPool] = useState<string | null>(null);
-  const [collapsedChips, setCollapsedChips] = useState<Set<string>>(new Set());
+  const [expandedChips, setExpandedChips] = useState<Set<string>>(new Set());
 
   const {
     campaigns,
@@ -42,6 +43,8 @@ export default function WarmupPage() {
     actionLoading,
     apiKeyConfigured,
     campaignsByChip,
+    sortBy,
+    setSortBy,
     fetchCampaigns,
     fetchPools,
     handleQuickAction,
@@ -52,13 +55,27 @@ export default function WarmupPage() {
   } = useWarmupDashboard();
 
   const toggleChip = (instanceName: string) => {
-    setCollapsedChips((prev) => {
+    setExpandedChips((prev) => {
       const next = new Set(prev);
       if (next.has(instanceName)) next.delete(instanceName);
       else next.add(instanceName);
       return next;
     });
   };
+
+  const toggleAllChips = () => {
+    if (expandedChips.size > 0) {
+      setExpandedChips(new Set());
+    } else {
+      setExpandedChips(new Set(campaignsByChip.map((c) => c.instanceName)));
+    }
+  };
+
+  const onlineChipCount = campaignsByChip.filter(({ instanceName }) => {
+    const inst = instances.find((i) => i.name === instanceName);
+    return inst?.status === 'CONNECTED';
+  }).length;
+  const offlineChipCount = campaignsByChip.length - onlineChipCount;
 
   return (
     <AppLayout title="Aquecimento IA">
@@ -203,6 +220,16 @@ export default function WarmupPage() {
           <div
             style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}
           >
+            <WarmupChipSortToolbar
+              totalChips={campaignsByChip.length}
+              onlineCount={onlineChipCount}
+              offlineCount={offlineChipCount}
+              sortBy={sortBy}
+              hasExpandedChips={expandedChips.size > 0}
+              onSortChange={setSortBy}
+              onToggleAll={toggleAllChips}
+            />
+
             {campaignsByChip.map(({ instanceName, ownCampaigns, summary }) => (
               <WarmupChipGroupCard
                 key={instanceName}
@@ -210,7 +237,7 @@ export default function WarmupPage() {
                 ownCampaigns={ownCampaigns}
                 summary={summary}
                 inst={instances.find((i) => i.name === instanceName)}
-                isCollapsed={collapsedChips.has(instanceName)}
+                isCollapsed={!expandedChips.has(instanceName)}
                 actionLoading={actionLoading}
                 onToggleCollapse={() => toggleChip(instanceName)}
                 onEditCapacity={(currentBase, currentToday) =>
