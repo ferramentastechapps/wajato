@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../../lib/warmup-ai';
+import { type ChatMessage, detectPersonaKind } from '../../lib/warmup-ai';
 
 export type MessageAction =
   | 'TEXT'
@@ -213,6 +213,24 @@ export function chooseCampaignMessageAction(campaign: {
   return matched ? matched[1] : isNamoro ? 'IMAGE' : 'CONTACT';
 }
 
+function shouldApplyGenderRefinement(
+  campaign: {
+    name?: string | null;
+    targetInstance?: string | null;
+    customContext?: string | null;
+  },
+  personaKind: string
+): boolean {
+  if (personaKind !== 'friend' || !campaign.targetInstance) return false;
+  const ctx = campaign.customContext || '';
+  const name = campaign.name?.toLowerCase() || '';
+  return (
+    ctx.includes('amigos brasileiros') ||
+    name.includes('amizade') ||
+    ctx.toLowerCase().includes('amizade casual')
+  );
+}
+
 export function buildWarmupPersonaContext(
   campaign: {
     name?: string | null;
@@ -236,18 +254,16 @@ Contexto geral da conversa:
 ${campaign.customContext || `Você é ${sourceInstance}.`}
 Dia ${campaign.currentDay} de conversa. Assunto: ${topic}`;
 
-  const isNamoro = isNamoroCampaign(campaign);
+  const personaKind = detectPersonaKind(
+    `${campaign.name || ''} ${campaign.customContext || ''}`
+  );
+  const isNamoro = personaKind === 'love';
   if (isNamoro) {
     personaContext +=
       '\n\nCONVENÇÃO DE NAMORO: Esta conversa é entre um casal de namorados em um relacionamento carinhoso. Responda afetuosamente com termos como "amor", "vida", "morem". NUNCA use gírias brutas como "mano", "véi" ou "cara".';
   }
 
-  const isAmizade =
-    campaign.customContext?.includes('amigos brasileiros') ||
-    campaign.name?.toLowerCase().includes('amizade') ||
-    campaign.customContext?.toLowerCase().includes('amizade casual');
-
-  if (isAmizade && campaign.targetInstance) {
+  if (shouldApplyGenderRefinement(campaign, personaKind)) {
     personaContext += getGenderPromptRefinements(
       sourceInstance,
       campaign.targetInstance

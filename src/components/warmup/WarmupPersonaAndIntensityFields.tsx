@@ -5,6 +5,12 @@ import {
   HelpCircle,
   Settings,
   Heart,
+  Sparkles,
+  Wine,
+  Trophy,
+  TrendingUp,
+  Landmark,
+  Flame,
 } from 'lucide-react';
 import {
   CONTEXT_PRESETS,
@@ -16,6 +22,12 @@ import {
 
 const PRESET_ICONS: Record<ContextPreset, React.ReactNode> = {
   friend: <MessageSquare size={20} />,
+  gossip_girls: <Sparkles size={20} />,
+  single_girls: <Wine size={20} />,
+  bros: <Trophy size={20} />,
+  wealth_hustle: <TrendingUp size={20} />,
+  politics: <Landmark size={20} />,
+  br_trending: <Flame size={20} />,
   sales: <Briefcase size={20} />,
   support: <HelpCircle size={20} />,
   love: <Heart size={20} />,
@@ -69,6 +81,7 @@ export function WarmupPersonaAndIntensityFields({
                 type="button"
                 onClick={() => onContextPresetChange(key)}
                 style={{
+                  gridColumn: key === 'custom' ? '1 / -1' : undefined,
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: '0.6rem',
