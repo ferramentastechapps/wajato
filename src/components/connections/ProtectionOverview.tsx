@@ -13,7 +13,13 @@ import type { Instance } from './connections-types';
 import { ProtectionAlertsList } from './ProtectionAlertsList';
 import { ProtectionGuidePanel } from './ProtectionGuidePanel';
 
-export function ProtectionOverview({ instances }: { instances: Instance[] }) {
+export function ProtectionOverview({
+  instances,
+  onRefreshInstances,
+}: {
+  instances: Instance[];
+  onRefreshInstances?: () => Promise<void>;
+}) {
   const total = instances.length;
   const connected = instances.filter((i) => i.status === 'CONNECTED').length;
   const avgProtection =
@@ -53,7 +59,11 @@ export function ProtectionOverview({ instances }: { instances: Instance[] }) {
         : ShieldAlert;
 
   const allAlerts = instances.flatMap((i) =>
-    (i.alerts || []).map((a) => ({ ...a, chipName: i.profileName || i.name }))
+    (i.alerts || []).map((a) => ({
+      ...a,
+      chipName: i.profileName || i.name,
+      instanceName: i.name,
+    }))
   );
 
   return (
@@ -226,7 +236,11 @@ export function ProtectionOverview({ instances }: { instances: Instance[] }) {
         </div>
       )}
 
-      <ProtectionAlertsList allAlerts={allAlerts} />
+      <ProtectionAlertsList
+        allAlerts={allAlerts}
+        instances={instances}
+        onRefreshInstances={onRefreshInstances}
+      />
       <ProtectionGuidePanel />
     </>
   );

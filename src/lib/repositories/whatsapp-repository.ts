@@ -211,3 +211,101 @@ export async function syncGatewayConnectionState(
       : { status: 'DISCONNECTED', updatedAt: new Date() },
   });
 }
+
+export async function findInstanceAlertDiagnosticsRecords(name: string) {
+  const [
+    failedMessageLogs,
+    outboundMessageLogs,
+    warmupLogs,
+    warmupPoolLogs,
+    lastInboundChat,
+    warmupCampaigns,
+    warmupPools,
+  ] = await Promise.all([
+    prisma.messageLog.findMany({
+      where: {
+        status: 'FAILED',
+        OR: [{ instanceName: name }, { hookInstanceName: name }],
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 15,
+      select: {
+        id: true,
+        error: true,
+        sentAt: true,
+        hookSentAt: true,
+        updatedAt: true,
+        contact: { select: { phone: true, name: true } },
+        campaign: { select: { name: true } },
+      },
+    }),
+    prisma.messageLog.findMany({
+      where: {
+        OR: [
+          { instanceName: name, sentAt: { not: null } },
+          { hookInstanceName: name, hookSentAt: { not: null } },
+        ],
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
+      select: {
+        instanceName: true,
+        hookInstanceName: true,
+        sentAt: true,
+        hookSentAt: true,
+        repliedAt: true,
+        hookRepliedAt: true,
+        updatedAt: true,
+        status: true,
+        contact: { select: { phone: true, name: true } },
+      },
+    }),
+    prisma.warmupLog.findMany({
+      where: { fromInstance: name },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        toPhone: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+    prisma.warmupPoolLog.findMany({
+      where: { fromInstance: name },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        toInstance: true,
+        status: true,
+        createdAt: true,
+      },
+    }),
+    prisma.chatMessage.findFirst({
+      where: { instanceName: name, fromMe: false },
+      orderBy: { timestamp: 'desc' },
+      select: { createdAt: true, timestamp: true },
+    }),
+    prisma.warmupCampaign.findMany({
+      where: {
+        OR: [{ sourceInstance: name }, { targetInstance: name }],
+      },
+      orderBy: { currentDay: 'desc' },
+    }),
+    prisma.warmupPool.findMany({
+      where: { instanceNames: { has: name } },
+      orderBy: { currentDay: 'desc' },
+    }),
+  ]);
+
+  return {
+    failedMessageLogs,
+    outboundMessageLogs,
+    warmupLogs,
+    warmupPoolLogs,
+    lastInboundChat,
+    warmupCampaigns,
+    warmupPools,
+  };
+}

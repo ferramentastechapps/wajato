@@ -5,6 +5,7 @@ import { sendSystemAlert } from '../../lib/system-alert';
 import { queueWarmupMessage } from '../../lib/warmup-queue';
 import { getCurrentShift, type DayShift } from '../../lib/warmup-schedule';
 import { reportChipFailure, reportChipSuccess } from '../../lib/chip-router';
+import { clearChipUnrepliedPausedAt } from '../../lib/chip-protection-telemetry';
 
 async function rotateTargetPhone(
   campaign: { id: string; targetPhones?: string | null },
@@ -42,6 +43,7 @@ async function scheduleBidirectionalNextTurn(params: {
       where: { name: campaign.targetInstance },
       data: { unrepliedMsgCount: 0 },
     });
+    await clearChipUnrepliedPausedAt(campaign.targetInstance);
     await queueWarmupMessage({
       campaignId: campaign.id,
       sourceInstance: campaign.targetInstance,
@@ -56,6 +58,7 @@ async function scheduleBidirectionalNextTurn(params: {
     where: { name: campaign.sourceInstance },
     data: { unrepliedMsgCount: 0 },
   });
+  await clearChipUnrepliedPausedAt(campaign.sourceInstance);
   const nextPhone = await rotateTargetPhone(campaign, campaign.targetPhone);
   await queueWarmupMessage({
     campaignId: campaign.id,
@@ -179,7 +182,12 @@ export async function handlePostSendFailure({
   logger.error(
     `[Warmup Worker] Falha no envio para campanha ${campaignId}. Verificando falhas consecutivas...`
   );
-  await reportChipFailure(sourceInstance, `Falha na campanha ${campaignId}`);
+  await reportChipFailure(
+    sourceInstance,
+    lastError
+      ? `Falha no aquecimento (${campaignId}): ${lastError}`
+      : `Falha na campanha ${campaignId}`
+  );
 
   const recentLogs = await prisma.warmupLog.findMany({
     where: { campaignId },

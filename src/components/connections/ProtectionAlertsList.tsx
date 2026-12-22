@@ -1,24 +1,50 @@
 'use client';
 
-import React from 'react';
-import { AlertTriangle } from 'lucide-react';
-import type { Alert } from './connections-types';
+import React, { useState } from 'react';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
+import type { Instance } from './connections-types';
+import type { NamedAlert } from './alert-modal-helpers';
+import { ProtectionAlertModal } from './ProtectionAlertModal';
 
-type NamedAlert = Alert & { chipName: string };
+function getSeverityVisuals(severity: NamedAlert['severity']) {
+  if (severity === 'HIGH') return { color: '#ef4444', icon: '🔴' };
+  if (severity === 'MEDIUM') return { color: '#f59e0b', icon: '⚠️' };
+  return { color: '#3b82f6', icon: '💡' };
+}
 
-export function ProtectionAlertsList({
-  allAlerts,
+function ProtectionAlertRow({
+  alert,
+  onSelect,
 }: {
-  allAlerts: NamedAlert[];
+  alert: NamedAlert;
+  onSelect: (alert: NamedAlert) => void;
 }) {
-  if (allAlerts.length === 0) return null;
+  const { color, icon } = getSeverityVisuals(alert.severity);
   return (
-    <div
-      className="card-glass"
+    <button
+      type="button"
+      onClick={() => onSelect(alert)}
       style={{
-        padding: '1rem 1.25rem',
-        marginBottom: '1.25rem',
-        border: '1px solid rgba(245,158,11,0.15)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.5rem',
+        padding: '0.45rem 0.65rem',
+        background: `${color}08`,
+        border: 'none',
+        borderRadius: '6px',
+        borderLeft: `3px solid ${color}`,
+        fontSize: '0.75rem',
+        cursor: 'pointer',
+        textAlign: 'left',
+        width: '100%',
+        transition: 'background 0.15s ease',
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.background = `${color}18`;
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.background = `${color}08`;
       }}
     >
       <div
@@ -26,69 +52,133 @@ export function ProtectionAlertsList({
           display: 'flex',
           alignItems: 'center',
           gap: '0.5rem',
-          marginBottom: '0.75rem',
+          minWidth: 0,
         }}
       >
-        <AlertTriangle size={16} color="#f59e0b" />
+        <span>{icon}</span>
         <span
-          style={{ fontSize: '0.85rem', fontWeight: 700, color: '#f59e0b' }}
+          style={{
+            fontWeight: 700,
+            color,
+            minWidth: '80px',
+            flexShrink: 0,
+          }}
         >
-          Ações Recomendadas para Proteger Seus Números
+          {alert.chipName}
         </span>
+        <span style={{ color: 'rgba(255,255,255,0.68)' }}>{alert.message}</span>
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-        {allAlerts.slice(0, 8).map((alert, i) => {
-          const sevColor =
-            alert.severity === 'HIGH'
-              ? '#ef4444'
-              : alert.severity === 'MEDIUM'
-                ? '#f59e0b'
-                : '#3b82f6';
-          const sevIcon =
-            alert.severity === 'HIGH'
-              ? '🔴'
-              : alert.severity === 'MEDIUM'
-                ? '⚠️'
-                : '💡';
-          return (
-            <div
-              key={i}
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '2px',
+          fontSize: '0.68rem',
+          color: 'rgba(255,255,255,0.4)',
+          flexShrink: 0,
+        }}
+      >
+        Detalhes
+        <ChevronRight size={13} />
+      </span>
+    </button>
+  );
+}
+
+export function ProtectionAlertsList({
+  allAlerts,
+  instances = [],
+  onRefreshInstances,
+}: {
+  allAlerts: NamedAlert[];
+  instances?: Instance[];
+  onRefreshInstances?: () => Promise<void>;
+}) {
+  const [selectedAlert, setSelectedAlert] = useState<NamedAlert | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  if (allAlerts.length === 0) return null;
+
+  const visibleAlerts = showAll ? allAlerts : allAlerts.slice(0, 8);
+  const selectedInstance = selectedAlert
+    ? instances.find((i) => i.name === selectedAlert.instanceName)
+    : undefined;
+
+  return (
+    <>
+      <div
+        className="card-glass"
+        style={{
+          padding: '1rem 1.25rem',
+          marginBottom: '1.25rem',
+          border: '1px solid rgba(245,158,11,0.15)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <AlertTriangle size={16} color="#f59e0b" />
+            <span
+              style={{ fontSize: '0.85rem', fontWeight: 700, color: '#f59e0b' }}
+            >
+              Ações Recomendadas para Proteger Seus Números
+            </span>
+          </div>
+          <span style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.45)' }}>
+            Clique em um alerta para ver detalhes e horários
+          </span>
+        </div>
+
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}
+        >
+          {visibleAlerts.map((alert, i) => (
+            <ProtectionAlertRow
+              key={`${alert.instanceName}-${alert.type || i}`}
+              alert={alert}
+              onSelect={setSelectedAlert}
+            />
+          ))}
+
+          {allAlerts.length > 8 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.4rem 0.65rem',
-                background: `${sevColor}08`,
-                borderRadius: '6px',
-                borderLeft: `3px solid ${sevColor}`,
-                fontSize: '0.75rem',
+                fontSize: '0.72rem',
+                color: '#f59e0b',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                textAlign: 'center',
+                padding: '0.3rem',
+                fontWeight: 600,
               }}
             >
-              <span>{sevIcon}</span>
-              <span
-                style={{ fontWeight: 700, color: sevColor, minWidth: '80px' }}
-              >
-                {alert.chipName}
-              </span>
-              <span style={{ color: 'rgba(255,255,255,0.6)' }}>
-                {alert.message}
-              </span>
-            </div>
-          );
-        })}
-        {allAlerts.length > 8 && (
-          <div
-            style={{
-              fontSize: '0.7rem',
-              color: 'rgba(255,255,255,0.4)',
-              textAlign: 'center',
-              padding: '0.25rem',
-            }}
-          >
-            +{allAlerts.length - 8} alertas adicionais
-          </div>
-        )}
+              {showAll
+                ? 'Mostrar menos alertas'
+                : `+${allAlerts.length - 8} alertas adicionais (ver todos)`}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+
+      {selectedAlert && (
+        <ProtectionAlertModal
+          alert={selectedAlert}
+          instance={selectedInstance}
+          onClose={() => setSelectedAlert(null)}
+          onRefreshInstances={onRefreshInstances}
+        />
+      )}
+    </>
   );
 }

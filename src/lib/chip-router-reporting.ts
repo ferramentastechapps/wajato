@@ -2,6 +2,10 @@ import { prisma } from './prisma';
 import { redisConnection } from './redis';
 import { logger } from './logger';
 import { getInstanceDailyCount, getTodayBRT } from './warmup-rate-limiter';
+import {
+  recordChipHealthEvent,
+  recordChipUnrepliedPausedAt,
+} from './chip-protection-telemetry';
 
 const DAILY_RESET_DATE_KEY = 'chip:daily_reset:last_date_brt';
 const DAILY_RESET_LOCK_KEY = 'chip:daily_reset:lock';
@@ -37,6 +41,41 @@ export async function recordChipReadEngagement(
   }
 }
 
+async function syncSuccessHealthAndPauseState(
+  instanceName: string,
+  instance: {
+    healthScore: number;
+    unrepliedBlockEnabled: boolean;
+    unrepliedMsgCount: number;
+    maxUnrepliedLimit: number;
+  } | null
+): Promise<void> {
+  if (!instance) return;
+  const clampedScore = Math.min(100, instance.healthScore);
+  if (instance.healthScore > 100) {
+    await prisma.whatsAppInstance.update({
+      where: { name: instanceName },
+      data: { healthScore: 100 },
+    });
+  }
+  const reachedUnrepliedLimit =
+    instance.unrepliedBlockEnabled &&
+    instance.unrepliedMsgCount >= instance.maxUnrepliedLimit;
+  if (!reachedUnrepliedLimit) return;
+
+  await recordChipUnrepliedPausedAt(instanceName);
+  if (instance.unrepliedMsgCount === instance.maxUnrepliedLimit) {
+    await recordChipHealthEvent(instanceName, {
+      type: 'UNREPLIED_PAUSE',
+      reason: `Pausado por segurança ao atingir ${instance.unrepliedMsgCount}/${instance.maxUnrepliedLimit} mensagens consecutivas sem resposta`,
+      delta: 0,
+      previousScore: clampedScore,
+      newScore: clampedScore,
+      category: 'PAUSE',
+    });
+  }
+}
+
 /**
  * Registra o sucesso de um envio em um chip
  */
@@ -54,12 +93,7 @@ export async function reportChipSuccess(instanceName: string): Promise<void> {
     const instance = await prisma.whatsAppInstance.findUnique({
       where: { name: instanceName },
     });
-    if (instance && instance.healthScore > 100) {
-      await prisma.whatsAppInstance.update({
-        where: { name: instanceName },
-        data: { healthScore: 100 },
-      });
-    }
+    await syncSuccessHealthAndPauseState(instanceName, instance);
   } catch (error: unknown) {
     logger.error(
       '[ChipRouter] Erro ao reportar sucesso do chip:',
@@ -112,6 +146,18 @@ export async function reportChipFailure(
         status:
           newScore <= 0 || isExplicitLogout ? 'DISCONNECTED' : instance.status,
       },
+    });
+    await recordChipHealthEvent(instanceName, {
+      type: 'FAILURE',
+      reason: errorMsg || 'Falha no envio',
+      delta: newScore - instance.healthScore,
+      previousScore: instance.healthScore,
+      newScore,
+      category: isExplicitLogout
+        ? 'LOGOUT'
+        : isTransient
+          ? 'TRANSIENT'
+          : 'SEND_ERROR',
     });
   } catch (error: unknown) {
     logger.error(

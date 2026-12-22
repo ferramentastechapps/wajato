@@ -18,6 +18,7 @@ import {
 import { lidResolver } from '@/lib/lid-resolver';
 import { handleOutgoingManualPauseFromWebhook } from '@/lib/chatbot-pause';
 import { reportChipSuccess } from '@/lib/chip-router';
+import { clearChipUnrepliedPausedAt } from '@/lib/chip-protection-telemetry';
 import { formatMessageText } from '@/lib/spintax';
 import { redisConnection } from '@/lib/redis';
 import { recordChatMessage } from '@/lib/chat-store';
@@ -484,6 +485,7 @@ export async function POST(request: Request) {
               where: { name: instanceName },
               data: { unrepliedMsgCount: 0 },
             });
+            await clearChipUnrepliedPausedAt(instanceName);
           } catch (err: any) {
             console.error(
               `[Webhook] Erro ao resetar unrepliedMsgCount para ${instanceName}:`,

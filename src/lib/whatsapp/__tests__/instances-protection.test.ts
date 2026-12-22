@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildProtectionSummary,
   computeWarmupProgress,
   countDistinctWarmupContacts,
 } from '../instances-protection';
@@ -166,5 +167,35 @@ describe('instances-protection warmup stages', () => {
     );
 
     expect(count).toBe(2);
+  });
+
+  it('gera alertas tipados para pausa por falta de resposta, saúde degradada e chip frio', () => {
+    const summary = buildProtectionSummary({
+      proxy: 'http://127.0.0.1:8080',
+      healthScore: 52,
+      unrepliedBlockEnabled: true,
+      unrepliedMsgCount: 5,
+      maxUnrepliedLimit: 5,
+      status: 'CONNECTED',
+      dailyMsgCount: 10,
+      hourlyMsgCount: 2,
+      warmup: {
+        warmupProgress: 0,
+        heatScore: 10,
+        activeWarmupType: 'NONE',
+        warmupCampaignId: null,
+        warmupPoolId: null,
+        isMatured: false,
+        warmupStage: 'FOUNDATION',
+        distinctContacts: 0,
+      },
+    });
+
+    expect(summary.protectionScore).toBe(0);
+    expect(summary.alerts.map((a) => a.type)).toEqual([
+      'UNREPLIED_BLOCK',
+      'HEALTH_DEGRADED',
+      'COLD_CHIP',
+    ]);
   });
 });

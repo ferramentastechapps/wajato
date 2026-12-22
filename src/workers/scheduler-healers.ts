@@ -1,6 +1,7 @@
 import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import { recordChipHealthEvent } from '../lib/chip-protection-telemetry';
 import { sendSystemAlert } from '../lib/system-alert';
 import {
   allocateDailyQuota,
@@ -232,13 +233,24 @@ async function syncSingleInstanceStatus(
       logger.info(
         `[InstanceHealer] Restaurando instância ${dbInst.name} para CONNECTED (saúde: 90).`
       );
+      const nextScore = Math.max(dbInst.healthScore, 90);
       await prisma.whatsAppInstance.update({
         where: { name: dbInst.name },
         data: {
           status: 'CONNECTED',
-          healthScore: Math.max(dbInst.healthScore, 90),
+          healthScore: nextScore,
         },
       });
+      if (nextScore > dbInst.healthScore) {
+        await recordChipHealthEvent(dbInst.name, {
+          type: 'HEALTH_RESTORED',
+          reason: 'Saúde restaurada automaticamente após reconexão',
+          delta: nextScore - dbInst.healthScore,
+          previousScore: dbInst.healthScore,
+          newScore: nextScore,
+          category: 'RECOVERY',
+        });
+      }
     }
     return;
   }
@@ -267,6 +279,14 @@ async function syncSingleInstanceStatus(
     await prisma.whatsAppInstance.update({
       where: { name: dbInst.name },
       data: { status: 'DISCONNECTED' },
+    });
+    await recordChipHealthEvent(dbInst.name, {
+      type: 'DISCONNECTED',
+      reason: 'Instância fechada/desconectada na Evolution API',
+      delta: 0,
+      previousScore: dbInst.healthScore,
+      newScore: dbInst.healthScore,
+      category: 'LOGOUT',
     });
     await sendSystemAlert(
       `📵 *Chip Desconectado*\n\n` +

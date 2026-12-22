@@ -1,4 +1,7 @@
+import type { ProtectionAlertType } from '@/lib/whatsapp/instances-protection';
+
 export interface Alert {
+  type?: ProtectionAlertType;
   message: string;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
 }

@@ -149,7 +149,17 @@ export function computeWarmupProgress(
   return result;
 }
 
+export type ProtectionAlertType =
+  | 'UNREPLIED_BLOCK'
+  | 'NO_PROXY'
+  | 'HEALTH_CRITICAL'
+  | 'HEALTH_DEGRADED'
+  | 'DAILY_LIMIT_NEAR'
+  | 'HOURLY_LIMIT_NEAR'
+  | 'COLD_CHIP';
+
 export interface ProtectionAlert {
+  type: ProtectionAlertType;
   message: string;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
 }
@@ -169,41 +179,48 @@ function collectConnectedAlerts(m: ProtectionMetricsInput): ProtectionAlert[] {
   const alerts: ProtectionAlert[] = [];
   if (m.isBlockedByUnreplied) {
     alerts.push({
+      type: 'UNREPLIED_BLOCK',
       message: `Pausado por segurança: enviou ${m.unrepliedMsgCount} mensagens consecutivas sem nenhuma resposta de clientes.`,
       severity: 'HIGH',
     });
   }
   if (!m.hasProxy) {
     alerts.push({
+      type: 'NO_PROXY',
       message: 'Sem proxy — risco de ban por IP compartilhado',
       severity: 'HIGH',
     });
   }
   if (m.healthScore < 40) {
     alerts.push({
+      type: 'HEALTH_CRITICAL',
       message: `Saúde crítica (${m.healthScore}%) — pause envios por 24h`,
       severity: 'HIGH',
     });
   } else if (m.healthScore < 70) {
     alerts.push({
+      type: 'HEALTH_DEGRADED',
       message: `Saúde degradada (${m.healthScore}%) — monitore de perto`,
       severity: 'LOW',
     });
   }
   if (m.dailyMsgCount > 160) {
     alerts.push({
+      type: 'DAILY_LIMIT_NEAR',
       message: `${m.dailyMsgCount}/200 msgs hoje — perto do limite diário`,
       severity: 'MEDIUM',
     });
   }
   if (m.hourlyMsgCount > 48) {
     alerts.push({
+      type: 'HOURLY_LIMIT_NEAR',
       message: `${m.hourlyMsgCount}/60 msgs/h — perto do limite horário`,
       severity: 'MEDIUM',
     });
   }
   if (m.warmup.activeWarmupType === 'NONE' && m.warmup.heatScore < 50) {
     alerts.push({
+      type: 'COLD_CHIP',
       message: 'Chip frio — aqueça antes de usar para campanhas',
       severity: 'LOW',
     });

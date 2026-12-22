@@ -1,4 +1,5 @@
 import { logger } from '@/lib/logger';
+import { clearChipUnrepliedPausedAt } from '@/lib/chip-protection-telemetry';
 import { notifyNewInboundMessage } from '@/lib/push';
 import { prisma } from '@/lib/prisma';
 import { lidResolver } from '@/lib/lid-resolver';
@@ -34,6 +35,7 @@ async function resetUnrepliedCount(instanceName: string): Promise<void> {
       where: { name: instanceName },
       data: { unrepliedMsgCount: 0 },
     });
+    await clearChipUnrepliedPausedAt(instanceName);
   } catch (err: unknown) {
     logger.error(
       `[Webhook] Erro ao resetar unrepliedMsgCount para ${instanceName}`,

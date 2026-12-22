@@ -235,7 +235,10 @@ export default function ConnectionsPage() {
         />
       )}
 
-      <ProtectionOverview instances={data.instances} />
+      <ProtectionOverview
+        instances={data.instances}
+        onRefreshInstances={data.fetchInstances}
+      />
 
       {data.instances.length > 0 && (
         <ConnectionsFilterBar
