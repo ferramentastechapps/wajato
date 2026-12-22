@@ -3,6 +3,10 @@
 import React from 'react';
 import { Flame } from 'lucide-react';
 import { MAX_DAILY, MAX_HOURLY, type Instance } from './connections-types';
+import {
+  getEffectiveWarmupPct,
+  isInstanceMatured,
+} from './connections-filters';
 import { InstanceMetricCards } from './InstanceMetricCards';
 import { UnrepliedProtectionBox } from './UnrepliedProtectionBox';
 
@@ -80,10 +84,8 @@ export function InstanceMetricsSection({
   onUpdateProxy: (name: string, rawProxy: string) => Promise<boolean>;
   onSavedProtection: () => Promise<void>;
 }) {
-  const warmupPct =
-    inst.activeWarmupType === 'WARMED' && inst.warmupProgress === 0
-      ? 100
-      : inst.warmupProgress;
+  const matured = isInstanceMatured(inst);
+  const warmupPct = getEffectiveWarmupPct(inst);
 
   return (
     <>
@@ -126,15 +128,12 @@ export function InstanceMetricsSection({
               gap: '4px',
             }}
           >
-            <Flame
-              size={11}
-              color={inst.activeWarmupType === 'WARMED' ? '#10b981' : '#f59e0b'}
-            />{' '}
+            <Flame size={11} color={matured ? '#10b981' : '#f59e0b'} />{' '}
             Aquecimento
           </span>
           <strong
             style={{
-              color: inst.activeWarmupType === 'WARMED' ? '#10b981' : '#f59e0b',
+              color: matured ? '#10b981' : '#f59e0b',
             }}
           >
             {warmupPct}%
@@ -151,10 +150,9 @@ export function InstanceMetricsSection({
             style={{
               height: '100%',
               width: `${warmupPct}%`,
-              background:
-                inst.activeWarmupType === 'WARMED' || inst.warmupProgress >= 100
-                  ? 'linear-gradient(90deg, #10b981, #059669)'
-                  : 'linear-gradient(90deg, #f59e0b, #ef4444)',
+              background: matured
+                ? 'linear-gradient(90deg, #10b981, #059669)'
+                : 'linear-gradient(90deg, #f59e0b, #ef4444)',
               borderRadius: 2,
               transition: 'width 0.6s ease',
             }}

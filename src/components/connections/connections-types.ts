@@ -3,6 +3,8 @@ export interface Alert {
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 
+export type WarmupStage = 'FOUNDATION' | 'EXPANSION' | 'MATURED';
+
 export interface Instance {
   id: string;
   name: string;
@@ -13,7 +15,8 @@ export interface Instance {
   profilePicUrl: string | null;
   warmupProgress: number;
   heatScore: number;
-  activeWarmupType: 'SINGLE' | 'POOL' | 'WARMED' | 'NONE';
+  activeWarmupType: 'SINGLE' | 'POOL' | 'MATURED' | 'WARMED' | 'NONE';
+  warmupStage?: WarmupStage | string;
   warmupCampaignId: string | null;
   warmupPoolId: string | null;
   proxy: string | null;

@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Activity, Clock, Flame, Globe, Snowflake } from 'lucide-react';
 import type { Instance } from './connections-types';
+import { isInstanceMatured } from './connections-filters';
 
 export function InstanceMetricCards({
   inst,
@@ -16,6 +17,8 @@ export function InstanceMetricCards({
   const [editingProxy, setEditingProxy] = useState(false);
   const [editProxyValue, setEditProxyValue] = useState('');
 
+  const matured = isInstanceMatured(inst);
+  const isWarming = !matured && inst.activeWarmupType !== 'NONE';
   const health = inst.healthScore || 0;
   const healthColor =
     health >= 70 ? '#10b981' : health >= 40 ? '#f59e0b' : '#ef4444';
@@ -190,17 +193,16 @@ export function InstanceMetricCards({
       <div
         style={{
           padding: '0.4rem 0.6rem',
-          background:
-            inst.activeWarmupType === 'WARMED'
-              ? 'rgba(16,185,129,0.06)'
-              : inst.activeWarmupType !== 'NONE'
-                ? 'rgba(245,158,11,0.06)'
-                : 'rgba(100,116,139,0.06)',
+          background: matured
+            ? 'rgba(16,185,129,0.06)'
+            : isWarming
+              ? 'rgba(245,158,11,0.06)'
+              : 'rgba(100,116,139,0.06)',
           borderRadius: '6px',
           border: `1px solid ${
-            inst.activeWarmupType === 'WARMED'
+            matured
               ? 'rgba(16,185,129,0.15)'
-              : inst.activeWarmupType !== 'NONE'
+              : isWarming
                 ? 'rgba(245,158,11,0.12)'
                 : 'rgba(100,116,139,0.12)'
           }`,
@@ -209,26 +211,21 @@ export function InstanceMetricCards({
       >
         <div
           style={{
-            color:
-              inst.activeWarmupType === 'WARMED'
-                ? '#10b981'
-                : inst.activeWarmupType !== 'NONE'
-                  ? '#f59e0b'
-                  : '#64748b',
+            color: matured ? '#10b981' : isWarming ? '#f59e0b' : '#64748b',
             fontWeight: 700,
             display: 'flex',
             alignItems: 'center',
             gap: '3px',
           }}
         >
-          {inst.activeWarmupType === 'WARMED' ? (
+          {matured ? (
             <Flame size={10} color="#10b981" />
-          ) : inst.activeWarmupType !== 'NONE' ? (
+          ) : isWarming ? (
             <Flame size={10} />
           ) : (
             <Snowflake size={10} />
           )}
-          {inst.activeWarmupType === 'WARMED'
+          {matured
             ? '🔥 Aquecido (Pronto)'
             : inst.activeWarmupType === 'SINGLE'
               ? '🔥 Aquecendo'
