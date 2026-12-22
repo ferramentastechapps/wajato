@@ -17,45 +17,19 @@ import {
 } from '../../lib/warmup-schedule';
 import { isInstanceWithinHourlyLimit } from '../../lib/warmup-rate-limiter';
 import { generateDailyLimitWithJitter } from '../../lib/chip-router';
+import { syncChipsWarmupStageInDb } from '../../lib/whatsapp/warmup-stage-sync';
 
-async function promoteChipWarmupStage(
-  sourceInstance: string,
+async function promoteCompletedTargetInstance(
   targetInstance?: string | null
-) {
+): Promise<void> {
+  if (!targetInstance) return;
   try {
-    const allChipCampaigns = await prisma.warmupCampaign.findMany({
-      where: { sourceInstance },
-      select: { targetPhone: true },
+    await prisma.whatsAppInstance.updateMany({
+      where: { name: targetInstance },
+      data: { allowCampaigns: true },
     });
-    const distinctContacts = new Set(allChipCampaigns.map((c) => c.targetPhone))
-      .size;
-
-    if (distinctContacts >= 2) {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: sourceInstance },
-        data: { warmupStage: 'MATURED', allowCampaigns: true },
-      });
-      logger.info(
-        `[Warmup Worker] Chip ${sourceInstance} MATURADO com ${distinctContacts} contatos aquecidos. Disparos liberados!`
-      );
-    } else {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: sourceInstance },
-        data: { warmupStage: 'EXPANSION' },
-      });
-      logger.info(
-        `[Warmup Worker] Chip ${sourceInstance} concluiu Fase 1 (Fundação). Avançou para Fase 2 (Expansão de Rede).`
-      );
-    }
-
-    if (targetInstance) {
-      await prisma.whatsAppInstance.updateMany({
-        where: { name: targetInstance },
-        data: { allowCampaigns: true },
-      });
-    }
   } catch (promoErr: unknown) {
-    logger.warn('[Warmup Worker] Erro ao atualizar estágio do chip:', {
+    logger.warn('[Warmup Worker] Erro ao liberar disparos do parceiro:', {
       error: promoErr instanceof Error ? promoErr.message : undefined,
     });
   }
@@ -108,10 +82,7 @@ async function buildRolloverCampaignUpdate(campaign: WarmupCampaign): Promise<{
     } else {
       newStatus = 'COMPLETED';
     }
-    await promoteChipWarmupStage(
-      campaign.sourceInstance,
-      campaign.targetInstance
-    );
+    await promoteCompletedTargetInstance(campaign.targetInstance);
   }
 
   const totalLogs = await prisma.warmupLog.count({
@@ -151,7 +122,7 @@ export async function rolloverCampaignDayIfNeeded(
   const { newCurrentDay, newStatus, nextTarget, heatScore, newQuota } =
     await buildRolloverCampaignUpdate(campaign);
 
-  return prisma.warmupCampaign.update({
+  const updated = await prisma.warmupCampaign.update({
     where: { id: campaign.id },
     data: {
       currentDay: newCurrentDay,
@@ -167,6 +138,13 @@ export async function rolloverCampaignDayIfNeeded(
       msgsEveningSent: 0,
     },
   });
+
+  await syncChipsWarmupStageInDb([
+    updated.sourceInstance,
+    updated.targetInstance,
+  ]);
+
+  return updated;
 }
 
 async function checkShiftAndHourlyGates(

@@ -1,3 +1,22 @@
+import {
+  countDistinctWarmupContacts,
+  EXPANSION_PROGRESS_THRESHOLD,
+  isStageUpgrade,
+  normalizeWarmupStage,
+  resolveWarmupStage,
+  type WarmupStageItemRow,
+  type WarmupStageValue,
+} from './warmup-stage';
+
+export {
+  countDistinctWarmupContacts,
+  EXPANSION_PROGRESS_THRESHOLD,
+  isStageUpgrade,
+  normalizeWarmupStage,
+  resolveWarmupStage,
+};
+export type { WarmupStageValue };
+
 export interface WarmupProgressAccumulator {
   warmupProgress: number;
   heatScore: number;
@@ -5,15 +24,15 @@ export interface WarmupProgressAccumulator {
   warmupCampaignId: string | null;
   warmupPoolId: string | null;
   isMatured: boolean;
+  warmupStage: WarmupStageValue;
+  distinctContacts: number;
 }
 
-export interface WarmupItemRow {
-  id: string;
-  currentDay: number;
-  totalDays: number;
-  heatScore: number;
-  status: string;
-  continuousMode?: boolean;
+export type WarmupItemRow = WarmupStageItemRow;
+
+export interface ComputeWarmupProgressOptions {
+  instanceName?: string;
+  dbWarmupStage?: string | null;
 }
 
 function inspectWarmupGroup(
@@ -26,12 +45,15 @@ function inspectWarmupGroup(
   assignId: (id: string) => void
 ): void {
   for (const item of items) {
-    const prog = Math.min(
-      100,
-      Math.round(
-        (Math.min(item.currentDay, item.totalDays) / item.totalDays) * 100
-      )
-    );
+    const prog =
+      item.totalDays > 0
+        ? Math.min(
+            100,
+            Math.round(
+              (Math.min(item.currentDay, item.totalDays) / item.totalDays) * 100
+            )
+          )
+        : 0;
     if (prog > state.bestProgress) state.bestProgress = prog;
     if (item.heatScore > state.bestHeat) state.bestHeat = item.heatScore;
     if (
@@ -45,17 +67,38 @@ function inspectWarmupGroup(
   }
 }
 
-export function computeWarmupProgress(
+function resolveActiveWarmupType(
+  warmupStage: WarmupStageValue,
   userCampaigns: WarmupItemRow[],
   userPools: WarmupItemRow[]
+): WarmupProgressAccumulator['activeWarmupType'] {
+  if (warmupStage === 'MATURED') return 'MATURED';
+  if (
+    userCampaigns.some((c) => c.status === 'RUNNING' || c.status === 'PAUSED')
+  ) {
+    return 'SINGLE';
+  }
+  if (userPools.some((p) => p.status === 'RUNNING' || p.status === 'PAUSED')) {
+    return 'POOL';
+  }
+  return 'NONE';
+}
+
+export function computeWarmupProgress(
+  userCampaigns: WarmupItemRow[],
+  userPools: WarmupItemRow[],
+  options?: ComputeWarmupProgressOptions
 ): WarmupProgressAccumulator {
+  const initialStage = normalizeWarmupStage(options?.dbWarmupStage);
   const result: WarmupProgressAccumulator = {
     warmupProgress: 0,
     heatScore: 0,
-    activeWarmupType: 'NONE',
+    activeWarmupType: initialStage === 'MATURED' ? 'MATURED' : 'NONE',
     warmupCampaignId: null,
     warmupPoolId: null,
-    isMatured: false,
+    isMatured: initialStage === 'MATURED',
+    warmupStage: initialStage,
+    distinctContacts: 0,
   };
 
   if (userCampaigns.length === 0 && userPools.length === 0) return result;
@@ -73,22 +116,35 @@ export function computeWarmupProgress(
     if (!result.warmupPoolId) result.warmupPoolId = id;
   });
 
-  result.warmupProgress = stats.bestProgress;
-  result.heatScore = stats.bestHeat || (stats.bestProgress >= 100 ? 100 : 0);
+  const hasCompletedPool = userPools.some(
+    (p) => p.status === 'COMPLETED' || p.currentDay >= p.totalDays
+  );
+  const hasCompletedCycle =
+    stats.hasCompletedOrContinuous || stats.bestProgress >= 100;
+  const distinctContacts = countDistinctWarmupContacts(
+    userCampaigns,
+    userPools,
+    options?.instanceName
+  );
+  const warmupStage = resolveWarmupStage({
+    dbWarmupStage: options?.dbWarmupStage,
+    bestProgress: stats.bestProgress,
+    hasCompletedCycle,
+    hasCompletedPool,
+    distinctContacts,
+  });
 
-  if (stats.hasCompletedOrContinuous || stats.bestProgress >= 100) {
-    result.isMatured = true;
-    result.activeWarmupType = 'MATURED';
-    result.warmupProgress = 100;
-  } else if (
-    userCampaigns.some((c) => c.status === 'RUNNING' || c.status === 'PAUSED')
-  ) {
-    result.activeWarmupType = 'SINGLE';
-  } else if (
-    userPools.some((p) => p.status === 'RUNNING' || p.status === 'PAUSED')
-  ) {
-    result.activeWarmupType = 'POOL';
-  }
+  result.distinctContacts = distinctContacts;
+  result.warmupStage = warmupStage;
+  result.isMatured = warmupStage === 'MATURED';
+  result.activeWarmupType = resolveActiveWarmupType(
+    warmupStage,
+    userCampaigns,
+    userPools
+  );
+  result.warmupProgress =
+    result.isMatured || hasCompletedCycle ? 100 : stats.bestProgress;
+  result.heatScore = stats.bestHeat || (result.warmupProgress >= 100 ? 100 : 0);
 
   return result;
 }

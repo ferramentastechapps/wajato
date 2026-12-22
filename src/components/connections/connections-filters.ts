@@ -38,12 +38,23 @@ export const DEFAULT_CONNECTIONS_FILTERS: ConnectionsFilterState = {
 
 /** Returns whether an instance has completed warmup maturation. */
 export function isInstanceMatured(inst: Instance): boolean {
+  if (inst.warmupStage === 'EXPANSION') return false;
   return (
     Boolean(inst.isMatured) ||
     inst.activeWarmupType === 'MATURED' ||
     inst.activeWarmupType === 'WARMED' ||
     inst.warmupStage === 'MATURED' ||
     (inst.warmupProgress ?? 0) >= 100
+  );
+}
+
+/** Returns whether an instance is cold (never started warmup). */
+export function isInstanceCold(inst: Instance): boolean {
+  return (
+    !isInstanceMatured(inst) &&
+    (inst.warmupStage ?? 'FOUNDATION') === 'FOUNDATION' &&
+    inst.activeWarmupType === 'NONE' &&
+    getEffectiveWarmupPct(inst) === 0
   );
 }
 
@@ -80,10 +91,7 @@ const PHASE_MATCHERS: Record<
   Exclude<PhaseFilter, 'ALL'>,
   (inst: Instance) => boolean
 > = {
-  COLD: (inst) =>
-    !isInstanceMatured(inst) &&
-    inst.activeWarmupType === 'NONE' &&
-    getEffectiveWarmupPct(inst) === 0,
+  COLD: (inst) => isInstanceCold(inst),
   WARMING: (inst) =>
     !isInstanceMatured(inst) &&
     (inst.activeWarmupType === 'SINGLE' ||
@@ -91,6 +99,7 @@ const PHASE_MATCHERS: Record<
       getEffectiveWarmupPct(inst) > 0),
   FOUNDATION: (inst) =>
     !isInstanceMatured(inst) &&
+    !isInstanceCold(inst) &&
     (inst.warmupStage ?? 'FOUNDATION') === 'FOUNDATION',
   EXPANSION: (inst) =>
     !isInstanceMatured(inst) && inst.warmupStage === 'EXPANSION',

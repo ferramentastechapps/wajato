@@ -126,6 +126,40 @@ describe('connections-filters', () => {
       phase: 'MATURED',
     });
     expect(matured.map((i) => i.name)).toEqual(['michelle']);
+
+    const foundation = filterAndSortInstances(SAMPLE_INSTANCES, {
+      ...DEFAULT_CONNECTIONS_FILTERS,
+      phase: 'FOUNDATION',
+    });
+    expect(foundation.map((i) => i.name)).toEqual(['bruno']);
+  });
+
+  it('mantém chip em Fase 2: Expansão mesmo com progresso 70% ou 100% sem maturação final', () => {
+    const expansionAt70 = makeInstance({
+      id: '5',
+      name: 'chip70',
+      warmupProgress: 70,
+      activeWarmupType: 'SINGLE',
+      warmupStage: 'EXPANSION',
+      isMatured: false,
+    });
+    const expansionAt100 = makeInstance({
+      id: '6',
+      name: 'chip100exp',
+      warmupProgress: 100,
+      activeWarmupType: 'SINGLE',
+      warmupStage: 'EXPANSION',
+      isMatured: false,
+    });
+
+    expect(isInstanceMatured(expansionAt70)).toBe(false);
+    expect(isInstanceMatured(expansionAt100)).toBe(false);
+
+    const filtered = filterAndSortInstances([expansionAt70, expansionAt100], {
+      ...DEFAULT_CONNECTIONS_FILTERS,
+      phase: 'EXPANSION',
+    });
+    expect(filtered.map((i) => i.name)).toEqual(['chip70', 'chip100exp']);
   });
 
   it('filters by activation states and respects optimistic overrides', () => {
@@ -210,7 +244,7 @@ describe('connections-filters', () => {
       ALL: 4,
       COLD: 1,
       WARMING: 2,
-      FOUNDATION: 2,
+      FOUNDATION: 1,
       EXPANSION: 1,
       MATURED: 1,
     });

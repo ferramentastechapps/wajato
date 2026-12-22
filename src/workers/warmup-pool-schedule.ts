@@ -15,6 +15,7 @@ import {
   acquireInstanceSlot,
   isInstanceWithinHourlyLimit,
 } from '../lib/warmup-rate-limiter';
+import { syncChipsWarmupStageInDb } from '../lib/whatsapp/warmup-stage-sync';
 
 async function promoteCompletedPoolChips(
   instanceNames: string[]
@@ -22,7 +23,7 @@ async function promoteCompletedPoolChips(
   try {
     await prisma.whatsAppInstance.updateMany({
       where: { name: { in: instanceNames } },
-      data: { allowCampaigns: true },
+      data: { warmupStage: 'MATURED', allowCampaigns: true },
     });
   } catch (promoErr: unknown) {
     logger.warn('[Warmup Pool Worker] Erro ao auto-promover chips do pool:', {
@@ -78,7 +79,7 @@ export async function advancePoolCalendarDayIfNeeded(
     successRate
   );
 
-  return prisma.warmupPool.update({
+  const updatedPool = await prisma.warmupPool.update({
     where: { id: poolId },
     data: {
       currentDay: newCurrentDay,
@@ -88,6 +89,9 @@ export async function advancePoolCalendarDayIfNeeded(
       status: newStatus,
     },
   });
+
+  await syncChipsWarmupStageInDb(updatedPool.instanceNames);
+  return updatedPool;
 }
 
 async function isPoolBlockedByScheduleOrQuota(params: {

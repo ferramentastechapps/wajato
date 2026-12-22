@@ -10,6 +10,7 @@ import {
 import {
   buildProtectionSummary,
   computeWarmupProgress,
+  isStageUpgrade,
 } from './instances-protection';
 
 export interface EvolutionApiInstanceLike {
@@ -245,7 +246,31 @@ export async function syncAndEnrichInstance(
     getChipLastUsedAt(dbInst.name).catch(() => 0),
   ]);
 
-  const warmup = computeWarmupProgress(userCampaigns, userPools);
+  const warmup = computeWarmupProgress(userCampaigns, userPools, {
+    instanceName: dbInst.name,
+    dbWarmupStage: dbInst.warmupStage,
+  });
+
+  let allowCampaigns = dbInst.allowCampaigns;
+  if (isStageUpgrade(dbInst.warmupStage, warmup.warmupStage)) {
+    const promotedToMatured = warmup.warmupStage === 'MATURED';
+    if (promotedToMatured) allowCampaigns = true;
+    await prisma.whatsAppInstance
+      .update({
+        where: { id: dbInst.id },
+        data: {
+          warmupStage: warmup.warmupStage,
+          ...(promotedToMatured ? { allowCampaigns: true } : {}),
+        },
+      })
+      .catch((err: unknown) => {
+        logger.warn('[Instances Sync] Falha ao sincronizar warmupStage:', {
+          name: dbInst.name,
+          error: err instanceof Error ? err.message : undefined,
+        });
+      });
+  }
+
   const dailyMsgCount = Math.max(dbInst.dailyMsgCount, redisDailyCount);
   const hourlyMsgCount = redisHourlyCount;
   const warmupLastAt = lastLog?.createdAt
@@ -298,12 +323,12 @@ export async function syncAndEnrichInstance(
     unrepliedMsgCount: dbInst.unrepliedMsgCount,
     maxUnrepliedLimit: dbInst.maxUnrepliedLimit,
     unrepliedBlockEnabled: dbInst.unrepliedBlockEnabled,
-    allowCampaigns: dbInst.allowCampaigns,
+    allowCampaigns,
     isOfficial: dbInst.isOfficial ?? false,
     autoWarmup: dbInst.autoWarmup ?? false,
     companyId: dbInst.companyId ?? null,
     maxDailyLimit: dbInst.maxDailyLimit ?? 200,
     dailyLimitToday: dbInst.dailyLimitToday ?? 200,
-    warmupStage: dbInst.warmupStage ?? 'FOUNDATION',
+    warmupStage: warmup.warmupStage,
   };
 }

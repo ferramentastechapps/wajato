@@ -3,7 +3,9 @@ import type { WhatsAppInstance } from '@prisma/client';
 
 const mocks = vi.hoisted(() => ({
   fetchUserAvatar: vi.fn(),
-  updateInstance: vi.fn(),
+  updateInstance: vi.fn().mockResolvedValue({}),
+  findCampaigns: vi.fn().mockResolvedValue([]),
+  findPools: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/lib/evolution', () => ({
@@ -19,8 +21,8 @@ vi.mock('@/lib/prisma', () => ({
       create: vi.fn(),
       update: mocks.updateInstance,
     },
-    warmupCampaign: { findMany: vi.fn().mockResolvedValue([]) },
-    warmupPool: { findMany: vi.fn().mockResolvedValue([]) },
+    warmupCampaign: { findMany: mocks.findCampaigns },
+    warmupPool: { findMany: mocks.findPools },
     warmupLog: { findFirst: vi.fn().mockResolvedValue(null) },
   },
 }));
@@ -152,5 +154,49 @@ describe('syncAndEnrichInstance avatar sync', () => {
 
     expect(result.profilePicUrl).toBeNull();
     expect(mocks.fetchUserAvatar).not.toHaveBeenCalled();
+  });
+
+  it('promove warmupStage para EXPANSION no banco e na resposta quando chip está com 70%', async () => {
+    mocks.fetchUserAvatar.mockResolvedValueOnce(
+      'https://pps.whatsapp.net/alanjota.jpg'
+    );
+    mocks.findCampaigns.mockResolvedValueOnce([
+      {
+        id: 'camp-1',
+        sourceInstance: 'alanjota',
+        targetInstance: null,
+        targetPhone: '5511988882222',
+        targetPhones: '5511988882222',
+        currentDay: 21,
+        totalDays: 30,
+        heatScore: 79,
+        status: 'RUNNING',
+        continuousMode: true,
+        restPeriodUntil: null,
+      },
+    ]);
+
+    const dbInst = makeDbInstance({
+      profilePicUrl: 'https://pps.whatsapp.net/alanjota.jpg',
+      warmupStage: 'FOUNDATION',
+    });
+
+    const result = await syncAndEnrichInstance(dbInst, [
+      {
+        name: 'alanjota',
+        connectionStatus: 'open',
+        ownerJid: '5516982099178:13@s.whatsapp.net',
+        profileName: 'alanjota',
+        profilePicUrl: 'https://pps.whatsapp.net/alanjota.jpg',
+      },
+    ]);
+
+    expect(result.warmupProgress).toBe(70);
+    expect(result.warmupStage).toBe('EXPANSION');
+    expect(result.isMatured).toBe(false);
+    expect(mocks.updateInstance).toHaveBeenCalledWith({
+      where: { id: 'inst-1' },
+      data: { warmupStage: 'EXPANSION' },
+    });
   });
 });

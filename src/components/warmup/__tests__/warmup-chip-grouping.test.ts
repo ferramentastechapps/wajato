@@ -157,4 +157,21 @@ describe('buildChipGroupSummary', () => {
     expect(metrics.realChipHeat).toBe(71);
     expect(metrics.currentStage).toBe('FOUNDATION');
   });
+
+  it('promove chip com 70% de progresso para Fase 2: Expansão e conta múltiplos telefones', () => {
+    const at70 = makeCampaign({
+      id: 'c-70',
+      sourceInstance: 'alanjota',
+      targetPhone: '5511988882222',
+      targetPhones: '5511988882222,5511977773333',
+      currentDay: 21,
+      totalDays: 30,
+      heatScore: 79,
+    });
+
+    const metrics = computeChipStageMetrics([at70], INSTANCES[0]);
+    expect(metrics.currentStage).toBe('EXPANSION');
+    expect(metrics.distinctContacts).toBe(2);
+    expect(metrics.realChipHeat).toBe(83);
+  });
 });

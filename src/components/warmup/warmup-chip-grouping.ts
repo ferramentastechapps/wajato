@@ -1,4 +1,8 @@
 import { matchBrazilianPhoneLoose } from '@/lib/chat-phone';
+import {
+  EXPANSION_PROGRESS_THRESHOLD,
+  normalizeWarmupStage,
+} from '@/lib/whatsapp/instances-protection';
 import type { WarmupCampaign, WhatsAppInst } from './warmup-page-types';
 
 export interface ChipConversationRow {
@@ -182,15 +186,23 @@ export interface ChipStageMetrics {
 function resolveStage(
   inst: WhatsAppInst | undefined,
   hasCompletedFoundation: boolean,
+  bestProgress: number,
   distinctContacts: number
 ): 'FOUNDATION' | 'EXPANSION' | 'MATURED' {
+  const dbStage = inst?.warmupStage
+    ? normalizeWarmupStage(inst.warmupStage)
+    : undefined;
   if (
-    inst?.warmupStage === 'MATURED' ||
+    dbStage === 'MATURED' ||
     (hasCompletedFoundation && distinctContacts >= 2)
   ) {
     return 'MATURED';
   }
-  if (inst?.warmupStage === 'EXPANSION' || hasCompletedFoundation) {
+  if (
+    dbStage === 'EXPANSION' ||
+    hasCompletedFoundation ||
+    bestProgress >= EXPANSION_PROGRESS_THRESHOLD
+  ) {
     return 'EXPANSION';
   }
   return 'FOUNDATION';
@@ -234,10 +246,21 @@ export function computeChipStageMetrics(
   const hasCompletedFoundation = ownCampaigns.some(
     (c) => c.currentDay >= c.totalDays
   );
-  const distinctContacts = new Set(ownCampaigns.map((c) => c.targetPhone)).size;
+  const bestProgress = ownCampaigns.reduce((max, c) => {
+    if (!c.totalDays) return max;
+    const pct = Math.min(
+      100,
+      Math.round((Math.min(c.currentDay, c.totalDays) / c.totalDays) * 100)
+    );
+    return Math.max(max, pct);
+  }, 0);
+  const distinctContacts = new Set(
+    ownCampaigns.flatMap((c) => extractTargetTokens(c))
+  ).size;
   const currentStage = resolveStage(
     inst,
     hasCompletedFoundation,
+    bestProgress,
     distinctContacts
   );
 

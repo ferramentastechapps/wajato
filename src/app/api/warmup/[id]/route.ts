@@ -10,6 +10,7 @@ import {
   queueWarmupMessage,
 } from '@/lib/warmup-queue';
 import { allocateDailyQuota } from '@/lib/warmup-schedule';
+import { syncChipsWarmupStageInDb } from '@/lib/whatsapp/warmup-stage-sync';
 
 type Params = { params: Promise<{ id: string }> };
 type CampaignRecord = NonNullable<
@@ -79,6 +80,11 @@ async function handleResumeCampaign(
     15000,
     10000
   );
+
+  await syncChipsWarmupStageInDb([
+    updated.sourceInstance,
+    updated.targetInstance,
+  ]);
 
   return NextResponse.json({
     success: true,
@@ -313,6 +319,11 @@ export async function PUT(req: Request, { params }: Params) {
       id,
       buildCampaignPutUpdate(body, campaign)
     );
+
+    await syncChipsWarmupStageInDb([
+      updated.sourceInstance,
+      updated.targetInstance,
+    ]);
 
     if (updated.status === 'RUNNING') {
       await cancelCampaignWarmupJobs(id);

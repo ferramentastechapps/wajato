@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { AlertTriangle, Flame } from 'lucide-react';
+import { isInstanceMatured } from './connections-filters';
 import type { CompanyOption, Instance } from './connections-types';
 
 function ChipToggleCard({
@@ -132,7 +133,7 @@ export function InstanceTogglesSection({
   onUpdateCompany: (companyId: string) => void;
 }) {
   const canDispatch = allowCampaignsOverride ?? inst.allowCampaigns ?? false;
-  const isWarm = inst.isMatured || (inst.warmupProgress ?? 0) >= 100;
+  const isWarm = isInstanceMatured(inst);
   const isOfficial = isOfficialOverride ?? inst.isOfficial ?? false;
   const autoWarmup = autoWarmupOverride ?? inst.autoWarmup ?? false;
   const chipAlerts = inst.alerts || [];

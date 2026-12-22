@@ -3,7 +3,19 @@
 import React, { useState } from 'react';
 import { Activity, Clock, Flame, Globe, Snowflake } from 'lucide-react';
 import type { Instance } from './connections-types';
-import { isInstanceMatured } from './connections-filters';
+import {
+  getEffectiveWarmupPct,
+  isInstanceMatured,
+} from './connections-filters';
+
+function getWarmupPhaseLabel(inst: Instance, matured: boolean): string {
+  if (matured) return '🛡️ Fase 3: Maturado';
+  if (inst.warmupStage === 'EXPANSION') return '🚀 Fase 2: Expansão';
+  if (inst.activeWarmupType !== 'NONE' || getEffectiveWarmupPct(inst) > 0) {
+    return '🌱 Fase 1: Fundação';
+  }
+  return 'Sem ciclo ativo';
+}
 
 export function InstanceMetricCards({
   inst,
@@ -232,6 +244,9 @@ export function InstanceMetricCards({
               : inst.activeWarmupType === 'POOL'
                 ? '👥 Pool Ativo'
                 : '🧊 Chip Frio'}
+        </div>
+        <div style={{ color: 'rgba(255,255,255,0.45)', marginTop: 1 }}>
+          {getWarmupPhaseLabel(inst, matured)}
         </div>
       </div>
 

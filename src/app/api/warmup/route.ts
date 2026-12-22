@@ -8,6 +8,7 @@ import {
 } from '@/lib/repositories/warmup-repository';
 import { queueWarmupMessage } from '@/lib/warmup-queue';
 import { allocateDailyQuota, getRampUpTarget } from '@/lib/warmup-schedule';
+import { syncChipsWarmupStageInDb } from '@/lib/whatsapp/warmup-stage-sync';
 
 interface CreateWarmupBody {
   name?: string;
@@ -217,6 +218,7 @@ async function createAndQueueCampaignBatch(
     });
     if (!firstCampaign) firstCampaign = campaign;
   }
+  await syncChipsWarmupStageInDb([sourceInstance, body.targetInstance]);
   return firstCampaign;
 }
 
