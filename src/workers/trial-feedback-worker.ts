@@ -22,7 +22,10 @@ const trialFeedbackWorker = new Worker<TrialFeedbackJobData>(
     );
 
     if (outcome.status === 'outside_window') {
-      const nextSlotMs = await reserveNextTrialFeedbackSlotMs(new Date());
+      const anchorDate = outcome.nextAllowedAtMs
+        ? new Date(outcome.nextAllowedAtMs)
+        : new Date();
+      const nextSlotMs = await reserveNextTrialFeedbackSlotMs(anchorDate);
       logger.info(
         '[TrialFeedbackWorker] Fora da janela 18h-20h BRT — reagendando para próximo horário permitido',
         {

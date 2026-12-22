@@ -73,6 +73,7 @@ describe('Caminhos que disparam notifyCineonSubscriptionActivated', () => {
       id: 'sub-created-active',
       phone: '5511999990001',
       status: 'active',
+      contact: { referralCode: 'ABC123' },
     } as never);
 
     await createSubscriptionRecord({
@@ -90,6 +91,7 @@ describe('Caminhos que disparam notifyCineonSubscriptionActivated', () => {
     expect(notifyCineonSubscriptionActivated).toHaveBeenCalledWith({
       subscriptionId: 'sub-created-active',
       phone: '5511999990001',
+      referralCode: 'ABC123',
     });
 
     vi.clearAllMocks();
@@ -185,6 +187,7 @@ describe('Caminhos que disparam notifyCineonSubscriptionActivated', () => {
     expect(notifyCineonSubscriptionActivated).toHaveBeenCalledWith({
       subscriptionId: 'sub-receipt-new',
       phone: '5511999990005',
+      referralCode: null,
     });
 
     vi.clearAllMocks();
@@ -210,6 +213,7 @@ describe('Caminhos que disparam notifyCineonSubscriptionActivated', () => {
     expect(notifyCineonSubscriptionActivated).toHaveBeenCalledWith({
       subscriptionId: 'sub-receipt-trial',
       phone: '5511999990006',
+      referralCode: null,
     });
   });
 

@@ -25,6 +25,42 @@ export function getBrtHour(date: Date): number {
 }
 
 /**
+ * Retorna a data no fuso de Brasília no formato YYYY-MM-DD.
+ */
+export function getBrtDateKey(date: Date): string {
+  const brt = toBrazilWallClock(date);
+  const year = brt.getUTCFullYear();
+  const month = String(brt.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(brt.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Retorna o timestamp (UTC ms) mínimo em que o feedback pós-teste pode ser enviado:
+ * - Se o teste encerrou antes das 18h BRT: no mesmo dia, a partir das 18h BRT (respeitando 30min pós-expiração).
+ * - Se o teste encerrou a partir das 18h BRT: no dia seguinte, a partir das 18h BRT.
+ */
+export function getEarliestTrialFeedbackTimeMs(expiresAt: Date): number {
+  const brt = toBrazilWallClock(expiresAt);
+  const addDays = brt.getUTCHours() >= TRIAL_FEEDBACK_START_HOUR ? 1 : 0;
+  const windowStartMs =
+    Date.UTC(
+      brt.getUTCFullYear(),
+      brt.getUTCMonth(),
+      brt.getUTCDate() + addDays,
+      TRIAL_FEEDBACK_START_HOUR,
+      0,
+      0,
+      0
+    ) + BRAZIL_OFFSET_MS;
+
+  return Math.max(
+    windowStartMs,
+    expiresAt.getTime() + TRIAL_FEEDBACK_MIN_POST_EXPIRY_MS
+  );
+}
+
+/**
  * Retorna true quando o horário em Brasília está entre 18:00 e 19:59:59.
  */
 export function isWithinTrialFeedbackWindow(date: Date): boolean {

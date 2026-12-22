@@ -269,6 +269,7 @@ async function findSubscriptionForRenewal(
         companyId: true,
         optOut: true,
         preferredInstanceName: true,
+        referralCode: true,
       },
     },
   };
@@ -337,6 +338,7 @@ export async function recordPaidRenewal(
       void notifyCineonSubscriptionActivated({
         subscriptionId: existing.id,
         phone: existing.phone,
+        referralCode: existing.contact?.referralCode,
       });
     }
 

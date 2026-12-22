@@ -41,6 +41,7 @@ import {
   advanceContactCrmStage,
   getDefaultNewLeadStageId,
 } from '@/lib/crm-pipeline';
+import { extractReferralCode } from '@/lib/referral-code';
 
 /**
  * Normaliza um número de telefone removendo DDI duplicado, + e espaços.
@@ -609,6 +610,9 @@ export async function POST(request: Request) {
 
               const validName =
                 pushName && !pushName.includes('@') ? pushName.trim() : null;
+              const extractedReferralCode = isLocalSender
+                ? null
+                : extractReferralCode(messageText);
               const phoneCandidates = getPhoneCandidates(phone);
               const contact =
                 (await prisma.contact.findUnique({ where: { phone } })) ||
@@ -627,6 +631,9 @@ export async function POST(request: Request) {
                       name: validName,
                       companyId: assignedCompanyId,
                       preferredInstanceName: instanceName || null,
+                      ...(extractedReferralCode
+                        ? { referralCode: extractedReferralCode }
+                        : {}),
                       stageId: defaultStageId,
                       tags: ['inbound', 'whatsapp'],
                     },
@@ -640,6 +647,7 @@ export async function POST(request: Request) {
                   name?: string;
                   companyId?: string;
                   preferredInstanceName?: string;
+                  referralCode?: string;
                 } = {};
                 if (!contact.name && validName) {
                   dataToUpdate.name = validName;
@@ -653,6 +661,12 @@ export async function POST(request: Request) {
                   contact.preferredInstanceName !== instanceName
                 ) {
                   dataToUpdate.preferredInstanceName = instanceName;
+                }
+                if (
+                  extractedReferralCode &&
+                  contact.referralCode !== extractedReferralCode
+                ) {
+                  dataToUpdate.referralCode = extractedReferralCode;
                 }
                 if (Object.keys(dataToUpdate).length > 0) {
                   await prisma.contact.update({

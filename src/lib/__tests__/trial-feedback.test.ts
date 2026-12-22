@@ -6,6 +6,7 @@ import {
 import {
   computeNextFeedbackSlotTimestamp,
   getBrtHour,
+  getEarliestTrialFeedbackTimeMs,
   getNextFeedbackWindowStartMs,
   isWithinTrialFeedbackWindow,
 } from '../trial-feedback-schedule';
@@ -140,6 +141,28 @@ describe('trial-feedback message and BRT 18h-20h schedule', () => {
       new Date('2026-12-19T21:00:00.000Z').getTime() + 10_000
     );
   });
+
+  it('regra de expiração: antes das 18h BRT -> mesmo dia; a partir das 18h BRT -> dia seguinte', () => {
+    // Encerrou às 15:00 BRT -> mesmo dia 18:00 BRT
+    expect(
+      getEarliestTrialFeedbackTimeMs(new Date('2026-12-18T18:00:00.000Z'))
+    ).toBe(new Date('2026-12-18T21:00:00.000Z').getTime());
+
+    // Encerrou às 17:45 BRT -> mesmo dia 18:15 BRT (30min pós-expiração)
+    expect(
+      getEarliestTrialFeedbackTimeMs(new Date('2026-12-18T20:45:00.000Z'))
+    ).toBe(new Date('2026-12-18T21:15:00.000Z').getTime());
+
+    // Encerrou às 18:05 BRT -> dia seguinte 18:00 BRT
+    expect(
+      getEarliestTrialFeedbackTimeMs(new Date('2026-12-18T21:05:00.000Z'))
+    ).toBe(new Date('2026-12-19T21:00:00.000Z').getTime());
+
+    // Encerrou às 22:30 BRT -> dia seguinte 18:00 BRT
+    expect(
+      getEarliestTrialFeedbackTimeMs(new Date('2026-12-19T01:30:00.000Z'))
+    ).toBe(new Date('2026-12-19T21:00:00.000Z').getTime());
+  });
 });
 
 describe('enqueuePendingTrialFeedbacks e processTrialFeedbackSubscription', () => {
@@ -215,13 +238,45 @@ describe('enqueuePendingTrialFeedbacks e processTrialFeedbackSubscription', () =
     expect(queueTrialFeedbackJob).toHaveBeenCalledTimes(1);
     expect(queueTrialFeedbackJob).toHaveBeenCalledWith(
       { subscriptionId: 'sub-ok-1', phone: '5516999991111' },
-      INSIDE_WINDOW
+      INSIDE_WINDOW,
+      new Date(INSIDE_WINDOW.getTime() - 2 * 60 * 60_000)
     );
   });
 
   it('retorna outside_window fora de 18h-20h BRT e não envia mensagem', async () => {
     const res = await processTrialFeedbackSubscription('sub-1', OUTSIDE_WINDOW);
     expect(res).toEqual({ status: 'outside_window' });
+    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('reagenda para o próximo dia quando o teste encerrou após 18h BRT do mesmo dia', async () => {
+    const expiredAt1805Brt = new Date('2026-12-18T21:05:00.000Z'); // 18:05 BRT
+    const now1840Brt = new Date('2026-12-18T21:40:00.000Z'); // 18:40 BRT
+    vi.mocked(prisma.subscription.findUnique).mockResolvedValue({
+      id: 'sub-after-18',
+      phone: '5516999997777',
+      status: 'trial',
+      feedbackSentAt: null,
+      createdAt: new Date('2026-12-18T17:05:00.000Z'),
+      expiresAt: expiredAt1805Brt,
+      contact: {
+        id: 'c7',
+        phone: '5516999997777',
+        companyId: 'comp-1',
+        optOut: false,
+        preferredInstanceName: 'chip-a',
+      },
+    } as never);
+
+    const res = await processTrialFeedbackSubscription(
+      'sub-after-18',
+      now1840Brt
+    );
+
+    expect(res).toEqual({
+      status: 'outside_window',
+      nextAllowedAtMs: new Date('2026-12-19T21:00:00.000Z').getTime(),
+    });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
   });
 

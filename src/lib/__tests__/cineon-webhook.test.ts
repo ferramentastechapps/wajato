@@ -89,6 +89,36 @@ describe('notifyCineonSubscriptionActivated', () => {
     expect(infoSpy).toHaveBeenCalled();
   });
 
+  it('inclui referralCode no payload quando fornecido e omite quando ausente', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('OK', { status: 200 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    vi.spyOn(logger, 'info').mockImplementation(() => {});
+
+    const ok = await notifyCineonSubscriptionActivated(
+      {
+        subscriptionId: 'sub-ref',
+        phone: '16999990000',
+        referralCode: 'ABC123',
+      },
+      { retryDelayMs: 0 }
+    );
+
+    expect(ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://cineon.ftech-apps.com.br/api/webhooks/wajato-subscription',
+      expect.objectContaining({
+        body: JSON.stringify({
+          phone: '5516999990000',
+          status: 'active',
+          subscriptionId: 'sub-ref',
+          referralCode: 'ABC123',
+        }),
+      })
+    );
+  });
+
   it('registra falha e tenta novamente 1x quando a primeira tentativa falha', async () => {
     const fetchMock = vi
       .fn()

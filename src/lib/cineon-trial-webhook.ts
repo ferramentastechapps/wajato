@@ -106,12 +106,13 @@ async function upsertSiteTrialContact(params: {
   candidates: string[];
   app?: string | null;
   source?: string | null;
+  referralCode?: string | null;
   notes: string;
   companyId: string | null;
 }) {
   const existing = await prisma.contact.findFirst({
     where: { phone: { in: params.candidates } },
-    select: { id: true, tags: true, companyId: true },
+    select: { id: true, tags: true, companyId: true, referralCode: true },
   });
 
   const mergedTags = buildSiteTrialTags({
@@ -119,6 +120,7 @@ async function upsertSiteTrialContact(params: {
     app: params.app,
     source: params.source,
   });
+  const cleanReferral = params.referralCode?.trim() || null;
 
   if (existing) {
     return prisma.contact.update({
@@ -128,6 +130,9 @@ async function upsertSiteTrialContact(params: {
         notes: params.notes,
         ...(!existing.companyId && params.companyId
           ? { companyId: params.companyId }
+          : {}),
+        ...(cleanReferral && existing.referralCode !== cleanReferral
+          ? { referralCode: cleanReferral }
           : {}),
       },
       select: { id: true, phone: true },
@@ -140,6 +145,7 @@ async function upsertSiteTrialContact(params: {
       tags: mergedTags,
       notes: params.notes,
       companyId: params.companyId,
+      ...(cleanReferral ? { referralCode: cleanReferral } : {}),
     },
     select: { id: true, phone: true },
   });
@@ -216,6 +222,7 @@ export async function registerCineonSiteTrial(
     candidates,
     app: input.app,
     source: input.source,
+    referralCode: input.referralCode,
     notes,
     companyId,
   });

@@ -1,5 +1,6 @@
 import { logger } from '@/lib/logger';
 import { prisma } from '@/lib/prisma';
+import { extractReferralCode } from '@/lib/referral-code';
 import { handleOutgoingManualPauseFromWebhook } from '@/lib/chatbot-pause';
 import { extractMessageText } from '@/lib/webhook/jid-phone';
 import {
@@ -112,12 +113,14 @@ export async function upsertInboundContact(params: {
   phone: string;
   pushName: string | null;
   instanceName: string;
+  messageText?: string;
 }): Promise<void> {
-  const { phone, pushName, instanceName } = params;
+  const { phone, pushName, instanceName, messageText } = params;
   try {
     const assignedCompanyId = await resolveAssignedCompanyId(instanceName);
     const validName =
       pushName && !pushName.includes('@') ? pushName.trim() : null;
+    const extractedReferralCode = extractReferralCode(messageText);
     const contact = await prisma.contact.findUnique({ where: { phone } });
 
     if (!contact) {
@@ -127,6 +130,9 @@ export async function upsertInboundContact(params: {
           name: validName,
           companyId: assignedCompanyId,
           preferredInstanceName: instanceName || null,
+          ...(extractedReferralCode
+            ? { referralCode: extractedReferralCode }
+            : {}),
           tags: ['inbound', 'whatsapp'],
         },
       });
@@ -140,6 +146,7 @@ export async function upsertInboundContact(params: {
       name?: string;
       companyId?: string;
       preferredInstanceName?: string;
+      referralCode?: string;
     } = {};
     if (!contact.name && validName) dataToUpdate.name = validName;
     if (!contact.companyId && assignedCompanyId) {
@@ -147,6 +154,12 @@ export async function upsertInboundContact(params: {
     }
     if (instanceName && contact.preferredInstanceName !== instanceName) {
       dataToUpdate.preferredInstanceName = instanceName;
+    }
+    if (
+      extractedReferralCode &&
+      contact.referralCode !== extractedReferralCode
+    ) {
+      dataToUpdate.referralCode = extractedReferralCode;
     }
     if (Object.keys(dataToUpdate).length > 0) {
       await prisma.contact.update({

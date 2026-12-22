@@ -7,6 +7,7 @@ export interface CineonActivationPayload {
   phone: string;
   status: 'active';
   subscriptionId: string;
+  referralCode?: string;
 }
 
 export interface NotifyCineonOptions {
@@ -86,6 +87,7 @@ async function sendWithSingleRetry(
     logger.info('[CineON Webhook] Assinatura ativa notificada com sucesso', {
       subscriptionId: payload.subscriptionId,
       phone: payload.phone,
+      referralCode: payload.referralCode ?? null,
       statusCode: first.status,
     });
     return true;
@@ -96,6 +98,7 @@ async function sendWithSingleRetry(
     {
       subscriptionId: payload.subscriptionId,
       phone: payload.phone,
+      referralCode: payload.referralCode ?? null,
       statusCode: first.status,
       error: first.error,
       retryDelayMs,
@@ -111,6 +114,7 @@ async function sendWithSingleRetry(
       {
         subscriptionId: payload.subscriptionId,
         phone: payload.phone,
+        referralCode: payload.referralCode ?? null,
         statusCode: retry.status,
       }
     );
@@ -122,6 +126,7 @@ async function sendWithSingleRetry(
     {
       subscriptionId: payload.subscriptionId,
       phone: payload.phone,
+      referralCode: payload.referralCode ?? null,
       statusCode: retry.status,
       error: retry.error,
     }
@@ -138,6 +143,7 @@ export async function notifyCineonSubscriptionActivated(
   params: {
     subscriptionId: string;
     phone: string;
+    referralCode?: string | null;
   },
   options?: NotifyCineonOptions
 ): Promise<boolean> {
@@ -164,6 +170,7 @@ export async function notifyCineonSubscriptionActivated(
     return false;
   }
 
+  const cleanReferralCode = params.referralCode?.trim();
   const retryDelayMs = options?.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   return sendWithSingleRetry(
     url,
@@ -172,6 +179,7 @@ export async function notifyCineonSubscriptionActivated(
       phone: normalizedPhone,
       status: 'active',
       subscriptionId: params.subscriptionId,
+      ...(cleanReferralCode ? { referralCode: cleanReferralCode } : {}),
     },
     retryDelayMs
   );

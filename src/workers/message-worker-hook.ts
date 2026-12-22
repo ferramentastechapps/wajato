@@ -14,10 +14,6 @@ import {
   scheduleNextInCampaign,
 } from './message-worker-status';
 
-function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /**
  * Valida se o número possui WhatsApp ativo antes de qualquer disparo; caso contrário,
  * marca opt-out/'sem-whatsapp' e agenda o próximo contato em 2s.
@@ -83,22 +79,13 @@ export async function handlePreflightWhatsAppCheck(params: {
     await scheduleNextInCampaign(campaignId, 2000);
     return true;
   } catch (checkErr: unknown) {
+    const error =
+      checkErr instanceof Error ? checkErr.message : String(checkErr);
     logger.warn(
-      '[Pre-flight Check] Verificação indisponível; envio bloqueado e campanha pausada:',
-      { error: errMsg(checkErr), campaignId, messageLogId }
+      '[Pre-flight Check] Falha técnica na verificação; prosseguindo com o envio:',
+      { error, campaignId, messageLogId }
     );
-    await prisma.messageLog.update({
-      where: { id: messageLogId },
-      data: {
-        status: 'FAILED',
-        error: 'Verificação pré-envio indisponível; mensagem não enviada',
-      },
-    });
-    await prisma.campaign.update({
-      where: { id: campaignId },
-      data: { status: 'PAUSED' },
-    });
-    return true;
+    return false;
   }
 }
 

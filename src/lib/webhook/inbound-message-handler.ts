@@ -118,7 +118,7 @@ async function dispatchVerifiedInboundMessage(params: {
   }
 
   if ((isDirectMessage || isLidMessage) && phone) {
-    await upsertInboundContact({ phone, pushName, instanceName });
+    await upsertInboundContact({ phone, pushName, instanceName, messageText });
     if (!flags.isFromMe && messageText) {
       await notifyNewInboundMessage({
         instanceName: instanceName || 'unknown',

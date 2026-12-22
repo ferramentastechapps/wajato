@@ -11,6 +11,7 @@ import { queueTrialFeedbackJob } from './trial-feedback-queue';
 import {
   TRIAL_FEEDBACK_LOOKBACK_MS,
   TRIAL_FEEDBACK_MIN_POST_EXPIRY_MS,
+  getEarliestTrialFeedbackTimeMs,
   isWithinTrialFeedbackWindow,
 } from './trial-feedback-schedule';
 
@@ -33,6 +34,7 @@ export interface TrialFeedbackEnqueueResult {
 export interface TrialFeedbackProcessResult {
   status: 'sent' | 'skipped' | 'outside_window';
   instanceName?: string;
+  nextAllowedAtMs?: number;
 }
 
 interface BlockingSets {
@@ -178,7 +180,8 @@ export async function enqueuePendingTrialFeedbacks(
       }
       const queued = await queueTrialFeedbackJob(
         { subscriptionId: row.id, phone: target.phone },
-        now
+        now,
+        row.expiresAt
       );
       if (queued.queued) result.enqueued++;
     }
@@ -316,6 +319,11 @@ export async function processTrialFeedbackSubscription(
   const phone = getEligibleTrialPhone(sub, now);
   if (!sub || !phone) {
     return { status: 'skipped' };
+  }
+
+  const earliestMs = getEarliestTrialFeedbackTimeMs(sub.expiresAt);
+  if (now.getTime() < earliestMs) {
+    return { status: 'outside_window', nextAllowedAtMs: earliestMs };
   }
 
   const phoneCandidates = buildPhoneKeyCandidates(phone);

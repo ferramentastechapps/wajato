@@ -143,6 +143,7 @@ describe('POST /api/webhooks/cineon-trial', () => {
         tags: ['teste-gerado', 'app-zuxo', 'origem-site'],
         notes: 'Login Painel Plus: 687762189',
         companyId: 'company-cineon-id',
+        referralCode: 'REF10',
       },
       select: { id: true, phone: true },
     });

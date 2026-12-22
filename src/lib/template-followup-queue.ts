@@ -3,14 +3,23 @@ import { redisConnection } from './redis';
 import { logger } from './logger';
 import { expandBrazilianPhoneVariants } from './chat-phone';
 import {
-  TEMPLATE_FOLLOWUP_DELAY_MS,
+  computeTemplateFollowupAnchorMs,
   recordInboundForTemplateFollowup,
   type TemplateDownloadCheckJobData,
 } from './template-followup';
+import {
+  TRIAL_FEEDBACK_INITIAL_JITTER_MAX_MS,
+  computeNextFeedbackSlotTimestamp,
+  pickFeedbackSpacingMs,
+} from './trial-feedback-schedule';
 
-export const TEMPLATE_FOLLOWUP_QUEUE_NAME = 'template-followup-queue';
+export const TEMPLATE_FOLLOWUP_QUEUE_NAME = 'template-followup-18h-queue';
+const NEXT_SLOT_REDIS_KEY = 'wajato:template-followup-18h:next-slot-ms';
+const NEXT_SLOT_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 let cachedQueue: Queue<TemplateDownloadCheckJobData> | null = null;
+let inMemoryLastSlotMs: number | null = null;
+let slotReservationChain: Promise<unknown> = Promise.resolve();
 
 function isRealDisconnectedRedisInTest(): boolean {
   if (process.env.VITEST !== 'true') return false;
@@ -25,10 +34,10 @@ export function getTemplateFollowUpQueue(): Queue<TemplateDownloadCheckJobData> 
       {
         connection: redisConnection as unknown as ConnectionOptions,
         defaultJobOptions: {
-          attempts: 3,
+          attempts: 5,
           backoff: {
             type: 'exponential',
-            delay: 10_000,
+            delay: 15_000,
           },
           removeOnComplete: { count: 200 },
           removeOnFail: { count: 200 },
@@ -40,16 +49,69 @@ export function getTemplateFollowUpQueue(): Queue<TemplateDownloadCheckJobData> 
 }
 
 function buildJobId(phone: string): string {
-  return `template-followup-${phone.replace(/\D/g, '')}`;
+  return `template-followup-18h-${phone.replace(/\D/g, '')}`;
+}
+
+async function readPreviousSlotMs(): Promise<number | null> {
+  try {
+    const raw = await redisConnection.get(NEXT_SLOT_REDIS_KEY);
+    if (!raw) return inMemoryLastSlotMs;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : inMemoryLastSlotMs;
+  } catch {
+    return inMemoryLastSlotMs;
+  }
+}
+
+async function writeNextSlotMs(slotMs: number): Promise<void> {
+  inMemoryLastSlotMs = slotMs;
+  try {
+    await redisConnection.set(
+      NEXT_SLOT_REDIS_KEY,
+      String(slotMs),
+      'EX',
+      NEXT_SLOT_TTL_SECONDS
+    );
+  } catch {
+    // Fallback em memória já atualizado acima
+  }
 }
 
 /**
- * Agenda a verificação de 5 minutos após o envio de um template:
- * se o contato não responder até lá, o agente pergunta se conseguiu baixar.
+ * Reserva o próximo horário disponível na janela 18h-20h BRT com espaçamento anti-rajada.
+ */
+export async function reserveNextTemplateFollowupSlotMs(
+  anchorDate: Date = new Date(),
+  randomFn: () => number = Math.random
+): Promise<number> {
+  const run = async () => {
+    const prevSlotMs = await readPreviousSlotMs();
+    const spacingMs = pickFeedbackSpacingMs(randomFn);
+    const initialJitterMs = Math.round(
+      5_000 + randomFn() * TRIAL_FEEDBACK_INITIAL_JITTER_MAX_MS
+    );
+    const nextSlotMs = computeNextFeedbackSlotTimestamp({
+      nowMs: anchorDate.getTime(),
+      previousSlotMs: prevSlotMs,
+      spacingMs,
+      initialJitterMs,
+    });
+    await writeNextSlotMs(nextSlotMs);
+    return nextSlotMs;
+  };
+
+  const nextPromise = slotReservationChain.then(run, run);
+  slotReservationChain = nextPromise.catch(() => undefined);
+  return nextPromise;
+}
+
+/**
+ * Agenda o follow-up pós-template para depois das 18h BRT:
+ * se o contato não responder até lá, envia a mensagem perguntando do Zuxo Player.
  */
 export async function queueTemplateDownloadCheck(
   data: TemplateDownloadCheckJobData,
-  delayMs: number = TEMPLATE_FOLLOWUP_DELAY_MS
+  now: Date = new Date()
 ): Promise<void> {
   const cleanPhone = data.phone.replace(/\D/g, '');
   if (cleanPhone.length < 8 || !data.instanceName) return;
@@ -69,20 +131,27 @@ export async function queueTemplateDownloadCheck(
       })
     );
 
+    const anchorMs = computeTemplateFollowupAnchorMs(
+      data.templateSentAtMs,
+      now.getTime()
+    );
+    const slotMs = await reserveNextTemplateFollowupSlotMs(new Date(anchorMs));
+    const delayMs = Math.max(0, slotMs - now.getTime());
+
     const jobId = buildJobId(cleanPhone);
     await queue.add(
-      'check-template-download',
+      'check-template-download-18h',
       { ...data, phone: cleanPhone },
       { jobId, delay: delayMs }
     );
 
-    logger.info('[TemplateFollowUp] ⏰ Check de 5min pós-template agendado', {
+    logger.info('[TemplateFollowUp] ⏰ Follow-up pós-template 18h agendado', {
       phone: cleanPhone,
       instanceName: data.instanceName,
-      delayMs,
+      scheduledFor: new Date(now.getTime() + delayMs).toISOString(),
     });
   } catch (err: unknown) {
-    logger.warn('[TemplateFollowUp] Falha ao agendar check pós-template', {
+    logger.warn('[TemplateFollowUp] Falha ao agendar follow-up pós-template', {
       phone: cleanPhone,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -90,7 +159,7 @@ export async function queueTemplateDownloadCheck(
 }
 
 /**
- * Cancela o check de 5 minutos quando o cliente envia mensagem ou há interação manual.
+ * Cancela o follow-up pós-template quando o cliente responde ou há interação manual/teste.
  */
 export async function cancelTemplateDownloadCheck(
   rawPhone: string,

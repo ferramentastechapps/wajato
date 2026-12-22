@@ -203,6 +203,7 @@ export async function PUT(
       void notifyCineonSubscriptionActivated({
         subscriptionId: subscription.id,
         phone: subscription.phone,
+        referralCode: subscription.contact?.referralCode,
       });
     }
     return NextResponse.json({ success: true, subscription });

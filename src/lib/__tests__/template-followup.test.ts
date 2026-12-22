@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  TEMPLATE_FOLLOWUP_DELAY_MS,
+  TEMPLATE_EVENING_FOLLOWUP_MESSAGE,
   buildTemplateDownloadCheckMessage,
+  computeTemplateFollowupAnchorMs,
   processTemplateDownloadCheck,
 } from '../template-followup';
+import {
+  computeNextFeedbackSlotTimestamp,
+  getBrtHour,
+} from '../trial-feedback-schedule';
 import { prisma } from '../prisma';
 import { evolutionApi } from '../evolution';
 import { redisConnection } from '../redis';
@@ -33,7 +38,7 @@ vi.mock('../prisma', () => ({
 
 vi.mock('../evolution', () => ({
   evolutionApi: {
-    sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.fup1' } }),
+    sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.fup18' } }),
   },
 }));
 
@@ -66,8 +71,13 @@ vi.mock('../logger', () => ({
   },
 }));
 
-describe('template-followup (check pós-template de 5 minutos)', () => {
-  const sentAtMs = Date.now() - TEMPLATE_FOLLOWUP_DELAY_MS;
+describe('template-followup (follow-up das 18h pós-template)', () => {
+  // 10:34 BRT (13:34 UTC) do dia 22/12/2026
+  const sentAtMorningMs = new Date('2026-12-22T13:34:00.000Z').getTime();
+  // 18:15 BRT (21:15 UTC) do dia 22/12/2026
+  const insideWindowNow = new Date('2026-12-22T21:15:00.000Z');
+  // 14:00 BRT (17:00 UTC) do dia 22/12/2026
+  const outsideWindowNow = new Date('2026-12-22T17:00:00.000Z');
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -86,9 +96,9 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
     vi.mocked(resolveChatbotConfig).mockResolvedValue({
       id: 'cfg-1',
       aiEnabled: true,
-      businessHoursOnly: false,
+      businessHoursOnly: true,
       startHour: 8,
-      endHour: 22,
+      endHour: 18,
     } as never);
     vi.mocked(prisma.whatsAppInstance.findUnique).mockResolvedValue({
       status: 'CONNECTED',
@@ -99,36 +109,93 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
     vi.mocked(prisma.chatbotLog.create).mockResolvedValue({} as never);
   });
 
-  it('monta mensagem perguntando se conseguiu baixar e, se não, onde está tentando baixar', () => {
-    const withName = buildTemplateDownloadCheckMessage('Wendy Silva');
-    expect(withName).toContain('Oi, Wendy!');
-    expect(withName.toLowerCase()).toContain('conseguiu baixar');
-    expect(withName.toLowerCase()).toContain('onde você tá tentando baixar');
-
-    const withoutName = buildTemplateDownloadCheckMessage('+5583921584537');
-    expect(withoutName).toContain('Oi! Conseguiu baixar');
+  it('monta exatamente o texto de follow-up do Zuxo Player', () => {
+    const msg = buildTemplateDownloadCheckMessage();
+    expect(msg).toBe(
+      'Oi! Tudo bem? 😊 Conseguiu baixar o Zuxo Player?\n\n' +
+        'Sei que durante o dia a correria é grande e às vezes acabamos esquecendo! 😂\n\n' +
+        'Quando conseguir instalar, me avise aqui que libero seu teste grátis! 📺'
+    );
   });
 
-  it('envia o check de 5 minutos quando o cliente não mandou nenhuma mensagem após o template', async () => {
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-      companyId: 'comp-1',
-      templateName: 'Zuxo IPTV',
+  it('agenda template enviado durante o dia para depois das 18h BRT do mesmo dia', () => {
+    const anchorMs = computeTemplateFollowupAnchorMs(
+      sentAtMorningMs,
+      sentAtMorningMs
+    );
+    const slotMs = computeNextFeedbackSlotTimestamp({
+      nowMs: anchorMs,
+      previousSlotMs: null,
+      initialJitterMs: 10_000,
     });
+    const slotDate = new Date(slotMs);
+    expect(getBrtHour(slotDate)).toBe(18);
+    expect(slotDate.toISOString()).toBe('2026-12-22T21:00:10.000Z');
+  });
+
+  it('agenda template enviado às 17:45 BRT com pelo menos 30 min de espera (18:15 BRT)', () => {
+    const sentAt1745 = new Date('2026-12-22T20:45:00.000Z').getTime();
+    const anchorMs = computeTemplateFollowupAnchorMs(sentAt1745, sentAt1745);
+    const slotMs = computeNextFeedbackSlotTimestamp({
+      nowMs: anchorMs,
+      previousSlotMs: null,
+      initialJitterMs: 5_000,
+    });
+    expect(new Date(slotMs).toISOString()).toBe('2026-12-22T21:15:05.000Z');
+  });
+
+  it('agenda template enviado após 19:15 BRT para as 18h BRT do dia seguinte', () => {
+    const sentAt1930 = new Date('2026-12-22T22:30:00.000Z').getTime();
+    const anchorMs = computeTemplateFollowupAnchorMs(sentAt1930, sentAt1930);
+    const slotMs = computeNextFeedbackSlotTimestamp({
+      nowMs: anchorMs,
+      previousSlotMs: null,
+      initialJitterMs: 5_000,
+    });
+    expect(new Date(slotMs).toISOString()).toBe('2026-12-23T21:00:05.000Z');
+  });
+
+  it('retorna outside_window se executado fora da janela 18h-20h BRT', async () => {
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      outsideWindowNow
+    );
+
+    expect(result).toEqual({
+      status: 'outside_window',
+      reason: 'outside_18h_window',
+    });
+    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('envia o follow-up depois das 18h quando o cliente não respondeu após o template (mesmo com endHour=18)', async () => {
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+        companyId: 'comp-1',
+        templateName: 'Zuxo IPTV',
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({ status: 'sent' });
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
       'diogo',
       '5583921584537',
-      expect.stringContaining('Conseguiu baixar o aplicativo?')
+      TEMPLATE_EVENING_FOLLOWUP_MESSAGE
     );
     expect(prisma.chatbotLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         phone: '5583921584537',
-        source: 'FOLLOWUP_5M',
+        source: 'FOLLOWUP_18H',
+        messageOut: TEMPLATE_EVENING_FOLLOWUP_MESSAGE,
       }),
     });
   });
@@ -138,11 +205,14 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
       id: 'msg-in-1',
     } as never);
 
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-    });
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({ status: 'skipped', reason: 'client_replied_db' });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
@@ -150,14 +220,17 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
 
   it('não envia se há resposta inbound recente registrada no Redis', async () => {
     vi.mocked(redisConnection.get).mockResolvedValueOnce(
-      String(sentAtMs + 30_000)
+      String(sentAtMorningMs + 30_000)
     );
 
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-    });
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({
       status: 'skipped',
@@ -169,11 +242,14 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
   it('não envia se o atendente respondeu manualmente (chatbot pausado)', async () => {
     vi.mocked(isPhoneChatbotPaused).mockResolvedValueOnce(true);
 
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-    });
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({ status: 'skipped', reason: 'chatbot_paused' });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
@@ -184,11 +260,14 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
       id: 'sub-1',
     } as never);
 
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-    });
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({
       status: 'skipped',
@@ -206,11 +285,14 @@ describe('template-followup (check pós-template de 5 minutos)', () => {
       endHour: 22,
     } as never);
 
-    const result = await processTemplateDownloadCheck({
-      phone: '5583921584537',
-      instanceName: 'diogo',
-      templateSentAtMs: sentAtMs,
-    });
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
 
     expect(result).toEqual({ status: 'skipped', reason: 'ai_disabled' });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();

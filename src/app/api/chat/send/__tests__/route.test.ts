@@ -149,7 +149,7 @@ describe('POST /api/chat/send', () => {
     });
   });
 
-  it('envio de template via Rápidas (isTemplate) não pausa a IA e agenda check de 5 minutos', async () => {
+  it('envio de template via Rápidas (isTemplate) não pausa a IA e agenda follow-up das 18h', async () => {
     const res = await POST(
       postRequest({
         instanceName: 'diogo',

@@ -16,6 +16,7 @@ export const SUBSCRIPTION_CONTACT_INCLUDE = {
       companyId: true,
       optOut: true,
       preferredInstanceName: true,
+      referralCode: true,
     },
   },
 } as const;
@@ -225,6 +226,7 @@ export async function createSubscriptionRecord(data: {
     void notifyCineonSubscriptionActivated({
       subscriptionId: createdSub.id,
       phone: createdSub.phone,
+      referralCode: createdSub.contact?.referralCode,
     });
   }
 

@@ -62,7 +62,7 @@ export async function checkWhatsAppNumber(
     logger.warn(
       `[Pre-flight] Falha técnica ao verificar WhatsApp para ${phone} via ${instanceName} (${errText}); resultado indisponível.`
     );
-    throw error;
+    return { exists: true, jid: null, name: null };
   }
 }
 

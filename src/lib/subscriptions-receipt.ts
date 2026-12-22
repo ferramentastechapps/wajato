@@ -83,21 +83,25 @@ async function resolveCompanyIdForReceipt(
   }
 }
 
-async function applySubscriberTag(contactId: string): Promise<void> {
+async function applySubscriberTagAndReadReferral(
+  contactId: string
+): Promise<string | null> {
   try {
     const contact = await prisma.contact.findUnique({
       where: { id: contactId },
-      select: { tags: true },
+      select: { tags: true, referralCode: true },
     });
-    if (!contact) return;
+    if (!contact) return null;
     const tags = contact.tags || [];
-    if (tags.includes('assinante')) return;
-    await prisma.contact.update({
-      where: { id: contactId },
-      data: { tags: [...tags, 'assinante'] },
-    });
+    if (!tags.includes('assinante')) {
+      await prisma.contact.update({
+        where: { id: contactId },
+        data: { tags: [...tags, 'assinante'] },
+      });
+    }
+    return contact.referralCode ?? null;
   } catch {
-    // non-fatal
+    return null;
   }
 }
 
@@ -147,6 +151,7 @@ async function activateExistingSubscription(params: {
   connections: number;
   months: number;
   payUrl: string | null;
+  referralCode?: string | null;
 }): Promise<ReceiptPaymentOutcome> {
   const { existing, contactId, normPhone, panel, planName, connections } =
     params;
@@ -187,6 +192,7 @@ async function activateExistingSubscription(params: {
     void notifyCineonSubscriptionActivated({
       subscriptionId: existing.id,
       phone: normPhone,
+      referralCode: params.referralCode,
     });
   }
 
@@ -213,6 +219,7 @@ async function createNewReceiptSubscription(params: {
   connections: number;
   months: number;
   payUrl: string | null;
+  referralCode?: string | null;
 }): Promise<ReceiptPaymentOutcome> {
   const { contactId, normPhone, panel, planName, connections, payUrl } = params;
   const notesUsername = await extractUsernameFromContactNotes(contactId);
@@ -245,6 +252,7 @@ async function createNewReceiptSubscription(params: {
   void notifyCineonSubscriptionActivated({
     subscriptionId: created.id,
     phone: normPhone,
+    referralCode: params.referralCode,
   });
 
   return {
@@ -289,7 +297,7 @@ export async function confirmSubscriptionFromReceipt(
       preferredInstanceName: input.instanceName,
       explicitPreferredInstance: false,
     });
-    await applySubscriberTag(contactId);
+    const referralCode = await applySubscriberTagAndReadReferral(contactId);
 
     const existing = await findSubscriptionForReceipt(
       candidates,
@@ -322,6 +330,7 @@ export async function confirmSubscriptionFromReceipt(
         connections,
         months,
         payUrl,
+        referralCode,
       });
     }
 
@@ -334,6 +343,7 @@ export async function confirmSubscriptionFromReceipt(
       connections,
       months,
       payUrl,
+      referralCode,
     });
   } catch (error: unknown) {
     logger.error(

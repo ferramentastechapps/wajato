@@ -6,11 +6,23 @@ import { expandBrazilianPhoneVariants } from './chat-phone';
 import { lidResolver } from './lid-resolver';
 import { isPhoneChatbotPaused } from './chatbot-pause';
 import { resolveChatbotConfig } from './chatbot/company-and-rules';
-import { isWithinBusinessHours } from './warmup-schedule';
+import {
+  TRIAL_FEEDBACK_START_HOUR,
+  getBrtHour,
+  isWithinTrialFeedbackWindow,
+} from './trial-feedback-schedule';
 
-export const TEMPLATE_FOLLOWUP_DELAY_MS = 5 * 60 * 1000;
+export const TEMPLATE_FOLLOWUP_PRE_18H_MIN_DELAY_MS = 30 * 60 * 1000;
+export const TEMPLATE_FOLLOWUP_IN_WINDOW_MIN_DELAY_MS = 60 * 60 * 1000;
+const INBOUND_CACHE_TTL_SECONDS = 48 * 60 * 60;
+const SENT_DEDUPE_TTL_SECONDS = 48 * 60 * 60;
 const LAST_INBOUND_REDIS_PREFIX = 'wajato:tpl_followup_last_in:';
-const SENT_DEDUPE_REDIS_PREFIX = 'wajato:tpl_followup_sent:';
+const SENT_DEDUPE_REDIS_PREFIX = 'wajato:tpl_followup_18h_sent:';
+
+export const TEMPLATE_EVENING_FOLLOWUP_MESSAGE =
+  'Oi! Tudo bem? 😊 Conseguiu baixar o Zuxo Player?\n\n' +
+  'Sei que durante o dia a correria é grande e às vezes acabamos esquecendo! 😂\n\n' +
+  'Quando conseguir instalar, me avise aqui que libero seu teste grátis! 📺';
 
 export interface TemplateDownloadCheckJobData {
   phone: string;
@@ -22,33 +34,29 @@ export interface TemplateDownloadCheckJobData {
 }
 
 export interface TemplateDownloadCheckResult {
-  status: 'sent' | 'skipped';
+  status: 'sent' | 'skipped' | 'outside_window';
   reason?: string;
 }
 
-function extractValidFirstName(name?: string | null): string {
-  const trimmed = (name || '').trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith('+') ||
-    /^\d+$/.test(trimmed) ||
-    trimmed.toLowerCase() === 'cliente'
-  ) {
-    return '';
-  }
-  const firstWord = trimmed.split(/\s+/)[0] || '';
-  return /\p{L}/u.test(firstWord) ? firstWord : '';
+export function buildTemplateDownloadCheckMessage(): string {
+  return TEMPLATE_EVENING_FOLLOWUP_MESSAGE;
 }
 
-export function buildTemplateDownloadCheckMessage(
-  contactName?: string | null
-): string {
-  const firstName = extractValidFirstName(contactName);
-  const greeting = firstName ? `Oi, ${firstName}!` : 'Oi!';
-  return (
-    `${greeting} Conseguiu baixar o aplicativo? 😊\n\n` +
-    'Se não tiver conseguido, me fala onde você tá tentando baixar (qual TV, celular ou aparelho) que eu te ajudo!'
-  );
+/**
+ * Calcula o timestamp mínimo elegível para disparo pós-template:
+ * - Enviado antes das 18h BRT: aguarda ao menos 30min e dispara na janela das 18h do mesmo dia.
+ * - Enviado a partir das 18h BRT: aguarda ao menos 60min (se passar das 20h BRT, vai para 18h do dia seguinte).
+ */
+export function computeTemplateFollowupAnchorMs(
+  templateSentAtMs: number,
+  nowMs: number = Date.now()
+): number {
+  const sentHourBrt = getBrtHour(new Date(templateSentAtMs));
+  const minDelayMs =
+    sentHourBrt < TRIAL_FEEDBACK_START_HOUR
+      ? TEMPLATE_FOLLOWUP_PRE_18H_MIN_DELAY_MS
+      : TEMPLATE_FOLLOWUP_IN_WINDOW_MIN_DELAY_MS;
+  return Math.max(nowMs, templateSentAtMs + minDelayMs);
 }
 
 export async function recordInboundForTemplateFollowup(
@@ -66,7 +74,7 @@ export async function recordInboundForTemplateFollowup(
           `${LAST_INBOUND_REDIS_PREFIX}${v}`,
           String(atMs),
           'EX',
-          2 * 60 * 60
+          INBOUND_CACHE_TTL_SECONDS
         )
       )
     );
@@ -188,7 +196,13 @@ async function claimFollowupSendDedupe(
 ): Promise<boolean> {
   const key = `${SENT_DEDUPE_REDIS_PREFIX}${cleanPhone}:${Math.floor(templateSentAtMs / 1000)}`;
   try {
-    const claimed = await redisConnection.set(key, '1', 'EX', 3600, 'NX');
+    const claimed = await redisConnection.set(
+      key,
+      '1',
+      'EX',
+      SENT_DEDUPE_TTL_SECONDS,
+      'NX'
+    );
     return claimed === 'OK';
   } catch {
     return true;
@@ -200,8 +214,7 @@ async function validateFollowupEligibility(params: {
   targets: string[];
   data: TemplateDownloadCheckJobData;
 }): Promise<
-  | { eligible: false; reason: string }
-  | { eligible: true; targetPhone: string; contactName: string | null }
+  { eligible: false; reason: string } | { eligible: true; targetPhone: string }
 > {
   const { cleanPhone, targets, data } = params;
   if (await hasRecentInboundInRedis(targets, data.templateSentAtMs)) {
@@ -223,12 +236,6 @@ async function validateFollowupEligibility(params: {
   if (!config.aiEnabled) {
     return { eligible: false, reason: 'ai_disabled' };
   }
-  if (
-    config.businessHoursOnly &&
-    !isWithinBusinessHours(config.startHour, config.endHour)
-  ) {
-    return { eligible: false, reason: 'outside_business_hours' };
-  }
 
   const instance = await prisma.whatsAppInstance.findUnique({
     where: { name: data.instanceName },
@@ -249,18 +256,22 @@ async function validateFollowupEligibility(params: {
   return {
     eligible: true,
     targetPhone: contact?.phone || cleanPhone,
-    contactName: contact?.name || data.contactName || null,
   };
 }
 
 /**
- * Executa a verificação 5 minutos após o envio do template:
- * se o cliente não enviou nenhuma mensagem e não houve atendimento manual/teste,
- * pergunta se conseguiu baixar e, se não, onde está tentando baixar.
+ * Executa o follow-up das 18h-20h BRT após o envio do template:
+ * se o cliente não respondeu até lá e não houve atendimento manual/teste,
+ * envia a mensagem perguntando se conseguiu baixar o Zuxo Player.
  */
 export async function processTemplateDownloadCheck(
-  data: TemplateDownloadCheckJobData
+  data: TemplateDownloadCheckJobData,
+  now: Date = new Date()
 ): Promise<TemplateDownloadCheckResult> {
+  if (!isWithinTrialFeedbackWindow(now)) {
+    return { status: 'outside_window', reason: 'outside_18h_window' };
+  }
+
   const cleanPhone = data.phone.replace(/\D/g, '');
   if (cleanPhone.length < 8 || !data.instanceName) {
     return { status: 'skipped', reason: 'invalid_target' };
@@ -281,7 +292,7 @@ export async function processTemplateDownloadCheck(
     return { status: 'skipped', reason: 'already_sent' };
   }
 
-  const message = buildTemplateDownloadCheckMessage(check.contactName);
+  const message = buildTemplateDownloadCheckMessage();
   await evolutionApi.sendTextMessage(
     data.instanceName,
     check.targetPhone,
@@ -290,14 +301,14 @@ export async function processTemplateDownloadCheck(
   await prisma.chatbotLog.create({
     data: {
       phone: check.targetPhone,
-      messageIn: '[Follow-up automático 5min pós-template]',
+      messageIn: '[Follow-up automático pós-template 18h]',
       messageOut: message,
-      source: 'FOLLOWUP_5M',
+      source: 'FOLLOWUP_18H',
     },
   });
 
   logger.info(
-    '[TemplateFollowUp] ✅ Pergunta pós-template (5min) enviada por ausência de resposta',
+    '[TemplateFollowUp] ✅ Follow-up pós-template (18h) enviado por ausência de resposta',
     {
       phone: check.targetPhone,
       instanceName: data.instanceName,

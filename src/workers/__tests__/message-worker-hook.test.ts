@@ -116,7 +116,7 @@ describe('processAntiBanHookStep', () => {
     });
   });
 
-  it('blocks the campaign when the WhatsApp preflight check fails', async () => {
+  it('proceeds when the WhatsApp preflight check fails technically', async () => {
     vi.mocked(getNextWhatsAppInstance).mockResolvedValueOnce('chip-1');
     vi.mocked(evolutionApi.checkWhatsAppNumber).mockRejectedValueOnce(
       new Error('404 route unavailable')
@@ -132,18 +132,9 @@ describe('processAntiBanHookStep', () => {
       isOnlyMature: true,
     });
 
-    expect(stopSend).toBe(true);
-    expect(prisma.messageLog.update).toHaveBeenCalledWith({
-      where: { id: 'log-1' },
-      data: {
-        status: 'FAILED',
-        error: 'Verificação pré-envio indisponível; mensagem não enviada',
-      },
-    });
-    expect(prisma.campaign.update).toHaveBeenCalledWith({
-      where: { id: 'camp-1' },
-      data: { status: 'PAUSED' },
-    });
+    expect(stopSend).toBe(false);
+    expect(prisma.messageLog.update).not.toHaveBeenCalled();
+    expect(prisma.campaign.update).not.toHaveBeenCalled();
   });
 
   it('bloqueia envio direto do template principal quando envio do gancho falha no primário e fallback', async () => {
