@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  ZUXO_TRIAL_FOLLOWUP_MESSAGES,
   buildTrialCopyButtons,
   extractTrialButtonDescription,
+  isZuxoTrialPayload,
   sendTrialMessageWithCopyButtons,
+  sendZuxoTrialFollowUpMessages,
 } from '../trial-dispatch';
 import { evolutionApi } from '../evolution';
 
@@ -100,6 +103,46 @@ describe('trial-dispatch', () => {
       '5511999999999',
       message,
       1000
+    );
+  });
+
+  it('identifica corretamente payloads do Zuxo Player', () => {
+    expect(isZuxoTrialPayload({ data: { appKey: 'zuxo' } })).toBe(true);
+    expect(isZuxoTrialPayload({ data: { appKey: 'unitv' } })).toBe(false);
+    expect(isZuxoTrialPayload({ appInput: 'zuxo' })).toBe(true);
+    expect(isZuxoTrialPayload({ appInput: 'unitv' })).toBe(false);
+    expect(
+      isZuxoTrialPayload({
+        message: '*Preencha o ZUXO Player conforme abaixo:*',
+      })
+    ).toBe(true);
+  });
+
+  it('envia as duas mensagens complementares do Zuxo Player em sequência', async () => {
+    vi.mocked(evolutionApi.sendTextMessage)
+      .mockResolvedValueOnce({ key: { id: 'msg-2' } })
+      .mockResolvedValueOnce({ key: { id: 'msg-3' } });
+
+    const results = await sendZuxoTrialFollowUpMessages({
+      instanceName: 'diogo',
+      target: '5511999999999',
+    });
+
+    expect(results).toHaveLength(2);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(2);
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      1,
+      'diogo',
+      '5511999999999',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[0],
+      expect.any(Number)
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      2,
+      'diogo',
+      '5511999999999',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[1],
+      expect.any(Number)
     );
   });
 });

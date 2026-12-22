@@ -26,7 +26,9 @@ import {
 } from '../sigma-agent';
 import {
   extractTrialCopyButtonsFromData,
+  isZuxoTrialPayload,
   sendTrialMessageWithCopyButtons,
+  sendZuxoTrialFollowUpMessages,
 } from '../trial-dispatch';
 import { parseAgentMedia } from '../agent-media';
 import { markResponded } from './cooldown-and-debounce';
@@ -465,7 +467,8 @@ async function buildChatbotPrompt(params: {
     ? `\n[INTERPRETAÇÃO DE REAÇÃO / EMOJI POSITIVO]:
 O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), que no WhatsApp significa "SIM / Concordo / Positivo / Pode seguir".
 - Se a sua última mensagem no histórico perguntava se ele já baixou ou tem o aplicativo instalado (ou dizia "se sim, me avisa que libero seu teste grátis"), esta reação positiva É A CONFIRMAÇÃO ("Sim, já baixei/instalei!"). GERE O TESTE GRÁTIS IMEDIATAMENTE nesta resposta usando [[SIGMA_ACTION:CREATE_TRIAL:<aplicativo>]] (use "zuxo" se o app mencionado foi Zuxo Player/Zuxo ou se nenhum outro app específico foi escolhido). NÃO pergunte novamente se ele já baixou ou instalou!
-- Se a sua última mensagem no histórico apenas perguntava se ele quer conhecer ou experimentar (sem ter perguntado ainda se ele já instalou o app), siga o roteiro perguntando se ele já tem o *Zuxo Player* instalado para liberar o teste grátis.\n`
+- Se a sua última mensagem no histórico apenas perguntava se ele quer conhecer ou experimentar (sem ter perguntado ainda se ele já instalou o app), siga o roteiro perguntando se ele já tem o *Zuxo Player* instalado para liberar o teste grátis.
+- Se a sua última mensagem no histórico já entregou os dados do teste grátis (Código, Usuário e Senha) ou as instruções do *Zuxo Player*, esta reação positiva significa apenas "entendi / obrigado / combinado". Responda de forma curta e amigável ficando à disposição caso ele tenha dúvidas — NÃO pergunte se ele já conseguiu entrar ou assistir!\n`
     : '';
   const mediaHintParts: string[] = [];
   if (images.length > 0) {
@@ -653,6 +656,7 @@ export async function runChatbotAiResponse(params: {
     instanceName,
     phone,
   });
+  let loggedResponse = fullResponse;
   if (hasTrialCopyCard) {
     await sendTrialMessageWithCopyButtons({
       instanceName,
@@ -660,18 +664,39 @@ export async function runChatbotAiResponse(params: {
       message: actionResult,
       data: actionOutcome.trialData,
     });
+    if (
+      isZuxoTrialPayload({
+        message: actionResult,
+        data: actionOutcome.trialData,
+      })
+    ) {
+      const followUps = await sendZuxoTrialFollowUpMessages({
+        instanceName,
+        target: phone,
+      });
+      if (followUps.length > 0) {
+        loggedResponse = [fullResponse, ...followUps.map((item) => item.text)]
+          .filter(Boolean)
+          .join('\n\n');
+      }
+    }
   } else if (mediaBeforeResult) {
     await evolutionApi.sendTextMessage(instanceName, phone, actionResult);
   }
 
   await prisma.chatbotLog.create({
-    data: { phone, messageIn: text, messageOut: fullResponse, source: 'AI' },
+    data: {
+      phone,
+      messageIn: text,
+      messageOut: loggedResponse,
+      source: 'AI',
+    },
   });
   markResponded(phone);
   extractAndUpdateMemoryAsync({
     phone,
     userMessage: text,
-    aiResponse: fullResponse,
+    aiResponse: loggedResponse,
     apiKey,
     existingName: contactName,
     model: config.aiModel || undefined,

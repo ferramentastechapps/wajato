@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/auth';
 import { createTrialForLead } from '@/lib/sigma-agent';
 import { evolutionApi } from '@/lib/evolution';
 import { recordChatMessage } from '@/lib/chat-store';
+import { ZUXO_TRIAL_FOLLOWUP_MESSAGES } from '@/lib/trial-dispatch';
 
 vi.mock('@/lib/auth', () => ({
   getSessionUser: vi.fn(),
@@ -117,6 +118,30 @@ describe('POST /api/chat/generate-trial', () => {
         body: '✅ *Seu teste grátis está liberado!*',
       })
     );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      2,
+      'alanjota',
+      '554388246012',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[0],
+      expect.any(Number)
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      3,
+      'alanjota',
+      '554388246012',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[1],
+      expect.any(Number)
+    );
+    expect(recordChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: ZUXO_TRIAL_FOLLOWUP_MESSAGES[0],
+      })
+    );
+    expect(recordChatMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: ZUXO_TRIAL_FOLLOWUP_MESSAGES[1],
+      })
+    );
   });
 
   it('retorna 409 e não envia mensagem quando o teste já existe sem force', async () => {
@@ -192,5 +217,6 @@ describe('POST /api/chat/generate-trial', () => {
       '{"plusUrl":"https://painel.test"}',
       { force: true, instanceName: 'alanjota' }
     );
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
   });
 });

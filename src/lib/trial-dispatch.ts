@@ -83,6 +83,68 @@ export function extractTrialCopyButtonsFromData(
   });
 }
 
+export const ZUXO_TRIAL_FOLLOWUP_MESSAGES = [
+  'No *Zuxo Player*, toque em *Adicionar Playlist* ou *Servidor* e preencha com o *Código*, *Usuário* e *Senha* enviados acima. 👆',
+  'Qualquer dúvida na hora de configurar, pode me perguntar por aqui! 😊',
+] as const;
+
+export function isZuxoTrialPayload(params: {
+  appInput?: string;
+  message?: string;
+  data?: Record<string, unknown>;
+}): boolean {
+  const { appInput, message, data } = params;
+  if (typeof data?.appKey === 'string' && data.appKey.trim()) {
+    return data.appKey.trim().toLowerCase() === 'zuxo';
+  }
+  if (appInput && appInput.trim()) {
+    return /zuxo/i.test(appInput);
+  }
+  return /zuxo\s*player/i.test(message || '');
+}
+
+function pauseBetweenMessages(ms: number): Promise<void> {
+  if (ms <= 0 || process.env.NODE_ENV === 'test') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Envia as mensagens complementares logo após liberar o teste do Zuxo Player:
+ * 1) onde preencher (Adicionar Playlist ou Servidor);
+ * 2) abertura para tirar dúvidas.
+ */
+export async function sendZuxoTrialFollowUpMessages(params: {
+  instanceName: string;
+  target: string;
+}): Promise<
+  Array<{
+    text: string;
+    sent: Awaited<ReturnType<typeof evolutionApi.sendTextMessage>>;
+  }>
+> {
+  const { instanceName, target } = params;
+  const results: Array<{
+    text: string;
+    sent: Awaited<ReturnType<typeof evolutionApi.sendTextMessage>>;
+  }> = [];
+
+  for (const text of ZUXO_TRIAL_FOLLOWUP_MESSAGES) {
+    await pauseBetweenMessages(800);
+    const typingDelay = Math.min(Math.max(text.length * 25, 900), 2500);
+    const sent = await evolutionApi.sendTextMessage(
+      instanceName,
+      target,
+      text,
+      typingDelay
+    );
+    results.push({ text, sent });
+  }
+
+  return results;
+}
+
 /**
  * Envia a mensagem do teste grátis via texto limpo (sem crases nos números e
  * sem `/send/button`, pois WhatsApp Web/whatsmeow rejeita botões interativos

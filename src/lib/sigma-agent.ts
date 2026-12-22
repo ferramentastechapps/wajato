@@ -125,6 +125,7 @@ async function createPanelLinkTrialOutcome(params: {
     success: true,
     message: linkTrial.reply,
     data: {
+      appKey,
       username: linkTrial.username,
       password: linkTrial.password,
       serverCode: linkTrial.serverCode,
@@ -193,18 +194,29 @@ async function createSigmaApiTrialOutcome(params: {
     hideDns: true,
   });
 
+  const isZuxo = appKey === 'zuxo';
+  const appDisplayName = isZuxo ? 'ZUXO Player' : target.appName;
+  const bodyLines = [
+    '✅ *Seu Teste Grátis está liberado!*',
+    '',
+    `*Preencha o ${appDisplayName} conforme abaixo:*`,
+    `*Código:* ${serverCode}`,
+    `*Usuário:* ${username}`,
+    `*Senha:* ${password}`,
+  ];
+  if (!isZuxo) {
+    bodyLines.push(
+      '',
+      'Coloque esses dados no aplicativo que você abriu. Se tiver qualquer dúvida, é só me chamar aqui!'
+    );
+  }
+
   return {
     success: true,
-    message: `✅ *Seu Teste Grátis está liberado!*
-
-*Preencha o ${target.appName} conforme abaixo:*
-*Código:* ${serverCode}
-*Usuário:* ${username}
-*Senha:* ${password}
-
-Coloque esses dados no aplicativo que você abriu. Se tiver qualquer dúvida, é só me chamar aqui!`,
+    message: bodyLines.join('\n'),
     data: {
       id: newCustomer.id,
+      appKey,
       username,
       password,
       serverCode,

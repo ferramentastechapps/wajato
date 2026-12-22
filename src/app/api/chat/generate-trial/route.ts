@@ -7,7 +7,11 @@ import { resolveChatbotConfig } from '@/lib/chatbot/company-and-rules';
 import { extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
 import { logger } from '@/lib/logger';
-import { sendTrialMessageWithCopyButtons } from '@/lib/trial-dispatch';
+import {
+  isZuxoTrialPayload,
+  sendTrialMessageWithCopyButtons,
+  sendZuxoTrialFollowUpMessages,
+} from '@/lib/trial-dispatch';
 import {
   assignDefaultPreferredInstanceIfMissing,
   findContactCompanyIdByPhone,
@@ -69,10 +73,29 @@ async function dispatchTrialToChat(params: {
     messageId,
   });
 
+  const loggedMessages = [message];
+  if (isZuxoTrialPayload({ appInput, message, data })) {
+    const followUps = await sendZuxoTrialFollowUpMessages({
+      instanceName: activeInstance,
+      target: sendTarget,
+    });
+    for (const item of followUps) {
+      loggedMessages.push(item.text);
+      await recordChatMessage({
+        instanceName: activeInstance,
+        remoteJid,
+        phone,
+        fromMe: true,
+        body: item.text,
+        messageId: extractSentMessageId(item.sent),
+      });
+    }
+  }
+
   await recordManualPanelTrialLog({
     phone,
     appInput,
-    messageOut: message,
+    messageOut: loggedMessages.join('\n\n'),
   });
   if (typeof assignDefaultPreferredInstanceIfMissing === 'function') {
     await assignDefaultPreferredInstanceIfMissing(phone, activeInstance);

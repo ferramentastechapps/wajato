@@ -1,0 +1,161 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { runChatbotAiResponse } from '../ai-response-pipeline';
+import { evolutionApi } from '../../evolution';
+import { callLunaChatCompletions, isLunaProvider } from '../../luna-ai';
+import { createTrialForLead } from '../../sigma-agent';
+import { prisma } from '../../prisma';
+import { ZUXO_TRIAL_FOLLOWUP_MESSAGES } from '../../trial-dispatch';
+import { makeChatbotConfig } from '../../__tests__/chatbot-test-fixtures';
+
+vi.mock('../../chatbot-memory', () => ({
+  getContactMemory: vi.fn().mockResolvedValue(null),
+  formatMemoryForPrompt: vi.fn().mockReturnValue(''),
+  extractAndUpdateMemoryAsync: vi.fn(),
+  splitMessageIntoNaturalParts: vi.fn((text: string) => [text]),
+  summarizeOlderHistory: vi.fn().mockResolvedValue(''),
+}));
+
+vi.mock('../../prisma', () => ({
+  prisma: {
+    subscription: { findFirst: vi.fn().mockResolvedValue(null) },
+    chatbotLog: {
+      create: vi.fn().mockResolvedValue({}),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+  },
+}));
+
+vi.mock('../../evolution', () => ({
+  evolutionApi: {
+    sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'msg-1' } }),
+    sendMediaMessage: vi.fn().mockResolvedValue({}),
+    findMessages: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+vi.mock('../../luna-ai', () => ({
+  isLunaProvider: vi.fn().mockReturnValue(true),
+  callLunaChatCompletions: vi.fn(),
+}));
+
+vi.mock('../../sigma-agent', () => ({
+  createTrialForLead: vi.fn(),
+  checkCustomerExpiry: vi.fn(),
+  resyncCustomer: vi.fn(),
+}));
+
+vi.mock('../cooldown-and-debounce', () => ({
+  markResponded: vi.fn(),
+}));
+
+vi.mock('../media-understanding', () => ({
+  collectAiImageParts: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('../../chatbot-pause', () => ({
+  isPhoneChatbotPaused: vi.fn().mockResolvedValue(false),
+}));
+
+vi.mock('../../chat-store', () => ({
+  getLocalMessages: vi.fn().mockResolvedValue([]),
+}));
+
+describe('runChatbotAiResponse - Zuxo trial follow-up', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isLunaProvider).mockReturnValue(true);
+  });
+
+  it('envia as duas mensagens complementares do Zuxo Player após liberar o teste grátis', async () => {
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Perfeito! Já vou liberar seu teste grátis pelo Zuxo Player 😊 [[SIGMA_ACTION:CREATE_TRIAL:zuxo]]'
+    );
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message:
+        '✅ *Seu teste grátis está liberado!*\n\n*Preencha o ZUXO Player conforme abaixo:*\n*Código:* slim\n*Usuário:* 143347647\n*Senha:* 782717634',
+      data: {
+        appKey: 'zuxo',
+        serverCode: 'slim',
+        username: '143347647',
+        password: '782717634',
+        hideDns: true,
+        copyButtons: [
+          {
+            type: 'copy',
+            displayText: 'Copiar Código',
+            copyCode: 'slim',
+            id: 'copy_code',
+          },
+        ],
+      },
+    });
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Baixei',
+      instanceName: 'cineon',
+      contactName: 'Caio',
+      company: null,
+      config: makeChatbotConfig({ aiEnabled: true }),
+      apiKey: 'test-key',
+    });
+
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(4);
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      1,
+      'cineon',
+      '558699573256',
+      'Perfeito! Já vou liberar seu teste grátis pelo Zuxo Player 😊',
+      expect.any(Number)
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      2,
+      'cineon',
+      '558699573256',
+      '✅ *Seu teste grátis está liberado!*\n\n*Preencha o ZUXO Player conforme abaixo:*\n*Código:* slim\n*Usuário:* 143347647\n*Senha:* 782717634',
+      undefined
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      3,
+      'cineon',
+      '558699573256',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[0],
+      expect.any(Number)
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      4,
+      'cineon',
+      '558699573256',
+      ZUXO_TRIAL_FOLLOWUP_MESSAGES[1],
+      expect.any(Number)
+    );
+    expect(prisma.chatbotLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        messageOut: expect.stringContaining(ZUXO_TRIAL_FOLLOWUP_MESSAGES[0]),
+      }),
+    });
+  });
+
+  it('instrui a IA a não perguntar se conseguiu entrar ao receber reação positiva após o teste', async () => {
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Por nada! Qualquer dúvida é só chamar 😊'
+    );
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: '👍🏻',
+      instanceName: 'cineon',
+      contactName: 'Caio',
+      company: null,
+      config: makeChatbotConfig({ aiEnabled: true }),
+      apiKey: 'test-key',
+    });
+
+    const promptArg = vi.mocked(callLunaChatCompletions).mock.calls[0][1][0]
+      .content as string;
+    expect(promptArg).toContain(
+      'NÃO pergunte se ele já conseguiu entrar ou assistir!'
+    );
+  });
+});
