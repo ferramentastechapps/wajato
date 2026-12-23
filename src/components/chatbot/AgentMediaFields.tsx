@@ -93,6 +93,12 @@ export function AgentMediaFields({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
       {urlField(
+        'welcomeImageUrl',
+        'Imagem de abertura / boas-vindas (enviada com o texto de abertura como legenda):',
+        'image/*',
+        '/api/uploads/... ou https://...'
+      )}
+      {urlField(
         'zuxoLogoUrl',
         'Imagem do app Zuxo Player (o agente envia quando manda baixar o Zuxo Player):',
         'image/*',

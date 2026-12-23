@@ -158,4 +158,72 @@ describe('runChatbotAiResponse - Zuxo trial follow-up', () => {
       'NÃO pergunte se ele já conseguiu entrar ou assistir!'
     );
   });
+
+  it('envia imagem de abertura com o texto do template como legenda quando recebe SEND_MEDIA:welcome', async () => {
+    const templateText =
+      '📺 *Você já conhece o Zuxo Player?*\n\nO *Cine On*, em parceria com o Zuxo Player, traz uma nova experiência!';
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      `${templateText} [[SIGMA_ACTION:SEND_MEDIA:welcome]]`
+    );
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Olá! Quero testar os canais da Cine On.',
+      instanceName: 'cineon',
+      contactName: 'Daniel',
+      company: null,
+      config: {
+        ...makeChatbotConfig({ aiEnabled: true }),
+        agentMedia: JSON.stringify({
+          welcomeImageUrl: '/api/uploads/welcome.webp',
+        }),
+      },
+      apiKey: 'test-key',
+    });
+
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledWith(
+      'cineon',
+      '558699573256',
+      '/api/uploads/welcome.webp',
+      'image',
+      templateText
+    );
+    expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
+  });
+
+  it('faz fallback para envio em texto se a imagem de abertura falhar', async () => {
+    const templateText =
+      '📺 *Você já conhece o Zuxo Player?*\n\nO *Cine On*, em parceria com o Zuxo Player!';
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      `${templateText} [[SIGMA_ACTION:SEND_MEDIA:welcome]]`
+    );
+    vi.mocked(evolutionApi.sendMediaMessage).mockRejectedValueOnce(
+      new Error('Falha de upload')
+    );
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Oi',
+      instanceName: 'cineon',
+      contactName: 'Daniel',
+      company: null,
+      config: {
+        ...makeChatbotConfig({ aiEnabled: true }),
+        agentMedia: JSON.stringify({
+          welcomeImageUrl: '/api/uploads/welcome.webp',
+        }),
+      },
+      apiKey: 'test-key',
+    });
+
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledWith(
+      'cineon',
+      '558699573256',
+      templateText,
+      expect.any(Number)
+    );
+  });
 });

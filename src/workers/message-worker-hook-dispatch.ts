@@ -5,6 +5,7 @@ import {
   reportChipFailure,
   reportChipSuccess,
 } from '../lib/chip-router';
+import { getChipCategoryDailyCount } from '../lib/warmup-rate-limiter';
 import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { isTransientSocketError } from './message-worker-status';
@@ -29,11 +30,32 @@ function errMsg(err: unknown): string {
 async function isChipAtDailyCap(instanceName: string): Promise<boolean> {
   const chipData = await prisma.whatsAppInstance.findUnique({
     where: { name: instanceName },
-    select: { dailyMsgCount: true, dailyLimitToday: true, maxDailyLimit: true },
+    select: {
+      dailyMsgCount: true,
+      dailyLimitToday: true,
+      maxDailyLimit: true,
+      campaignDailyMsgCount: true,
+      campaignDailyLimit: true,
+    },
   });
   if (!chipData) return false;
-  const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
-  return chipData.dailyMsgCount >= cap;
+  const redisCampaignCount = await getChipCategoryDailyCount(
+    instanceName,
+    'CAMPAIGN'
+  ).catch(() => 0);
+  const effectiveCampaignCount = Math.max(
+    chipData.campaignDailyMsgCount ?? 0,
+    redisCampaignCount
+  );
+  const campaignCap =
+    chipData.campaignDailyLimit ??
+    chipData.dailyLimitToday ??
+    chipData.maxDailyLimit ??
+    200;
+  const totalCap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
+  return (
+    effectiveCampaignCount >= campaignCap || chipData.dailyMsgCount >= totalCap
+  );
 }
 
 async function resolveHookFallbackInstance(
@@ -99,7 +121,7 @@ async function trySendHookFallback(params: {
       hookText
     );
     const hookMessageId = extractSentMessageId(hookFbResp);
-    await reportChipSuccess(fallback);
+    await reportChipSuccess(fallback, 'CAMPAIGN');
     logger.info('🛡️ Mensagem prévia anti-bloqueio enviada via fallback!', {
       messageLogId,
       phone,
@@ -161,7 +183,7 @@ export async function dispatchHookMessageWithFallback(params: {
       hookText
     );
     const hookMessageId = extractSentMessageId(hookResp);
-    await reportChipSuccess(hookInstanceName);
+    await reportChipSuccess(hookInstanceName, 'CAMPAIGN');
     logger.info('🛡️ Mensagem prévia anti-bloqueio enviada!', {
       messageLogId,
       phone,

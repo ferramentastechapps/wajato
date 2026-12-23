@@ -123,7 +123,7 @@ async function tryFallbackChipDelivery(params: {
       instance: fallbackInstance,
       messageId: sentMessageId,
     });
-    await reportChipSuccess(fallbackInstance);
+    await reportChipSuccess(fallbackInstance, 'CAMPAIGN');
     return {
       sentSuccess: true,
       activeInstanceName: fallbackInstance,
@@ -180,7 +180,7 @@ export async function dispatchMainMessageWithFallback(params: {
       instance: initialInstanceName,
       messageId: sentMessageId,
     });
-    await reportChipSuccess(initialInstanceName);
+    await reportChipSuccess(initialInstanceName, 'CAMPAIGN');
     return {
       sentSuccess: true,
       activeInstanceName: initialInstanceName,

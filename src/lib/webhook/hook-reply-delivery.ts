@@ -77,7 +77,7 @@ async function dispatchMainHookTemplate(params: {
   });
   await recordMessageLogMainInstance(logId, instanceName);
 
-  await reportChipSuccess(instanceName);
+  await reportChipSuccess(instanceName, 'CAMPAIGN');
 }
 
 async function tryDeliverPendingHook(

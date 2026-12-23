@@ -119,7 +119,7 @@ async function runLockedPoolDispatch(params: {
   });
 
   if (outcome.status === 'SENT') {
-    await reportChipSuccess(finalSender);
+    await reportChipSuccess(finalSender, 'WARMUP');
     await prisma.warmupPool.update({
       where: { id: poolId },
       data: {

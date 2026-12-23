@@ -47,7 +47,7 @@ async function trySendFollowUpWithFallback(params: {
 
   try {
     await sendFollowUpOnChip(instanceName, phone, imageUrl, mainText);
-    await reportChipSuccess(instanceName);
+    await reportChipSuccess(instanceName, 'CAMPAIGN');
     return { sentSuccess: true, instanceName };
   } catch (err: unknown) {
     logger.warn(
@@ -63,7 +63,7 @@ async function trySendFollowUpWithFallback(params: {
       try {
         await sendFollowUpOnChip(fallback, phone, imageUrl, mainText);
         instanceName = fallback;
-        await reportChipSuccess(fallback);
+        await reportChipSuccess(fallback, 'CAMPAIGN');
         return { sentSuccess: true, instanceName };
       } catch (fbErr: unknown) {
         logger.error('[FollowUp] Falha total ao enviar follow-up:', {

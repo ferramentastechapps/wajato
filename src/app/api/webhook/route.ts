@@ -1048,7 +1048,7 @@ export async function POST(request: Request) {
                           },
                         });
 
-                        await reportChipSuccess(instanceName);
+                        await reportChipSuccess(instanceName, 'CAMPAIGN');
 
                         await queueTemplateDownloadCheck({
                           phone,

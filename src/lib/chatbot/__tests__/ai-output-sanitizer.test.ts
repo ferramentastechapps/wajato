@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { stripAiControlAndReasoningTags } from '../ai-output-sanitizer';
+import {
+  sanitizeAiUrls,
+  splitUrlAndTrailingPunctuation,
+  stripAiControlAndReasoningTags,
+} from '../ai-output-sanitizer';
 
 describe('stripAiControlAndReasoningTags', () => {
   it('remove rascunho prévio encerrado por /final e </commentary> preservando a resposta final', () => {
@@ -45,5 +49,84 @@ Você já tem ele instalado? Se tiver, eu já libero seu teste grátis. Se não 
     expect(stripAiControlAndReasoningTags(rawDraft)).toBe(
       'Acesse https://painelplus.site/#/checkout/final para pagar.'
     );
+  });
+});
+
+describe('splitUrlAndTrailingPunctuation', () => {
+  it('separa ponto final, vírgula e exclamação colados no fim da URL', () => {
+    expect(
+      splitUrlAndTrailingPunctuation('https://cineon.ftech-apps.com.br.')
+    ).toEqual({
+      url: 'https://cineon.ftech-apps.com.br',
+      trailing: '.',
+    });
+
+    expect(
+      splitUrlAndTrailingPunctuation('https://cineon.ftech-apps.com.br,')
+    ).toEqual({
+      url: 'https://cineon.ftech-apps.com.br',
+      trailing: ',',
+    });
+
+    expect(
+      splitUrlAndTrailingPunctuation('http://slim.webplayer.top/!')
+    ).toEqual({
+      url: 'http://slim.webplayer.top/',
+      trailing: '!',
+    });
+  });
+
+  it('separa parêntese de fechamento externo mas preserva parênteses balanceados na URL', () => {
+    expect(
+      splitUrlAndTrailingPunctuation('https://cineon.ftech-apps.com.br).')
+    ).toEqual({
+      url: 'https://cineon.ftech-apps.com.br',
+      trailing: ').',
+    });
+
+    expect(
+      splitUrlAndTrailingPunctuation(
+        'https://pt.wikipedia.org/wiki/TV_(teste).'
+      )
+    ).toEqual({
+      url: 'https://pt.wikipedia.org/wiki/TV_(teste)',
+      trailing: '.',
+    });
+  });
+});
+
+describe('sanitizeAiUrls', () => {
+  it('remove ponto final da URL e separa frase seguinte em novo parágrafo', () => {
+    const input =
+      'Bom dia! Tudo bem, sim 😊\n\nTemos o site da CineON: https://cineon.ftech-apps.com.br. Lá você pode conhecer melhor o serviço!';
+    expect(sanitizeAiUrls(input)).toBe(
+      'Bom dia! Tudo bem, sim 😊\n\nTemos o site da CineON: https://cineon.ftech-apps.com.br\n\nLá você pode conhecer melhor o serviço!'
+    );
+  });
+
+  it('remove ponto final e vírgula quando a URL está no fim da linha ou mensagem', () => {
+    expect(
+      sanitizeAiUrls(
+        'Temos o site da CineON: https://cineon.ftech-apps.com.br.'
+      )
+    ).toBe('Temos o site da CineON: https://cineon.ftech-apps.com.br');
+
+    expect(
+      sanitizeAiUrls(
+        'Acesse https://cineon.ftech-apps.com.br, e veja os planos.'
+      )
+    ).toBe('Acesse https://cineon.ftech-apps.com.br e veja os planos.');
+  });
+
+  it('preserva URLs cercadas por asteriscos ou parênteses removendo apenas o ponto final', () => {
+    expect(
+      sanitizeAiUrls(
+        'Entre no portal *http://slim.webplayer.top/* e informe o código.'
+      )
+    ).toBe('Entre no portal *http://slim.webplayer.top/* e informe o código.');
+
+    expect(
+      sanitizeAiUrls('Veja no site (https://cineon.ftech-apps.com.br).')
+    ).toBe('Veja no site (https://cineon.ftech-apps.com.br)');
   });
 });

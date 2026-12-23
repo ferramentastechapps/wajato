@@ -6,6 +6,10 @@ import {
 import { prisma } from '../prisma';
 import { redisConnection } from '../redis';
 
+vi.mock('../evolution/instance-lifecycle', () => ({
+  getConnectionState: vi.fn().mockResolvedValue('CONNECTED'),
+}));
+
 vi.mock('../redis', () => ({
   redisConnection: {
     get: vi.fn().mockResolvedValue(null),
@@ -43,6 +47,8 @@ const makeInstance = (
   profilePicUrl: null,
   proxy: null,
   dailyMsgCount: 0,
+  campaignDailyMsgCount: 0,
+  warmupDailyMsgCount: 0,
   healthScore: 100,
   unrepliedMsgCount: 0,
   maxUnrepliedLimit: 20,
@@ -50,6 +56,8 @@ const makeInstance = (
   allowCampaigns: true,
   maxDailyLimit: 200,
   dailyLimitToday: 200,
+  campaignDailyLimit: 200,
+  warmupDailyLimit: 100,
   warmupStage: 'FOUNDATION',
   companyId: null,
   isOfficial: false,

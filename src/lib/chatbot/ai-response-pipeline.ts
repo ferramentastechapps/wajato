@@ -43,7 +43,10 @@ import { replaceCheckoutLinks } from './checkout-link';
 import { isPhoneChatbotPaused } from '../chatbot-pause';
 import { isPositiveReactionOrEmoji } from './reactions';
 import { normalizeZuxoBrandText } from './zuxo-branding';
-import { stripAiControlAndReasoningTags } from './ai-output-sanitizer';
+import {
+  sanitizeAiUrls,
+  stripAiControlAndReasoningTags,
+} from './ai-output-sanitizer';
 import {
   buildReceiptConfirmationInstructions,
   executeConfirmPaymentAction,
@@ -77,6 +80,7 @@ const HUMAN_EMULATION_RULES = `
    Se você não conseguir resolver (erro, link que não abre, pagamento recusado, dúvida que você não sabe) ou o cliente pedir para falar com uma pessoa/atendente, escreva uma frase curta dizendo que vai chamar um atendente da equipe e inclua no FINAL a tag [[SIGMA_ACTION:HUMAN_HANDOFF:<motivo curto>]]. O sistema avisa o atendente. Nunca mencione a tag.
    IMPORTANTE: para comprovante de pagamento válido enviado pelo cliente, NÃO use HUMAN_HANDOFF — use [[SIGMA_ACTION:CONFIRM_PAYMENT:...]] conforme a regra de comprovantes.
 6. Links de pagamento/renovação: copie EXATAMENTE como apareceram antes na conversa, sem acrescentar nada.
+7. Ao enviar qualquer link ou site (URL com http:// ou https://), NUNCA coloque ponto final, vírgula ou outra pontuação colada logo depois do link. Deixe o link em sua própria linha ou termine a frase antes dele.
 `;
 
 interface OpenAiCompatPayload {
@@ -253,6 +257,38 @@ async function sendMsxAssetBundle(
       media.msxVideoUrl,
       'video'
     );
+  }
+}
+
+async function trySendWelcomeMediaWithCaption(params: {
+  mediaAssets: string[];
+  agentMediaRaw: string | null | undefined;
+  instanceName: string;
+  phone: string;
+  caption: string;
+}): Promise<boolean> {
+  const { mediaAssets, agentMediaRaw, instanceName, phone, caption } = params;
+  if (!mediaAssets.includes('welcome') || !caption.trim()) return false;
+
+  const welcomeImageUrl =
+    parseAgentMedia(agentMediaRaw)?.welcomeImageUrl?.trim();
+  if (!welcomeImageUrl) return false;
+
+  try {
+    await evolutionApi.sendMediaMessage(
+      instanceName,
+      phone,
+      welcomeImageUrl,
+      'image',
+      caption
+    );
+    return true;
+  } catch (mediaErr: unknown) {
+    logger.error(
+      `[ChatbotMedia] Falha ao enviar a imagem de abertura para ${phone} — enviando a resposta só em texto`,
+      mediaErr instanceof Error ? mediaErr : { error: String(mediaErr) }
+    );
+    return false;
   }
 }
 
@@ -605,8 +641,10 @@ export async function runChatbotAiResponse(params: {
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;
-  const cleanResponse = normalizeZuxoBrandText(
-    await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+  const cleanResponse = sanitizeAiUrls(
+    normalizeZuxoBrandText(
+      await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+    )
   );
   const actionOutcome = await runSigmaActionFromMatches(
     actions,
@@ -633,21 +671,29 @@ export async function runChatbotAiResponse(params: {
     : actionResult;
   const fullResponse = actionResult ? combined : cleanResponse;
 
-  const sentAsVoice = hasInboundAudio
-    ? await trySendVoiceReply({
-        instanceName,
-        phone,
-        cleanResponse,
-        actionResult: hasTrialCopyCard ? '' : actionResult,
-        mediaBeforeResult,
-      })
-    : false;
+  const textToSend =
+    actionResult && !mediaBeforeResult && !hasTrialCopyCard
+      ? combined
+      : cleanResponse;
+  const sentWelcomeMedia = await trySendWelcomeMediaWithCaption({
+    mediaAssets,
+    agentMediaRaw: config.agentMedia,
+    instanceName,
+    phone,
+    caption: textToSend,
+  });
+  const sentAsVoice =
+    !sentWelcomeMedia && hasInboundAudio
+      ? await trySendVoiceReply({
+          instanceName,
+          phone,
+          cleanResponse,
+          actionResult: hasTrialCopyCard ? '' : actionResult,
+          mediaBeforeResult,
+        })
+      : false;
 
-  if (!sentAsVoice) {
-    const textToSend =
-      actionResult && !mediaBeforeResult && !hasTrialCopyCard
-        ? combined
-        : cleanResponse;
+  if (!sentWelcomeMedia && !sentAsVoice) {
     await sendNaturalResponseParts(instanceName, phone, textToSend);
   }
   await sendRequestedMediaAssets({

@@ -1,6 +1,8 @@
 import { prisma } from './prisma';
 import { redisConnection as redis } from './redis';
 import { logger } from './logger';
+import { reportChipSuccess } from './chip-router';
+import { getChipCategoryDailyCount } from './warmup-rate-limiter';
 
 /**
  * Network Warmup: Chips conversam entre si em padrão gradual
@@ -177,7 +179,37 @@ async function processQueue(): Promise<void> {
   for (const item of pending) {
     const job = JSON.parse(item) as NetworkWarmupJob;
     try {
+      const chip = await prisma.whatsAppInstance.findUnique({
+        where: { name: job.from },
+        select: {
+          dailyMsgCount: true,
+          dailyLimitToday: true,
+          maxDailyLimit: true,
+          warmupDailyMsgCount: true,
+          warmupDailyLimit: true,
+        },
+      });
+      if (chip) {
+        const redisWarmup = await getChipCategoryDailyCount(
+          job.from,
+          'WARMUP'
+        ).catch(() => 0);
+        const warmupCount = Math.max(
+          chip.warmupDailyMsgCount ?? 0,
+          redisWarmup
+        );
+        const warmupCap = chip.warmupDailyLimit ?? 100;
+        const totalCap = chip.dailyLimitToday || chip.maxDailyLimit || 200;
+        if (warmupCount >= warmupCap || chip.dailyMsgCount >= totalCap) {
+          logger.info(
+            `[NetworkWarmup] ${job.from} atingiu limite diário de aquecimento (${warmupCount}/${warmupCap}).`
+          );
+          await redis.zrem('network_warmup:queue', item);
+          continue;
+        }
+      }
       await sendWarmupMessage(job.from, job.toPhone);
+      await reportChipSuccess(job.from, 'WARMUP');
       await redis.zrem('network_warmup:queue', item);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

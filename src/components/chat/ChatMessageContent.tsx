@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Download, ExternalLink, FileText } from 'lucide-react';
 import { extractReactionEmoji } from '@/lib/chatbot/reactions';
+import { splitUrlAndTrailingPunctuation } from '@/lib/chatbot/ai-output-sanitizer';
 import { ChatContactCard, ChatContactsArrayCard } from './ChatContactCard';
 import { AudioPlayer } from './ChatPrimitives';
 import { unwrapViewOnce, type LightboxMedia, type Message } from './chat-types';
@@ -95,21 +96,24 @@ function renderTextWithLinks(text: string) {
       );
     }
     if (/^https?:\/\//i.test(part)) {
+      const { url, trailing } = splitUrlAndTrailingPunctuation(part);
       return (
-        <a
-          key={i}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            color: '#53bdeb',
-            textDecoration: 'underline',
-            wordBreak: 'break-all',
-          }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {part}
-        </a>
+        <React.Fragment key={i}>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              color: '#53bdeb',
+              textDecoration: 'underline',
+              wordBreak: 'break-all',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {url}
+          </a>
+          {trailing}
+        </React.Fragment>
       );
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {

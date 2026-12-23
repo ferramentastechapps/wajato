@@ -13,6 +13,7 @@ import {
 } from '../lib/warmup-schedule';
 import {
   acquireInstanceSlot,
+  getChipCategoryDailyCount,
   isInstanceWithinHourlyLimit,
 } from '../lib/warmup-rate-limiter';
 import { syncChipsWarmupStageInDb } from '../lib/whatsapp/warmup-stage-sync';
@@ -218,6 +219,24 @@ export async function preparePoolDispatchContext(params: {
       `[Warmup Pool Worker] Uma das instâncias (${finalSender} ou ${finalReceiver}) não está pronta ou conectada. Remarcando.`
     );
     await queuePoolMessage({ poolId }, 120000, 30000);
+    return null;
+  }
+
+  const redisWarmupCount = await getChipCategoryDailyCount(
+    finalSender,
+    'WARMUP'
+  ).catch(() => 0);
+  const effectiveWarmupCount = Math.max(
+    senderDb.warmupDailyMsgCount ?? 0,
+    redisWarmupCount
+  );
+  const warmupCap = senderDb.warmupDailyLimit ?? 100;
+  const totalCap = senderDb.dailyLimitToday || senderDb.maxDailyLimit || 200;
+  if (effectiveWarmupCount >= warmupCap || senderDb.dailyMsgCount >= totalCap) {
+    logger.info(
+      `[Warmup Pool Worker] Chip ${finalSender} atingiu limite diário de aquecimento (${effectiveWarmupCount}/${warmupCap}, total ${senderDb.dailyMsgCount}/${totalCap}). Reagendando.`
+    );
+    await queuePoolMessage({ poolId }, 600000, 120000);
     return null;
   }
 

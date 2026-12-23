@@ -118,7 +118,7 @@ export async function handlePostSendSuccess({
   logs: Array<{ fromInstance: string }>;
 }) {
   const campaignId = campaign.id;
-  await reportChipSuccess(sourceInstance);
+  await reportChipSuccess(sourceInstance, 'WARMUP');
 
   const shiftNow = getCurrentShift(campaign.startHour, campaign.endHour);
   const shiftField: Record<

@@ -3,6 +3,7 @@ import { evolutionApi } from '@/lib/evolution';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import {
+  getChipCategoryDailyCount,
   getChipLastUsedAt,
   getInstanceDailyCount,
   getInstanceHourlyCount,
@@ -222,6 +223,8 @@ export async function syncAndEnrichInstance(
     userCampaigns,
     userPools,
     redisDailyCount,
+    redisCampaignCount,
+    redisWarmupCount,
     redisHourlyCount,
     lastLog,
     lastSentMs,
@@ -237,6 +240,8 @@ export async function syncAndEnrichInstance(
       orderBy: { currentDay: 'desc' },
     }),
     getInstanceDailyCount(dbInst.name).catch(() => 0),
+    getChipCategoryDailyCount(dbInst.name, 'CAMPAIGN').catch(() => 0),
+    getChipCategoryDailyCount(dbInst.name, 'WARMUP').catch(() => 0),
     getInstanceHourlyCount(dbInst.name).catch(() => 0),
     prisma.warmupLog.findFirst({
       where: { fromInstance: dbInst.name },
@@ -272,6 +277,14 @@ export async function syncAndEnrichInstance(
   }
 
   const dailyMsgCount = Math.max(dbInst.dailyMsgCount, redisDailyCount);
+  const campaignDailyMsgCount = Math.max(
+    dbInst.campaignDailyMsgCount ?? 0,
+    redisCampaignCount
+  );
+  const warmupDailyMsgCount = Math.max(
+    dbInst.warmupDailyMsgCount ?? 0,
+    redisWarmupCount
+  );
   const hourlyMsgCount = redisHourlyCount;
   const warmupLastAt = lastLog?.createdAt
     ? new Date(lastLog.createdAt).getTime()
@@ -314,6 +327,8 @@ export async function syncAndEnrichInstance(
     proxy: dbInst.proxy,
     updatedAt: dbInst.updatedAt,
     dailyMsgCount,
+    campaignDailyMsgCount,
+    warmupDailyMsgCount,
     hourlyMsgCount,
     healthScore: dbInst.healthScore,
     lastMessageAt,
@@ -329,6 +344,8 @@ export async function syncAndEnrichInstance(
     companyId: dbInst.companyId ?? null,
     maxDailyLimit: dbInst.maxDailyLimit ?? 200,
     dailyLimitToday: dbInst.dailyLimitToday ?? 200,
+    campaignDailyLimit: dbInst.campaignDailyLimit ?? 200,
+    warmupDailyLimit: dbInst.warmupDailyLimit ?? 100,
     warmupStage: warmup.warmupStage,
   };
 }

@@ -2,8 +2,11 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { redisConnection } from './redis';
 import { logger } from './logger';
+import { getConnectionState } from './evolution/instance-lifecycle';
 import {
+  type ChipTrafficCategory,
   MAX_MSGS_PER_INSTANCE_PER_HOUR,
+  getChipCategoryDailyCount,
   getChipLastUsedAt,
   getInstanceDailyCount,
   getInstanceHourlyCount,
@@ -34,6 +37,7 @@ type WhatsAppInstanceRow = Awaited<
 interface HealthyChipCandidate {
   instance: WhatsAppInstanceRow;
   effectiveDailyCount: number;
+  effectiveCampaignCount: number;
 }
 
 interface ScoredChipCandidate extends HealthyChipCandidate {
@@ -43,7 +47,6 @@ interface ScoredChipCandidate extends HealthyChipCandidate {
 }
 
 async function getLiveConnectionState(instanceName: string): Promise<string> {
-  const { getConnectionState } = await import('./evolution/instance-lifecycle');
   return getConnectionState(instanceName);
 }
 
@@ -56,6 +59,18 @@ function createNoChipError(message: string): Error {
 async function safeGetDailyCount(instanceName: string): Promise<number> {
   try {
     const count = await getInstanceDailyCount(instanceName);
+    return Number.isFinite(count) ? count : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function safeGetCategoryDailyCount(
+  instanceName: string,
+  category: ChipTrafficCategory
+): Promise<number> {
+  try {
+    const count = await getChipCategoryDailyCount(instanceName, category);
     return Number.isFinite(count) ? count : 0;
   } catch {
     return 0;
@@ -134,22 +149,40 @@ async function fetchHealthyInstances(
   );
 
   const withDailyCounts = await Promise.all(
-    verifiedInstances.filter((instance): instance is WhatsAppInstanceRow => instance !== null).map(async (inst) => {
-      const redisDaily = await safeGetDailyCount(inst.name);
-      return {
-        instance: inst,
-        effectiveDailyCount: Math.max(inst.dailyMsgCount, redisDaily),
-      };
-    })
+    verifiedInstances
+      .filter((instance): instance is WhatsAppInstanceRow => instance !== null)
+      .map(async (inst) => {
+        const [redisDaily, redisCampaignDaily] = await Promise.all([
+          safeGetDailyCount(inst.name),
+          safeGetCategoryDailyCount(inst.name, 'CAMPAIGN'),
+        ]);
+        return {
+          instance: inst,
+          effectiveDailyCount: Math.max(inst.dailyMsgCount, redisDaily),
+          effectiveCampaignCount: Math.max(
+            inst.campaignDailyMsgCount ?? 0,
+            redisCampaignDaily
+          ),
+        };
+      })
   );
 
-  return withDailyCounts.filter(({ instance, effectiveDailyCount }) => {
-    const capToday =
-      instance.dailyLimitToday ||
-      instance.maxDailyLimit ||
-      MAX_DAILY_MESSAGES_PER_CHIP;
-    return effectiveDailyCount < capToday;
-  });
+  return withDailyCounts.filter(
+    ({ instance, effectiveDailyCount, effectiveCampaignCount }) => {
+      const campaignCap =
+        instance.campaignDailyLimit ??
+        instance.dailyLimitToday ??
+        instance.maxDailyLimit ??
+        MAX_DAILY_MESSAGES_PER_CHIP;
+      const capToday =
+        instance.dailyLimitToday ||
+        instance.maxDailyLimit ||
+        MAX_DAILY_MESSAGES_PER_CHIP;
+      return (
+        effectiveCampaignCount < campaignCap && effectiveDailyCount < capToday
+      );
+    }
+  );
 }
 
 function resolveEmptyHealthyFallback(
@@ -202,7 +235,12 @@ async function selectNextRotatingInstance(
 
   const scoredInstances: ScoredChipCandidate[] = await Promise.all(
     withinHourly.map(async (candidate) => {
-      const { instance, effectiveDailyCount, hourlyCount } = candidate;
+      const {
+        instance,
+        effectiveDailyCount,
+        effectiveCampaignCount,
+        hourlyCount,
+      } = candidate;
       let hourBonus = 0;
       try {
         const readsInHour = await redisConnection.get(
@@ -217,10 +255,11 @@ async function selectNextRotatingInstance(
 
       const lastUsedAt = await getChipLastUsedAt(instance.name);
       const maxCap =
-        instance.dailyLimitToday ||
-        instance.maxDailyLimit ||
+        instance.campaignDailyLimit ??
+        instance.dailyLimitToday ??
+        instance.maxDailyLimit ??
         MAX_DAILY_MESSAGES_PER_CHIP;
-      const usagePercent = (effectiveDailyCount / maxCap) * 100;
+      const usagePercent = (effectiveCampaignCount / maxCap) * 100;
       const capacityScore = Math.max(0, 100 - usagePercent);
       const compositeScore =
         instance.healthScore * 0.3 + capacityScore * 3.0 + hourBonus;
@@ -228,6 +267,7 @@ async function selectNextRotatingInstance(
       return {
         instance,
         effectiveDailyCount,
+        effectiveCampaignCount,
         hourlyCount,
         lastUsedAt,
         compositeScore,

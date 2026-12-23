@@ -15,7 +15,10 @@ import {
   isWithinBusinessHours,
   type DayShift,
 } from '../../lib/warmup-schedule';
-import { isInstanceWithinHourlyLimit } from '../../lib/warmup-rate-limiter';
+import {
+  getChipCategoryDailyCount,
+  isInstanceWithinHourlyLimit,
+} from '../../lib/warmup-rate-limiter';
 import { generateDailyLimitWithJitter } from '../../lib/chip-router';
 import { syncChipsWarmupStageInDb } from '../../lib/whatsapp/warmup-stage-sync';
 
@@ -39,11 +42,19 @@ async function refreshChipDailyLimitJitter(sourceInstance: string) {
   try {
     const instObj = await prisma.whatsAppInstance.findUnique({
       where: { name: sourceInstance },
-      select: { maxDailyLimit: true },
+      select: {
+        maxDailyLimit: true,
+        campaignDailyLimit: true,
+        warmupDailyLimit: true,
+      },
     });
-    const newDailyLimitToday = generateDailyLimitWithJitter(
-      instObj?.maxDailyLimit || 200
+    const combinedCategoryLimits =
+      (instObj?.campaignDailyLimit ?? 0) + (instObj?.warmupDailyLimit ?? 0);
+    const effectiveBase = Math.max(
+      instObj?.maxDailyLimit || 200,
+      combinedCategoryLimits > 0 ? combinedCategoryLimits + 10 : 0
     );
+    const newDailyLimitToday = generateDailyLimitWithJitter(effectiveBase);
     await prisma.whatsAppInstance.updateMany({
       where: { name: sourceInstance },
       data: { dailyLimitToday: newDailyLimitToday },
@@ -219,14 +230,33 @@ async function isBlockedByChipDailyLimit(
       dailyMsgCount: true,
       dailyLimitToday: true,
       maxDailyLimit: true,
+      warmupDailyMsgCount: true,
+      warmupDailyLimit: true,
     },
   });
+  if (!chipInstance) return false;
+
+  const redisWarmupCount = await getChipCategoryDailyCount(
+    sourceInstance,
+    'WARMUP'
+  ).catch(() => 0);
+  const effectiveWarmupCount = Math.max(
+    chipInstance.warmupDailyMsgCount ?? 0,
+    redisWarmupCount
+  );
+  const warmupCap = chipInstance.warmupDailyLimit ?? 100;
   const chipDailyCap =
-    chipInstance?.dailyLimitToday || chipInstance?.maxDailyLimit || 200;
-  if (!chipInstance || chipInstance.dailyMsgCount < chipDailyCap) return false;
+    chipInstance.dailyLimitToday || chipInstance.maxDailyLimit || 200;
+
+  if (
+    effectiveWarmupCount < warmupCap &&
+    chipInstance.dailyMsgCount < chipDailyCap
+  ) {
+    return false;
+  }
 
   logger.info(
-    `[Warmup Worker] Chip ${sourceInstance} atingiu a cota diária global com jitter (${chipInstance.dailyMsgCount}/${chipDailyCap}). Parando por hoje.`
+    `[Warmup Worker] Chip ${sourceInstance} atingiu o limite diário de aquecimento (${effectiveWarmupCount}/${warmupCap}, total ${chipInstance.dailyMsgCount}/${chipDailyCap}). Parando por hoje.`
   );
   const delayMs = getMsUntilTomorrowStart(campaign.startHour);
   await queueWarmupMessage(

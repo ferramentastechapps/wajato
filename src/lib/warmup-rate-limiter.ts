@@ -17,10 +17,17 @@ const SLIDING_WINDOW_SECONDS = 3600; // Janela deslizante de 60 minutos
 export const MAX_MSGS_PER_INSTANCE_PER_HOUR = 60; // Limite real por 60 min corridos
 const LAST_USED_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+export type ChipTrafficCategory = 'CAMPAIGN' | 'WARMUP';
+
 const INSTANCE_COOLDOWN_KEY = (instance: string) =>
   `warmup:instance:lock:${instance}`;
 const INSTANCE_DAILY_KEY = (instance: string, date: string) =>
   `warmup:instance:daily:${instance}:${date}`;
+const INSTANCE_CATEGORY_DAILY_KEY = (
+  instance: string,
+  category: ChipTrafficCategory,
+  date: string
+) => `chip:${category.toLowerCase()}:daily:${instance}:${date}`;
 const INSTANCE_SLIDING_KEY = (instance: string) =>
   `warmup:instance:sliding:${instance}`;
 const INSTANCE_LAST_USED_KEY = (instance: string) =>
@@ -92,6 +99,36 @@ export async function getInstanceDailyCount(
 ): Promise<number> {
   const today = getTodayBRT(now);
   const key = INSTANCE_DAILY_KEY(instanceName, today);
+  const val = await redisConnection.get(key);
+  return val ? parseInt(val, 10) : 0;
+}
+
+/**
+ * Registra uma mensagem enviada hoje na categoria específica ('CAMPAIGN' ou 'WARMUP').
+ */
+export async function recordChipCategoryDailyMessage(
+  instanceName: string,
+  category: ChipTrafficCategory
+): Promise<number> {
+  const today = getTodayBRT();
+  const key = INSTANCE_CATEGORY_DAILY_KEY(instanceName, category, today);
+  const count = await redisConnection.incr(key);
+  if (count === 1) {
+    await redisConnection.expire(key, 25 * 60 * 60);
+  }
+  return count;
+}
+
+/**
+ * Retorna o número de mensagens enviadas hoje pela instância em uma categoria ('CAMPAIGN' ou 'WARMUP').
+ */
+export async function getChipCategoryDailyCount(
+  instanceName: string,
+  category: ChipTrafficCategory,
+  now: Date = new Date()
+): Promise<number> {
+  const today = getTodayBRT(now);
+  const key = INSTANCE_CATEGORY_DAILY_KEY(instanceName, category, today);
   const val = await redisConnection.get(key);
   return val ? parseInt(val, 10) : 0;
 }

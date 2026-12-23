@@ -74,3 +74,93 @@ export function stripAiControlAndReasoningTags(raw: string): string {
 
   return text;
 }
+
+const TRAILING_URL_PUNCTUATION_CHARS = new Set([
+  '.',
+  ',',
+  ';',
+  ':',
+  '!',
+  '?',
+  '*',
+  "'",
+  '"',
+  ']',
+  '>',
+  '»',
+  '…',
+]);
+
+function countChar(value: string, target: string): number {
+  let count = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === target) count++;
+  }
+  return count;
+}
+
+/**
+ * Separa pontuação final colada a uma URL (ex.: `https://site.com.` -> `{ url: 'https://site.com', trailing: '.' }`),
+ * preservando parênteses balanceados dentro da URL.
+ */
+export function splitUrlAndTrailingPunctuation(rawUrl: string): {
+  url: string;
+  trailing: string;
+} {
+  let end = rawUrl.length;
+  while (end > 0) {
+    const ch = rawUrl[end - 1];
+    const current = rawUrl.slice(0, end);
+    const isUnbalancedParen =
+      ch === ')' && countChar(current, ')') > countChar(current, '(');
+
+    if (!TRAILING_URL_PUNCTUATION_CHARS.has(ch) && !isUnbalancedParen) {
+      break;
+    }
+
+    const candidate = rawUrl.slice(0, end - 1);
+    if (/^https?:\/\/$/i.test(candidate)) {
+      break;
+    }
+    end--;
+  }
+
+  return {
+    url: rawUrl.slice(0, end),
+    trailing: rawUrl.slice(end),
+  };
+}
+
+/**
+ * Remove ponto final, vírgula ou ponto e vírgula colados ao final de URLs na resposta da IA,
+ * convertendo `. ` logo após a URL em quebra de parágrafo para manter a leitura natural no WhatsApp.
+ */
+export function sanitizeAiUrls(text: string): string {
+  if (!text || !/https?:\/\//i.test(text)) return text;
+
+  return text.replace(
+    /(https?:\/\/[^\s]+)([ \t]*)/gi,
+    (fullMatch, rawUrl: string, trailingSpaces: string, offset: number) => {
+      const { url, trailing } = splitUrlAndTrailingPunctuation(rawUrl);
+      if (!trailing) return fullMatch;
+
+      // Mantém delimitadores de fechamento (ex.: `)` ou `*` ao redor do link) e remove apenas `.`, `,`, `;`
+      const hadSentenceStop = /[.;]/.test(trailing);
+      const keptTrailing = trailing.replace(/[.,;]+/g, '');
+      if (keptTrailing === trailing) return fullMatch;
+
+      const afterMatch = text.slice(offset + fullMatch.length);
+      const hasMoreTextOnLine =
+        trailingSpaces.length > 0 &&
+        afterMatch.length > 0 &&
+        afterMatch[0] !== '\n' &&
+        afterMatch[0] !== '\r';
+
+      if (hadSentenceStop && hasMoreTextOnLine) {
+        return `${url}${keptTrailing}\n\n`;
+      }
+
+      return `${url}${keptTrailing}${trailingSpaces}`;
+    }
+  );
+}

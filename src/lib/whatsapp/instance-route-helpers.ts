@@ -197,7 +197,21 @@ function buildPatchScalarFields(body: Record<string, unknown>) {
   return fields;
 }
 
-export function buildPatchDatabaseFields(body: Record<string, unknown>) {
+function parsePositiveDailyLimit(raw: unknown, fallback: number): number {
+  const parsed = parseInt(String(raw), 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(2000, Math.max(1, parsed));
+}
+
+export function buildPatchDatabaseFields(
+  body: Record<string, unknown>,
+  currentInstance?: {
+    maxDailyLimit?: number;
+    dailyLimitToday?: number;
+    campaignDailyLimit?: number;
+    warmupDailyLimit?: number;
+  }
+) {
   const dataToUpdate: InstanceUpdateWithAutoWarmup =
     buildPatchScalarFields(body);
   if (body.maxDailyLimit !== undefined) {
@@ -207,6 +221,42 @@ export function buildPatchDatabaseFields(body: Record<string, unknown>) {
     );
     dataToUpdate.maxDailyLimit = parsedLimit;
     dataToUpdate.dailyLimitToday = generateDailyLimitWithJitter(parsedLimit);
+  }
+  const hasCampaignLimit = body.campaignDailyLimit !== undefined;
+  const hasWarmupLimit = body.warmupDailyLimit !== undefined;
+  if (hasCampaignLimit) {
+    dataToUpdate.campaignDailyLimit = parsePositiveDailyLimit(
+      body.campaignDailyLimit,
+      currentInstance?.campaignDailyLimit ?? 200
+    );
+  }
+  if (hasWarmupLimit) {
+    dataToUpdate.warmupDailyLimit = parsePositiveDailyLimit(
+      body.warmupDailyLimit,
+      currentInstance?.warmupDailyLimit ?? 100
+    );
+  }
+  if (
+    (hasCampaignLimit || hasWarmupLimit) &&
+    body.maxDailyLimit === undefined
+  ) {
+    const nextCampaign =
+      typeof dataToUpdate.campaignDailyLimit === 'number'
+        ? dataToUpdate.campaignDailyLimit
+        : (currentInstance?.campaignDailyLimit ?? 200);
+    const nextWarmup =
+      typeof dataToUpdate.warmupDailyLimit === 'number'
+        ? dataToUpdate.warmupDailyLimit
+        : (currentInstance?.warmupDailyLimit ?? 100);
+    const minCombined = nextCampaign + nextWarmup;
+    const currentMax = currentInstance?.maxDailyLimit ?? 200;
+    const currentToday = currentInstance?.dailyLimitToday ?? 200;
+    if (currentMax < minCombined + 10) {
+      dataToUpdate.maxDailyLimit = minCombined + 10;
+    }
+    if (currentToday < minCombined) {
+      dataToUpdate.dailyLimitToday = minCombined;
+    }
   }
   if (body.warmupStage !== undefined) {
     dataToUpdate.warmupStage = String(body.warmupStage);

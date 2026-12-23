@@ -57,6 +57,8 @@ const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
   profilePicUrl: null,
   proxy: null, // campo adicionado no schema (fase 1)
   dailyMsgCount: 0,
+  campaignDailyMsgCount: 0,
+  warmupDailyMsgCount: 0,
   healthScore: 100,
   unrepliedMsgCount: 0,
   maxUnrepliedLimit: 20,
@@ -64,6 +66,8 @@ const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
   allowCampaigns: true, // campo adicionado para controle de disparo
   maxDailyLimit: 200, // capacidade máxima base diária (schema atual)
   dailyLimitToday: 200, // limite dinâmico sorteado para hoje (schema atual)
+  campaignDailyLimit: 200,
+  warmupDailyLimit: 100,
   warmupStage: 'FOUNDATION', // fase de aquecimento (schema atual)
   companyId: null, // empresa vinculada à instância (schema atual)
   isOfficial: false, // campo adicionado no schema
@@ -171,6 +175,40 @@ describe('Chip Router Unit Tests', () => {
         mockInstances[0],
         mockInstances[1],
       ]);
+
+      const result = await getNextWhatsAppInstance();
+      expect(result).toBe('chip-2');
+    });
+
+    it('deve respeitar o limite separado de disparo (campaignDailyLimit) independente do aquecimento', async () => {
+      const mockInstances = [
+        // Chip-1 atingiu o limite de disparo (50/50), mesmo tendo saldo total (200)
+        makeInstance({
+          name: 'chip-1',
+          dailyMsgCount: 50,
+          campaignDailyMsgCount: 50,
+          campaignDailyLimit: 50,
+          warmupDailyMsgCount: 0,
+          warmupDailyLimit: 100,
+          dailyLimitToday: 200,
+          healthScore: 100,
+        }),
+        // Chip-2 aqueceu 90 msgs hoje, mas só disparou 10/50 em campanhas -> elegível
+        makeInstance({
+          name: 'chip-2',
+          dailyMsgCount: 100,
+          campaignDailyMsgCount: 10,
+          campaignDailyLimit: 50,
+          warmupDailyMsgCount: 90,
+          warmupDailyLimit: 100,
+          dailyLimitToday: 200,
+          healthScore: 90,
+        }),
+      ];
+
+      vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce(
+        mockInstances
+      );
 
       const result = await getNextWhatsAppInstance();
       expect(result).toBe('chip-2');
@@ -286,7 +324,9 @@ describe('Chip Router Unit Tests', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
-      await expect(getNextWhatsAppInstance([], null, true)).rejects.toMatchObject({
+      await expect(
+        getNextWhatsAppInstance([], null, true)
+      ).rejects.toMatchObject({
         name: 'NoChipAvailableError',
       });
     });
@@ -296,7 +336,9 @@ describe('Chip Router Unit Tests', () => {
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
-      await expect(getNextWhatsAppInstance([], null, false)).rejects.toMatchObject({
+      await expect(
+        getNextWhatsAppInstance([], null, false)
+      ).rejects.toMatchObject({
         name: 'NoChipAvailableError',
       });
     });
@@ -339,6 +381,37 @@ describe('Chip Router Unit Tests', () => {
         where: { name: 'chip-1' },
         data: {
           dailyMsgCount: { increment: 1 },
+          healthScore: { increment: 1 },
+          unrepliedMsgCount: { increment: 1 },
+        },
+      });
+    });
+
+    it('deve incrementar contadores separados quando informado CAMPAIGN ou WARMUP', async () => {
+      vi.mocked(prisma.whatsAppInstance.updateMany).mockResolvedValue({
+        count: 1,
+      });
+      vi.mocked(prisma.whatsAppInstance.findUnique).mockResolvedValue(
+        makeInstance({ name: 'chip-1', dailyMsgCount: 1, healthScore: 95 })
+      );
+
+      await reportChipSuccess('chip-1', 'CAMPAIGN');
+      expect(prisma.whatsAppInstance.updateMany).toHaveBeenNthCalledWith(1, {
+        where: { name: 'chip-1' },
+        data: {
+          dailyMsgCount: { increment: 1 },
+          campaignDailyMsgCount: { increment: 1 },
+          healthScore: { increment: 1 },
+          unrepliedMsgCount: { increment: 1 },
+        },
+      });
+
+      await reportChipSuccess('chip-1', 'WARMUP');
+      expect(prisma.whatsAppInstance.updateMany).toHaveBeenNthCalledWith(2, {
+        where: { name: 'chip-1' },
+        data: {
+          dailyMsgCount: { increment: 1 },
+          warmupDailyMsgCount: { increment: 1 },
           healthScore: { increment: 1 },
           unrepliedMsgCount: { increment: 1 },
         },

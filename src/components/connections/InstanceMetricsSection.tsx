@@ -7,6 +7,7 @@ import {
   getEffectiveWarmupPct,
   isInstanceMatured,
 } from './connections-filters';
+import { DailyLimitsBox } from './DailyLimitsBox';
 import { InstanceMetricCards } from './InstanceMetricCards';
 import { UnrepliedProtectionBox } from './UnrepliedProtectionBox';
 
@@ -87,13 +88,29 @@ export function InstanceMetricsSection({
   const matured = isInstanceMatured(inst);
   const warmupPct = getEffectiveWarmupPct(inst);
 
+  const totalDailyMax = inst.dailyLimitToday || inst.maxDailyLimit || MAX_DAILY;
+  const campaignDailyMax = inst.campaignDailyLimit ?? MAX_DAILY;
+  const warmupDailyMax = inst.warmupDailyLimit ?? 100;
+
   return (
     <>
       <LimitBar
         value={inst.dailyMsgCount || 0}
-        max={MAX_DAILY}
-        label="📤 Mensagens Hoje"
+        max={totalDailyMax}
+        label="📤 Mensagens Hoje (Total)"
         color="#3b82f6"
+      />
+      <LimitBar
+        value={inst.campaignDailyMsgCount || 0}
+        max={campaignDailyMax}
+        label="🚀 Disparos Hoje (Campanhas)"
+        color="#6366f1"
+      />
+      <LimitBar
+        value={inst.warmupDailyMsgCount || 0}
+        max={warmupDailyMax}
+        label="🔥 Aquecimento Hoje"
+        color="#f97316"
       />
       <LimitBar
         value={inst.hourlyMsgCount || 0}
@@ -165,6 +182,7 @@ export function InstanceMetricsSection({
         actionLoading={actionLoading}
         onUpdateProxy={onUpdateProxy}
       />
+      <DailyLimitsBox inst={inst} onSaved={onSavedProtection} />
       <UnrepliedProtectionBox
         inst={inst}
         onSavedProtection={onSavedProtection}

@@ -3,6 +3,7 @@ import { redisConfiguration } from '../lib/redis';
 import { prisma } from '../lib/prisma';
 import { MessageJobData, queueMessage } from '../lib/queue';
 import { getNextWhatsAppInstance } from '../lib/chip-router';
+import { getChipCategoryDailyCount } from '../lib/warmup-rate-limiter';
 import { logger } from '../lib/logger';
 import { formatMessageText } from '../lib/spintax';
 import { processFollowUpJob } from './message-worker-followup';
@@ -156,16 +157,24 @@ async function dispatchAndFinalizeTemplateMessage(params: {
 
   // Build all variants with their images
   const bodyVariantsMedia = Array.isArray(template.bodyVariantsMedia)
-    ? (template.bodyVariantsMedia as Array<{ text: string; imageUrl: string | null }>)
+    ? (template.bodyVariantsMedia as Array<{
+        text: string;
+        imageUrl: string | null;
+      }>)
     : [];
 
   const allVariantsWithImages = [
     { text: template.body, imageUrl: template.imageUrl },
     ...bodyVariantsMedia,
-    ...(log.campaign.messageVariants || []).map(text => ({ text, imageUrl: null })),
+    ...(log.campaign.messageVariants || []).map((text) => ({
+      text,
+      imageUrl: null,
+    })),
   ];
 
-  const chosenVariantIndex = Math.floor(Math.random() * allVariantsWithImages.length);
+  const chosenVariantIndex = Math.floor(
+    Math.random() * allVariantsWithImages.length
+  );
   const chosenVariantData = allVariantsWithImages[chosenVariantIndex];
   const messageText = formatMessageText(chosenVariantData.text, {
     name: contactName,
@@ -180,13 +189,35 @@ async function dispatchAndFinalizeTemplateMessage(params: {
 
   const chipData = await prisma.whatsAppInstance.findUnique({
     where: { name: initialInstanceName },
-    select: { dailyMsgCount: true, dailyLimitToday: true, maxDailyLimit: true },
+    select: {
+      dailyMsgCount: true,
+      dailyLimitToday: true,
+      maxDailyLimit: true,
+      campaignDailyMsgCount: true,
+      campaignDailyLimit: true,
+    },
   });
   if (chipData) {
-    const cap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
-    if (chipData.dailyMsgCount >= cap) {
+    const redisCampaignCount = await getChipCategoryDailyCount(
+      initialInstanceName,
+      'CAMPAIGN'
+    ).catch(() => 0);
+    const effectiveCampaignCount = Math.max(
+      chipData.campaignDailyMsgCount ?? 0,
+      redisCampaignCount
+    );
+    const campaignCap =
+      chipData.campaignDailyLimit ??
+      chipData.dailyLimitToday ??
+      chipData.maxDailyLimit ??
+      200;
+    const totalCap = chipData.dailyLimitToday || chipData.maxDailyLimit || 200;
+    if (
+      effectiveCampaignCount >= campaignCap ||
+      chipData.dailyMsgCount >= totalCap
+    ) {
       logger.warn(
-        `[Worker] Chip ${initialInstanceName} atingiu limite diário (${chipData.dailyMsgCount}/${cap}). Reagendando mensagem em 60s.`,
+        `[Worker] Chip ${initialInstanceName} atingiu limite diário de disparo (${effectiveCampaignCount}/${campaignCap}, total ${chipData.dailyMsgCount}/${totalCap}). Reagendando mensagem em 60s.`,
         { messageLogId, phone }
       );
       await queueMessage(
@@ -237,11 +268,15 @@ const worker = new Worker(
     try {
       await processCampaignSendJob(job.data);
     } catch (err: unknown) {
-      if (!(err instanceof Error) || err.name !== 'NoChipAvailableError') throw err;
+      if (!(err instanceof Error) || err.name !== 'NoChipAvailableError')
+        throw err;
       // Chips bloqueados por falta de resposta: espera em vez de marcar FAILED
-      logger.warn('[Worker] Nenhum chip livre (limite sem resposta). Reagendando em 15 min.', {
-        messageLogId: job.data.messageLogId,
-      });
+      logger.warn(
+        '[Worker] Nenhum chip livre (limite sem resposta). Reagendando em 15 min.',
+        {
+          messageLogId: job.data.messageLogId,
+        }
+      );
       await queueMessage(job.data, 15 * 60_000);
     }
   },

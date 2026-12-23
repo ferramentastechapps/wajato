@@ -28,6 +28,7 @@ vi.mock('@/lib/prisma', () => ({
 }));
 
 vi.mock('@/lib/warmup-rate-limiter', () => ({
+  getChipCategoryDailyCount: vi.fn().mockResolvedValue(0),
   getChipLastUsedAt: vi.fn().mockResolvedValue(0),
   getInstanceDailyCount: vi.fn().mockResolvedValue(0),
   getInstanceHourlyCount: vi.fn().mockResolvedValue(0),

@@ -229,7 +229,7 @@ describe('processAntiBanHookStep', () => {
       '5522992820494',
       'Olá Marcelo, tudo bem?'
     );
-    expect(reportChipSuccess).toHaveBeenCalledWith('chip-1');
+    expect(reportChipSuccess).toHaveBeenCalledWith('chip-1', 'CAMPAIGN');
     expect(checkAndUpdateCampaignStatus).toHaveBeenCalledWith('camp-1');
     expect(computeBatchAwareNextDelayMs).toHaveBeenCalled();
     expect(scheduleNextInCampaign).toHaveBeenCalledWith('camp-1', 5000);

@@ -162,7 +162,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const updatedInst = await updateInstanceFieldsByName(
       name,
-      buildPatchDatabaseFields(body)
+      buildPatchDatabaseFields(body, dbInst)
     );
     return NextResponse.json({ success: true, instance: updatedInst });
   } catch (error: unknown) {

@@ -24,7 +24,13 @@ export interface Instance {
   warmupPoolId: string | null;
   proxy: string | null;
   dailyMsgCount: number;
+  campaignDailyMsgCount?: number;
+  warmupDailyMsgCount?: number;
   hourlyMsgCount: number;
+  maxDailyLimit?: number;
+  dailyLimitToday?: number;
+  campaignDailyLimit?: number;
+  warmupDailyLimit?: number;
   healthScore: number;
   lastMessageAt: string | null;
   isInCooldown: boolean;
