@@ -5,7 +5,6 @@ import { redisConnection } from './redis';
 import { expandBrazilianPhoneVariants } from './chat-phone';
 import { lidResolver } from './lid-resolver';
 import { isPhoneChatbotPaused } from './chatbot-pause';
-import { resolveChatbotConfig } from './chatbot/company-and-rules';
 import {
   TRIAL_FEEDBACK_START_HOUR,
   getBrtHour,
@@ -34,7 +33,7 @@ export interface TemplateDownloadCheckJobData {
 }
 
 export interface TemplateDownloadCheckResult {
-  status: 'sent' | 'skipped' | 'outside_window';
+  status: 'sent' | 'skipped' | 'outside_window' | 'retry_next_day';
   reason?: string;
 }
 
@@ -229,20 +228,12 @@ async function validateFollowupEligibility(params: {
     return { eligible: false, reason: 'chatbot_paused' };
   }
 
-  const config = await resolveChatbotConfig(
-    data.instanceName,
-    contact?.companyId ?? data.companyId
-  );
-  if (!config.aiEnabled) {
-    return { eligible: false, reason: 'ai_disabled' };
-  }
-
   const instance = await prisma.whatsAppInstance.findUnique({
     where: { name: data.instanceName },
     select: { status: true },
   });
-  if (instance && instance.status !== 'CONNECTED') {
-    return { eligible: false, reason: 'instance_disconnected' };
+  if (!instance || instance.status !== 'CONNECTED') {
+    return { eligible: false, reason: 'instance_disconnected_retry_next_day' };
   }
 
   const blockingReason = await hasActivityAfterTemplate({
@@ -285,6 +276,9 @@ export async function processTemplateDownloadCheck(
     data,
   });
   if (!check.eligible) {
+    if (check.reason === 'instance_disconnected_retry_next_day') {
+      return { status: 'retry_next_day', reason: check.reason };
+    }
     return { status: 'skipped', reason: check.reason };
   }
 

@@ -276,7 +276,7 @@ describe('template-followup (follow-up das 18h pós-template)', () => {
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
   });
 
-  it('não envia se o agente IA está desabilitado para a instância/empresa', async () => {
+  it('envia o follow-up fixo mesmo quando o agente IA está desabilitado', async () => {
     vi.mocked(resolveChatbotConfig).mockResolvedValueOnce({
       id: 'cfg-1',
       aiEnabled: false,
@@ -294,7 +294,28 @@ describe('template-followup (follow-up das 18h pós-template)', () => {
       insideWindowNow
     );
 
-    expect(result).toEqual({ status: 'skipped', reason: 'ai_disabled' });
+    expect(result).toEqual({ status: 'sent' });
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reagenda para o próximo dia quando o número usado na conversa está offline', async () => {
+    vi.mocked(prisma.whatsAppInstance.findUnique).mockResolvedValueOnce({
+      status: 'DISCONNECTED',
+    } as never);
+
+    const result = await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
+
+    expect(result).toEqual({
+      status: 'retry_next_day',
+      reason: 'instance_disconnected_retry_next_day',
+    });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
   });
 });

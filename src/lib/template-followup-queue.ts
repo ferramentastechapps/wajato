@@ -10,6 +10,7 @@ import {
 import {
   TRIAL_FEEDBACK_INITIAL_JITTER_MAX_MS,
   computeNextFeedbackSlotTimestamp,
+  getNextDayFeedbackWindowStartMs,
   pickFeedbackSpacingMs,
 } from './trial-feedback-schedule';
 
@@ -96,6 +97,30 @@ export async function reserveNextTemplateFollowupSlotMs(
       spacingMs,
       initialJitterMs,
     });
+    await writeNextSlotMs(nextSlotMs);
+    return nextSlotMs;
+  };
+
+  const nextPromise = slotReservationChain.then(run, run);
+  slotReservationChain = nextPromise.catch(() => undefined);
+  return nextPromise;
+}
+
+export async function reserveNextTemplateFollowupDaySlotMs(
+  anchorDate: Date = new Date(),
+  randomFn: () => number = Math.random
+): Promise<number> {
+  const run = async () => {
+    const prevSlotMs = await readPreviousSlotMs();
+    const startMs = getNextDayFeedbackWindowStartMs(anchorDate);
+    const spacingMs = pickFeedbackSpacingMs(randomFn);
+    const initialJitterMs = Math.round(
+      5_000 + randomFn() * TRIAL_FEEDBACK_INITIAL_JITTER_MAX_MS
+    );
+    const nextSlotMs =
+      prevSlotMs !== null && prevSlotMs >= startMs
+        ? prevSlotMs + spacingMs
+        : startMs + initialJitterMs;
     await writeNextSlotMs(nextSlotMs);
     return nextSlotMs;
   };

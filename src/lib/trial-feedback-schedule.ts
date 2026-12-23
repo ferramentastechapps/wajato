@@ -92,6 +92,23 @@ export function getNextFeedbackWindowStartMs(date: Date): number {
 }
 
 /**
+ * Retorna o início da janela 18h-20h BRT do dia seguinte.
+ */
+export function getNextDayFeedbackWindowStartMs(date: Date): number {
+  const brt = toBrazilWallClock(date);
+  const targetBrtMs = Date.UTC(
+    brt.getUTCFullYear(),
+    brt.getUTCMonth(),
+    brt.getUTCDate() + 1,
+    TRIAL_FEEDBACK_START_HOUR,
+    0,
+    0,
+    0
+  );
+  return targetBrtMs + BRAZIL_OFFSET_MS;
+}
+
+/**
  * Gera intervalo aleatório entre `minMs` e `maxMs` para espaçar envios na fila.
  */
 export function pickFeedbackSpacingMs(

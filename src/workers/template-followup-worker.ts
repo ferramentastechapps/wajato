@@ -12,6 +12,7 @@ import {
 } from '../lib/template-followup';
 import {
   TEMPLATE_FOLLOWUP_QUEUE_NAME,
+  reserveNextTemplateFollowupDaySlotMs,
   reserveNextTemplateFollowupSlotMs,
 } from '../lib/template-followup-queue';
 import { TRIAL_FEEDBACK_MIN_DELAY_MS } from '../lib/trial-feedback-schedule';
@@ -26,6 +27,20 @@ const templateFollowUpWorker = new Worker<TemplateDownloadCheckJobData>(
         '[TemplateFollowUpWorker] Fora da janela 18h-20h BRT — reagendando para próximo horário permitido',
         {
           phone: job.data.phone,
+          scheduledFor: new Date(nextSlotMs).toISOString(),
+        }
+      );
+      await job.moveToDelayed(nextSlotMs, token);
+      throw new DelayedError();
+    }
+
+    if (result.status === 'retry_next_day') {
+      const nextSlotMs = await reserveNextTemplateFollowupDaySlotMs(new Date());
+      logger.info(
+        '[TemplateFollowUpWorker] Instância offline — reagendando para 18h do próximo dia',
+        {
+          phone: job.data.phone,
+          instanceName: job.data.instanceName,
           scheduledFor: new Date(nextSlotMs).toISOString(),
         }
       );
