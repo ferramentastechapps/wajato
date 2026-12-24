@@ -151,6 +151,7 @@ export function computeWarmupProgress(
 
 export type ProtectionAlertType =
   | 'UNREPLIED_BLOCK'
+  | 'DAILY_LIMIT_REACHED'
   | 'NO_PROXY'
   | 'HEALTH_CRITICAL'
   | 'HEALTH_DEGRADED'
@@ -162,6 +163,8 @@ export interface ProtectionAlert {
   type: ProtectionAlertType;
   message: string;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  pausedAt?: string | null;
+  triggeredAt?: string | null;
 }
 
 interface ProtectionMetricsInput {
@@ -171,18 +174,72 @@ interface ProtectionMetricsInput {
   isBlockedByUnreplied: boolean;
   unrepliedMsgCount: number;
   dailyMsgCount: number;
+  dailyLimitToday: number;
+  campaignDailyMsgCount: number;
+  campaignDailyLimit: number;
   hourlyMsgCount: number;
   warmup: WarmupProgressAccumulator;
+  unrepliedPausedAt?: string | null;
+  dailyLimitPausedAt?: string | null;
+  lastActivityAt?: string | null;
+  lastHealthEventAt?: string | null;
+}
+
+function buildDailyLimitAlert(
+  m: ProtectionMetricsInput
+): ProtectionAlert | null {
+  const totalDailyCap = m.dailyLimitToday > 0 ? m.dailyLimitToday : 200;
+  const campaignCap =
+    m.campaignDailyLimit > 0 ? m.campaignDailyLimit : totalDailyCap;
+  const isBlockedByCampaignDaily = m.campaignDailyMsgCount >= campaignCap;
+  const isBlockedByTotalDaily = m.dailyMsgCount >= totalDailyCap;
+
+  if (isBlockedByCampaignDaily || isBlockedByTotalDaily) {
+    const pausedAt = m.dailyLimitPausedAt ?? m.lastActivityAt ?? null;
+    let message: string;
+    if (isBlockedByCampaignDaily && isBlockedByTotalDaily) {
+      message = `Pausado por disparos do dia: atingiu ${m.campaignDailyMsgCount}/${campaignCap} disparos de campanha e ${m.dailyMsgCount}/${totalDailyCap} msgs no total.`;
+    } else if (isBlockedByCampaignDaily) {
+      message = `Pausado por disparos do dia: atingiu ${m.campaignDailyMsgCount}/${campaignCap} disparos de campanha hoje.`;
+    } else {
+      message = `Pausado por disparos do dia: atingiu ${m.dailyMsgCount}/${totalDailyCap} mensagens no total hoje.`;
+    }
+    return {
+      type: 'DAILY_LIMIT_REACHED',
+      message,
+      severity: 'HIGH',
+      pausedAt,
+      triggeredAt: pausedAt,
+    };
+  }
+
+  if (m.dailyMsgCount > Math.floor(totalDailyCap * 0.8)) {
+    return {
+      type: 'DAILY_LIMIT_NEAR',
+      message: `${m.dailyMsgCount}/${totalDailyCap} msgs hoje — perto do limite diário`,
+      severity: 'MEDIUM',
+      triggeredAt: m.lastActivityAt ?? null,
+    };
+  }
+
+  return null;
 }
 
 function collectConnectedAlerts(m: ProtectionMetricsInput): ProtectionAlert[] {
   const alerts: ProtectionAlert[] = [];
   if (m.isBlockedByUnreplied) {
+    const pausedAt = m.unrepliedPausedAt ?? m.lastActivityAt ?? null;
     alerts.push({
       type: 'UNREPLIED_BLOCK',
       message: `Pausado por segurança: enviou ${m.unrepliedMsgCount} mensagens consecutivas sem nenhuma resposta de clientes.`,
       severity: 'HIGH',
+      pausedAt,
+      triggeredAt: pausedAt,
     });
+  }
+  const dailyAlert = buildDailyLimitAlert(m);
+  if (dailyAlert) {
+    alerts.push(dailyAlert);
   }
   if (!m.hasProxy) {
     alerts.push({
@@ -196,19 +253,14 @@ function collectConnectedAlerts(m: ProtectionMetricsInput): ProtectionAlert[] {
       type: 'HEALTH_CRITICAL',
       message: `Saúde crítica (${m.healthScore}%) — pause envios por 24h`,
       severity: 'HIGH',
+      triggeredAt: m.lastHealthEventAt ?? null,
     });
   } else if (m.healthScore < 70) {
     alerts.push({
       type: 'HEALTH_DEGRADED',
       message: `Saúde degradada (${m.healthScore}%) — monitore de perto`,
       severity: 'LOW',
-    });
-  }
-  if (m.dailyMsgCount > 160) {
-    alerts.push({
-      type: 'DAILY_LIMIT_NEAR',
-      message: `${m.dailyMsgCount}/200 msgs hoje — perto do limite diário`,
-      severity: 'MEDIUM',
+      triggeredAt: m.lastHealthEventAt ?? null,
     });
   }
   if (m.hourlyMsgCount > 48) {
@@ -216,6 +268,7 @@ function collectConnectedAlerts(m: ProtectionMetricsInput): ProtectionAlert[] {
       type: 'HOURLY_LIMIT_NEAR',
       message: `${m.hourlyMsgCount}/60 msgs/h — perto do limite horário`,
       severity: 'MEDIUM',
+      triggeredAt: m.lastActivityAt ?? null,
     });
   }
   if (m.warmup.activeWarmupType === 'NONE' && m.warmup.heatScore < 50) {
@@ -236,8 +289,15 @@ export function buildProtectionSummary(params: {
   maxUnrepliedLimit: number;
   status: string;
   dailyMsgCount: number;
+  dailyLimitToday?: number;
+  campaignDailyMsgCount?: number;
+  campaignDailyLimit?: number;
   hourlyMsgCount: number;
   warmup: WarmupProgressAccumulator;
+  unrepliedPausedAt?: string | null;
+  dailyLimitPausedAt?: string | null;
+  lastActivityAt?: string | null;
+  lastHealthEventAt?: string | null;
 }): { protectionScore: number; alerts: ProtectionAlert[] } {
   const hasProxy = Boolean(params.proxy);
   const healthScore = params.healthScore;
@@ -246,12 +306,26 @@ export function buildProtectionSummary(params: {
   const isBlockedByUnreplied =
     params.unrepliedBlockEnabled &&
     params.unrepliedMsgCount >= params.maxUnrepliedLimit;
+  const dailyLimitToday =
+    params.dailyLimitToday && params.dailyLimitToday > 0
+      ? params.dailyLimitToday
+      : 200;
+  const campaignDailyMsgCount = params.campaignDailyMsgCount ?? 0;
+  const campaignDailyLimit =
+    params.campaignDailyLimit && params.campaignDailyLimit > 0
+      ? params.campaignDailyLimit
+      : dailyLimitToday;
+  const nearDailyThreshold = Math.floor(dailyLimitToday * 0.8);
 
   let protectionScore =
     (hasProxy ? 30 : 0) +
     (healthScore >= 70 ? 30 : healthScore >= 40 ? 15 : 0) +
     (isWarmedOrWarming ? 20 : 0) +
-    (params.dailyMsgCount < 160 ? 20 : params.dailyMsgCount < 200 ? 10 : 0);
+    (params.dailyMsgCount < nearDailyThreshold
+      ? 20
+      : params.dailyMsgCount < dailyLimitToday
+        ? 10
+        : 0);
 
   if (isBlockedByUnreplied) protectionScore = 0;
 
@@ -264,8 +338,15 @@ export function buildProtectionSummary(params: {
           isBlockedByUnreplied,
           unrepliedMsgCount: params.unrepliedMsgCount,
           dailyMsgCount: params.dailyMsgCount,
+          dailyLimitToday,
+          campaignDailyMsgCount,
+          campaignDailyLimit,
           hourlyMsgCount: params.hourlyMsgCount,
           warmup: params.warmup,
+          unrepliedPausedAt: params.unrepliedPausedAt,
+          dailyLimitPausedAt: params.dailyLimitPausedAt,
+          lastActivityAt: params.lastActivityAt,
+          lastHealthEventAt: params.lastHealthEventAt,
         })
       : [];
 

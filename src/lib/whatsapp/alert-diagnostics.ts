@@ -215,6 +215,38 @@ function resolvePauseTiming(
   };
 }
 
+function resolveDailyLimitPauseTiming(params: {
+  isDailyPaused: boolean;
+  campaignReached: boolean;
+  dailyLimitPausedAt: string | null | undefined;
+  recentOutbound: OutboundSendSample[];
+  updatedAt: Date;
+}): { pausedAt: string | null; pausedAtSource: PauseTimestampSource | null } {
+  if (!params.isDailyPaused) return { pausedAt: null, pausedAtSource: null };
+  if (params.dailyLimitPausedAt) {
+    return { pausedAt: params.dailyLimitPausedAt, pausedAtSource: 'EXACT' };
+  }
+  const latestCampaign = params.campaignReached
+    ? params.recentOutbound.find((item) => item.channel === 'Campanha')
+    : undefined;
+  if (latestCampaign) {
+    return {
+      pausedAt: latestCampaign.timestamp,
+      pausedAtSource: 'ESTIMATED_LAST_SEND',
+    };
+  }
+  if (params.recentOutbound.length > 0) {
+    return {
+      pausedAt: params.recentOutbound[0].timestamp,
+      pausedAtSource: 'ESTIMATED_LAST_SEND',
+    };
+  }
+  return {
+    pausedAt: params.updatedAt.toISOString(),
+    pausedAtSource: 'ESTIMATED_UPDATED_AT',
+  };
+}
+
 export function buildInstanceAlertDiagnostics(
   input: BuildDiagnosticsInput
 ): InstanceAlertDiagnostics {
@@ -230,6 +262,21 @@ export function buildInstanceAlertDiagnostics(
     recentOutbound,
     instance.updatedAt
   );
+  const campaignDailyMsgCount = instance.campaignDailyMsgCount ?? 0;
+  const campaignDailyLimit =
+    instance.campaignDailyLimit ?? instance.dailyLimitToday ?? 200;
+  const campaignReached = campaignDailyMsgCount >= campaignDailyLimit;
+  const totalReached =
+    instance.dailyMsgCount >= (instance.dailyLimitToday || 200);
+  const isDailyPaused = campaignReached || totalReached;
+  const dailyPauseTiming = resolveDailyLimitPauseTiming({
+    isDailyPaused,
+    campaignReached,
+    dailyLimitPausedAt: input.dailyLimitPausedAt,
+    recentOutbound,
+    updatedAt: instance.updatedAt,
+  });
+
   const historicalFailures = buildHistoricalFailures(input);
   const statusLabel =
     instance.healthScore >= 70
@@ -257,6 +304,10 @@ export function buildInstanceAlertDiagnostics(
       proxy: instance.proxy,
       dailyMsgCount: instance.dailyMsgCount,
       dailyLimitToday: instance.dailyLimitToday,
+      campaignDailyMsgCount,
+      campaignDailyLimit,
+      warmupDailyMsgCount: instance.warmupDailyMsgCount ?? 0,
+      warmupDailyLimit: instance.warmupDailyLimit ?? 100,
       hourlyMsgCount: instance.hourlyMsgCount,
       unrepliedMsgCount: instance.unrepliedMsgCount,
       maxUnrepliedLimit: instance.maxUnrepliedLimit,
@@ -269,6 +320,13 @@ export function buildInstanceAlertDiagnostics(
       pausedAtSource,
       lastInboundAt: resolveLastInboundTimestamp(input),
       recentOutbound,
+    },
+    dailyLimitDetails: {
+      isPaused: isDailyPaused,
+      pausedAt: dailyPauseTiming.pausedAt,
+      pausedAtSource: dailyPauseTiming.pausedAtSource,
+      campaignReached,
+      totalReached,
     },
     healthDetails: {
       healthScore: instance.healthScore,

@@ -198,4 +198,72 @@ describe('instances-protection warmup stages', () => {
       'COLD_CHIP',
     ]);
   });
+
+  it('gera alerta crítico DAILY_LIMIT_REACHED com horário da pausa quando atinge limite diário de campanha', () => {
+    const pausedAt = '2026-12-24T22:31:00.000Z';
+    const summary = buildProtectionSummary({
+      proxy: 'http://127.0.0.1:8080',
+      healthScore: 100,
+      unrepliedBlockEnabled: true,
+      unrepliedMsgCount: 0,
+      maxUnrepliedLimit: 12,
+      status: 'CONNECTED',
+      dailyMsgCount: 82,
+      dailyLimitToday: 198,
+      campaignDailyMsgCount: 33,
+      campaignDailyLimit: 33,
+      hourlyMsgCount: 14,
+      dailyLimitPausedAt: pausedAt,
+      warmup: {
+        warmupProgress: 43,
+        heatScore: 80,
+        activeWarmupType: 'SINGLE',
+        warmupCampaignId: 'wc-1',
+        warmupPoolId: null,
+        isMatured: false,
+        warmupStage: 'FOUNDATION',
+        distinctContacts: 2,
+      },
+    });
+
+    expect(summary.alerts).toHaveLength(1);
+    expect(summary.alerts[0]).toMatchObject({
+      type: 'DAILY_LIMIT_REACHED',
+      severity: 'HIGH',
+      pausedAt,
+      triggeredAt: pausedAt,
+    });
+    expect(summary.alerts[0].message).toContain('33/33');
+  });
+
+  it('gera alerta DAILY_LIMIT_REACHED quando atinge limite diário total sem duplicar DAILY_LIMIT_NEAR', () => {
+    const pausedAt = '2026-12-24T21:15:00.000Z';
+    const summary = buildProtectionSummary({
+      proxy: 'http://127.0.0.1:8080',
+      healthScore: 100,
+      unrepliedBlockEnabled: true,
+      unrepliedMsgCount: 0,
+      maxUnrepliedLimit: 12,
+      status: 'CONNECTED',
+      dailyMsgCount: 198,
+      dailyLimitToday: 198,
+      campaignDailyMsgCount: 20,
+      campaignDailyLimit: 100,
+      hourlyMsgCount: 10,
+      dailyLimitPausedAt: pausedAt,
+      warmup: {
+        warmupProgress: 100,
+        heatScore: 100,
+        activeWarmupType: 'MATURED',
+        warmupCampaignId: null,
+        warmupPoolId: null,
+        isMatured: true,
+        warmupStage: 'MATURED',
+        distinctContacts: 5,
+      },
+    });
+
+    expect(summary.alerts.map((a) => a.type)).toEqual(['DAILY_LIMIT_REACHED']);
+    expect(summary.alerts[0].pausedAt).toBe(pausedAt);
+  });
 });

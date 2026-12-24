@@ -9,6 +9,7 @@ import {
   recordChipCategoryDailyMessage,
 } from './warmup-rate-limiter';
 import {
+  recordChipDailyLimitPausedAt,
   recordChipHealthEvent,
   recordChipUnrepliedPausedAt,
 } from './chip-protection-telemetry';
@@ -47,6 +48,30 @@ export async function recordChipReadEngagement(
   }
 }
 
+async function syncDailyLimitPauseState(
+  instanceName: string,
+  instance: {
+    dailyMsgCount?: number;
+    dailyLimitToday?: number;
+    maxDailyLimit?: number;
+    campaignDailyMsgCount?: number;
+    campaignDailyLimit?: number;
+  }
+): Promise<void> {
+  const totalCap = instance.dailyLimitToday || instance.maxDailyLimit || 200;
+  const campaignCap =
+    instance.campaignDailyLimit ??
+    instance.dailyLimitToday ??
+    instance.maxDailyLimit ??
+    200;
+  const reachedDailyLimit =
+    (instance.campaignDailyMsgCount ?? 0) >= campaignCap ||
+    (instance.dailyMsgCount ?? 0) >= totalCap;
+  if (reachedDailyLimit) {
+    await recordChipDailyLimitPausedAt(instanceName);
+  }
+}
+
 async function syncSuccessHealthAndPauseState(
   instanceName: string,
   instance: {
@@ -54,6 +79,11 @@ async function syncSuccessHealthAndPauseState(
     unrepliedBlockEnabled: boolean;
     unrepliedMsgCount: number;
     maxUnrepliedLimit: number;
+    dailyMsgCount?: number;
+    dailyLimitToday?: number;
+    maxDailyLimit?: number;
+    campaignDailyMsgCount?: number;
+    campaignDailyLimit?: number;
   } | null
 ): Promise<void> {
   if (!instance) return;
@@ -64,6 +94,9 @@ async function syncSuccessHealthAndPauseState(
       data: { healthScore: 100 },
     });
   }
+
+  await syncDailyLimitPauseState(instanceName, instance);
+
   const reachedUnrepliedLimit =
     instance.unrepliedBlockEnabled &&
     instance.unrepliedMsgCount >= instance.maxUnrepliedLimit;

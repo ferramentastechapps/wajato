@@ -23,9 +23,12 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 import {
+  clearChipDailyLimitPausedAt,
   clearChipUnrepliedPausedAt,
+  getChipDailyLimitPausedAt,
   getChipHealthEvents,
   getChipUnrepliedPausedAt,
+  recordChipDailyLimitPausedAt,
   recordChipHealthEvent,
   recordChipUnrepliedPausedAt,
 } from '../chip-protection-telemetry';
@@ -100,6 +103,30 @@ describe('chip-protection-telemetry', () => {
     const events = await getChipHealthEvents('michelle', 10);
     expect(events).toHaveLength(1);
     expect(events[0].reason).toBe('Timeout');
+  });
+
+  it('registra, lê e limpa o horário da pausa por limite diário usando dia BRT e NX', async () => {
+    const pausedDate = new Date('2026-12-24T22:31:00.000Z'); // 19:31 BRT em 24/12
+    redisMocks.set.mockResolvedValueOnce('OK');
+    await recordChipDailyLimitPausedAt('caio', pausedDate);
+
+    expect(redisMocks.set).toHaveBeenCalledWith(
+      'chip:caio:daily_limit_paused_at:2026-12-24',
+      '2026-12-24T22:31:00.000Z',
+      'EX',
+      25 * 60 * 60,
+      'NX'
+    );
+
+    redisMocks.get.mockResolvedValueOnce('2026-12-24T22:31:00.000Z');
+    const fetched = await getChipDailyLimitPausedAt('caio', pausedDate);
+    expect(fetched).toBe('2026-12-24T22:31:00.000Z');
+
+    redisMocks.del.mockResolvedValueOnce(1);
+    await clearChipDailyLimitPausedAt('caio', pausedDate);
+    expect(redisMocks.del).toHaveBeenCalledWith(
+      'chip:caio:daily_limit_paused_at:2026-12-24'
+    );
   });
 
   it('não propaga erro se o Redis falhar', async () => {

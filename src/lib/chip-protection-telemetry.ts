@@ -6,8 +6,17 @@ const MAX_HEALTH_EVENTS = 50;
 
 const UNREPLIED_PAUSED_AT_KEY = (instanceName: string) =>
   `chip:${instanceName}:unreplied_paused_at`;
+const DAILY_LIMIT_PAUSED_AT_KEY = (instanceName: string, dateBRT: string) =>
+  `chip:${instanceName}:daily_limit_paused_at:${dateBRT}`;
 const HEALTH_EVENTS_KEY = (instanceName: string) =>
   `chip:${instanceName}:health_events`;
+const DAILY_LIMIT_PAUSE_TTL_SECONDS = 25 * 60 * 60;
+
+function getDateBRT(now: Date = new Date()): string {
+  return new Date(now.getTime() - 3 * 60 * 60 * 1000)
+    .toISOString()
+    .split('T')[0];
+}
 
 export type ChipHealthEventType =
   | 'FAILURE'
@@ -76,6 +85,64 @@ export async function getChipUnrepliedPausedAt(
     return val || null;
   } catch (err: unknown) {
     logger.warn('[ChipTelemetry] Falha ao consultar horário da pausa:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
+export async function recordChipDailyLimitPausedAt(
+  instanceName: string,
+  pausedAt: Date = new Date()
+): Promise<void> {
+  if (!instanceName || typeof redisConnection?.set !== 'function') return;
+  try {
+    const dateBRT = getDateBRT(pausedAt);
+    await redisConnection.set(
+      DAILY_LIMIT_PAUSED_AT_KEY(instanceName, dateBRT),
+      pausedAt.toISOString(),
+      'EX',
+      DAILY_LIMIT_PAUSE_TTL_SECONDS,
+      'NX'
+    );
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao registrar pausa por limite diário:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export async function clearChipDailyLimitPausedAt(
+  instanceName: string,
+  now: Date = new Date()
+): Promise<void> {
+  if (!instanceName || typeof redisConnection?.del !== 'function') return;
+  try {
+    await redisConnection.del(
+      DAILY_LIMIT_PAUSED_AT_KEY(instanceName, getDateBRT(now))
+    );
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao limpar pausa por limite diário:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export async function getChipDailyLimitPausedAt(
+  instanceName: string,
+  now: Date = new Date()
+): Promise<string | null> {
+  if (!instanceName || typeof redisConnection?.get !== 'function') return null;
+  try {
+    const val = await redisConnection.get(
+      DAILY_LIMIT_PAUSED_AT_KEY(instanceName, getDateBRT(now))
+    );
+    return val || null;
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao consultar pausa por limite diário:', {
       instanceName,
       error: err instanceof Error ? err.message : String(err),
     });

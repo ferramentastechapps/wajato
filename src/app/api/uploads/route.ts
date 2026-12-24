@@ -3,6 +3,7 @@ import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { convertAudioBufferToOggOpus } from '@/lib/audio-transcode';
 import { getSessionUser } from '@/lib/auth';
+import { convertWebpBufferToJpeg, isWebpBuffer } from '@/lib/image-transcode';
 import { logger } from '@/lib/logger';
 
 const ALLOWED_UPLOAD_TYPES = new Set([
@@ -57,23 +58,45 @@ function buildPublicUploadUrl(req: NextRequest, filename: string): string {
   return `${configuredBase.replace(/\/$/, '')}/api/uploads/${filename}`;
 }
 
-async function persistUploadedFile(file: File, convertAudioToOgg: boolean) {
-  let extension = resolveUploadExtension(file);
-  let buffer: Buffer = Buffer.from(await file.arrayBuffer());
-  let mimeType = file.type || 'image/webp';
-
+async function transcodeUploadIfNeeded(params: {
+  buffer: Buffer;
+  extension: string;
+  mimeType: string;
+  convertAudioToOgg: boolean;
+}): Promise<{ buffer: Buffer; extension: string; mimeType: string }> {
+  const { convertAudioToOgg } = params;
+  let { buffer, extension, mimeType } = params;
   const baseMime = mimeType.split(';')[0].trim().toLowerCase();
   const isAudioUpload =
     baseMime.startsWith('audio/') ||
     (convertAudioToOgg && (baseMime === 'video/webm' || extension === '.webm'));
   if (isAudioUpload && (convertAudioToOgg || extension !== '.ogg')) {
     const ogg = await convertAudioBufferToOggOpus(buffer);
-    if (ogg) {
-      buffer = ogg;
-      extension = '.ogg';
-      mimeType = 'audio/ogg';
-    }
+    if (ogg) return { buffer: ogg, extension: '.ogg', mimeType: 'audio/ogg' };
   }
+
+  const isWebpImage =
+    baseMime === 'image/webp' ||
+    extension.toLowerCase() === '.webp' ||
+    isWebpBuffer(buffer);
+  if (isWebpImage) {
+    const jpg = await convertWebpBufferToJpeg(buffer);
+    if (jpg) return { buffer: jpg, extension: '.jpg', mimeType: 'image/jpeg' };
+  }
+  return { buffer, extension, mimeType };
+}
+
+async function persistUploadedFile(file: File, convertAudioToOgg: boolean) {
+  const initialExt = resolveUploadExtension(file);
+  const initialBuf: Buffer = Buffer.from(await file.arrayBuffer());
+  const initialMime = file.type || 'image/jpeg';
+
+  const { buffer, extension, mimeType } = await transcodeUploadIfNeeded({
+    buffer: initialBuf,
+    extension: initialExt,
+    mimeType: initialMime,
+    convertAudioToOgg,
+  });
 
   const randomSuffix = Math.random().toString(36).substring(2, 9);
   const filename = `media_${Date.now()}_${randomSuffix}${extension}`;

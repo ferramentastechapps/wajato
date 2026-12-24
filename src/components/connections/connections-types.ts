@@ -4,6 +4,8 @@ export interface Alert {
   type?: ProtectionAlertType;
   message: string;
   severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  pausedAt?: string | null;
+  triggeredAt?: string | null;
 }
 
 export type WarmupStage = 'FOUNDATION' | 'EXPANSION' | 'MATURED';

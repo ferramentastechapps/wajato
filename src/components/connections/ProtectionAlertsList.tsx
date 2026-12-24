@@ -1,15 +1,60 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChevronRight, Clock } from 'lucide-react';
 import type { Instance } from './connections-types';
-import type { NamedAlert } from './alert-modal-helpers';
+import {
+  formatAlertTimeBadge,
+  formatDateTimeBRT,
+  formatRelativeTime,
+  sortProtectionAlerts,
+  type NamedAlert,
+} from './alert-modal-helpers';
 import { ProtectionAlertModal } from './ProtectionAlertModal';
 
 function getSeverityVisuals(severity: NamedAlert['severity']) {
   if (severity === 'HIGH') return { color: '#ef4444', icon: '🔴' };
   if (severity === 'MEDIUM') return { color: '#f59e0b', icon: '⚠️' };
   return { color: '#3b82f6', icon: '💡' };
+}
+
+function AlertTimestampBadge({
+  alert,
+  color,
+}: {
+  alert: NamedAlert;
+  color: string;
+}) {
+  const iso = alert.pausedAt ?? alert.triggeredAt;
+  const formatted = formatAlertTimeBadge(iso);
+  if (!formatted) return null;
+
+  const isPaused = Boolean(alert.pausedAt);
+  const rel = formatRelativeTime(iso);
+  const title = `${isPaused ? 'Pausado em ' : ''}${formatDateTimeBRT(iso)}${rel ? ` (${rel})` : ''}`;
+
+  return (
+    <span
+      title={title}
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '4px',
+        fontSize: '0.67rem',
+        fontWeight: isPaused ? 600 : 500,
+        color: isPaused ? color : 'rgba(255,255,255,0.55)',
+        background: isPaused ? `${color}18` : 'rgba(255,255,255,0.05)',
+        border: isPaused ? `1px solid ${color}33` : 'none',
+        borderRadius: '999px',
+        padding: '0.12rem 0.5rem',
+        flexShrink: 0,
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <Clock size={11} />
+      {isPaused ? `Pausado às ${formatted}` : formatted}
+    </span>
+  );
 }
 
 function ProtectionAlertRow({
@@ -68,19 +113,29 @@ function ProtectionAlertRow({
         </span>
         <span style={{ color: 'rgba(255,255,255,0.68)' }}>{alert.message}</span>
       </div>
-      <span
+      <div
         style={{
           display: 'inline-flex',
           alignItems: 'center',
-          gap: '2px',
-          fontSize: '0.68rem',
-          color: 'rgba(255,255,255,0.4)',
+          gap: '0.5rem',
           flexShrink: 0,
         }}
       >
-        Detalhes
-        <ChevronRight size={13} />
-      </span>
+        <AlertTimestampBadge alert={alert} color={color} />
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '2px',
+            fontSize: '0.68rem',
+            color: 'rgba(255,255,255,0.4)',
+            flexShrink: 0,
+          }}
+        >
+          Detalhes
+          <ChevronRight size={13} />
+        </span>
+      </div>
     </button>
   );
 }
@@ -99,7 +154,8 @@ export function ProtectionAlertsList({
 
   if (allAlerts.length === 0) return null;
 
-  const visibleAlerts = showAll ? allAlerts : allAlerts.slice(0, 8);
+  const sortedAlerts = sortProtectionAlerts(allAlerts);
+  const visibleAlerts = showAll ? sortedAlerts : sortedAlerts.slice(0, 8);
   const selectedInstance = selectedAlert
     ? instances.find((i) => i.name === selectedAlert.instanceName)
     : undefined;

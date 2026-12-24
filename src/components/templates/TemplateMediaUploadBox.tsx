@@ -69,7 +69,7 @@ function UploadedMediaPreview({
               color: '#38bdf8',
             }}
           >
-            ⚡ Imagem Otimizada (WebP)
+            ⚡ Imagem Otimizada (JPG)
           </span>
           {compressionInfo && (
             <span
@@ -201,10 +201,10 @@ function MediaUploadDropzone({
               fontWeight: 500,
             }}
           >
-            {uploadProgress || '⚡ Convertendo e otimizando para WebP...'}
+            {uploadProgress || '⚡ Otimizando imagem para JPG...'}
           </span>
           <span style={{ fontSize: '0.72rem', color: '#6b7280' }}>
-            Reduzindo tamanho para envios ultra-rápidos
+            Reduzindo tamanho sem cortar a proporção original
           </span>
         </div>
       ) : (
@@ -242,7 +242,7 @@ function MediaUploadDropzone({
           </span>
           <span style={{ fontSize: '0.75rem', color: '#9ca3af' }}>
             Suporta JPG, PNG, WEBP, GIF ·{' '}
-            <strong>Conversão automática para WebP leve</strong>
+            <strong>Conversão automática para JPG leve</strong>
           </span>
         </div>
       )}

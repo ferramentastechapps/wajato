@@ -13,7 +13,7 @@ import {
   getPauseSourceBadge,
 } from './alert-modal-helpers';
 
-function RecentOutboundList({ items }: { items: OutboundSendSample[] }) {
+export function RecentOutboundList({ items }: { items: OutboundSendSample[] }) {
   if (items.length === 0) return null;
   return (
     <div

@@ -112,6 +112,7 @@ function DiagnosticsBody(params: {
   alertType: ProtectionAlertType;
   diagnostics: InstanceAlertDiagnostics | null;
   instance?: Instance;
+  fallbackPausedAt?: string | null;
   resetting: boolean;
   resetMessage: string | null;
   onResetCounter: () => Promise<void>;
@@ -167,6 +168,7 @@ function DiagnosticsBody(params: {
       type={alertType}
       diagnostics={diagnostics}
       instance={instance}
+      fallbackPausedAt={params.fallbackPausedAt}
     />
   );
 }
@@ -320,6 +322,7 @@ export function ProtectionAlertModal({
             alertType={alertType}
             diagnostics={diagnostics}
             instance={instance}
+            fallbackPausedAt={alert.pausedAt}
             resetting={resetting}
             resetMessage={resetMessage}
             onResetCounter={handleResetUnreplied}

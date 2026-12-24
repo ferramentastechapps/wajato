@@ -10,6 +10,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { Instance } from './connections-types';
+import { sortProtectionAlerts } from './alert-modal-helpers';
 import { ProtectionAlertsList } from './ProtectionAlertsList';
 import { ProtectionGuidePanel } from './ProtectionGuidePanel';
 
@@ -58,12 +59,14 @@ export function ProtectionOverview({
         ? Shield
         : ShieldAlert;
 
-  const allAlerts = instances.flatMap((i) =>
-    (i.alerts || []).map((a) => ({
-      ...a,
-      chipName: i.profileName || i.name,
-      instanceName: i.name,
-    }))
+  const allAlerts = sortProtectionAlerts(
+    instances.flatMap((i) =>
+      (i.alerts || []).map((a) => ({
+        ...a,
+        chipName: i.profileName || i.name,
+        instanceName: i.name,
+      }))
+    )
   );
 
   return (

@@ -1,3 +1,4 @@
+import { ensureJpegUrlForWhatsApp } from '../image-transcode';
 import { logger } from '../logger';
 import { sentMessagesCache } from '../sent-messages-cache';
 import { recordOutboundTraffic } from '../warmup-rate-limiter';
@@ -107,6 +108,14 @@ export async function sendTextMessage(
   }
 }
 
+async function prepareOutgoingMediaUrl(
+  mediaUrl: string,
+  mediaType: 'image' | 'video' | 'audio' | 'document'
+): Promise<string> {
+  const resolved = resolvePublicMediaUrl(mediaUrl);
+  return mediaType === 'image' ? ensureJpegUrlForWhatsApp(resolved) : resolved;
+}
+
 /**
  * Envia uma mensagem de mídia (Imagem, Vídeo, Áudio, Documento)
  */
@@ -122,7 +131,7 @@ export async function sendMediaMessage(
   const [mediaType, caption] = extra;
   const formattedPhone = formatPhone(phone);
   const token = getInstanceToken(instanceName);
-  const finalMediaUrl = resolvePublicMediaUrl(mediaUrl);
+  const finalMediaUrl = await prepareOutgoingMediaUrl(mediaUrl, mediaType);
   const fileName = resolveMediaFileName(finalMediaUrl, mediaType);
 
   // No Evolution Go o campo do tipo é "type" (MediaStruct.Type), NÃO "mediaType"

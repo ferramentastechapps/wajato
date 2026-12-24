@@ -1,5 +1,10 @@
 import type { WhatsAppInstance } from '@prisma/client';
 import { evolutionApi } from '@/lib/evolution';
+import {
+  getChipDailyLimitPausedAt,
+  getChipHealthEvents,
+  getChipUnrepliedPausedAt,
+} from '@/lib/chip-protection-telemetry';
 import { saveChipDisconnectionAnalysis } from '@/lib/chip-disconnection-analysis';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
@@ -14,6 +19,7 @@ import {
   computeWarmupProgress,
   isStageUpgrade,
 } from './instances-protection';
+import { resolveInstanceAlertTimestamps } from './instances-sync-alerts';
 
 export interface EvolutionApiInstanceLike {
   name?: string;
@@ -233,6 +239,9 @@ export async function syncAndEnrichInstance(
     redisHourlyCount,
     lastLog,
     lastSentMs,
+    unrepliedPausedAt,
+    dailyLimitPausedAt,
+    healthEvents,
   ] = await Promise.all([
     prisma.warmupCampaign.findMany({
       where: {
@@ -254,6 +263,9 @@ export async function syncAndEnrichInstance(
       select: { createdAt: true },
     }),
     getChipLastUsedAt(dbInst.name).catch(() => 0),
+    getChipUnrepliedPausedAt(dbInst.name).catch(() => null),
+    getChipDailyLimitPausedAt(dbInst.name).catch(() => null),
+    getChipHealthEvents(dbInst.name, 5).catch(() => []),
   ]);
 
   const warmup = computeWarmupProgress(userCampaigns, userPools, {
@@ -303,6 +315,25 @@ export async function syncAndEnrichInstance(
     new Date(activeCampaign.restPeriodUntil) > new Date()
   );
 
+  const dailyLimitToday = dbInst.dailyLimitToday ?? 200;
+  const campaignDailyLimit = dbInst.campaignDailyLimit ?? dailyLimitToday;
+  const alertTimestamps = await resolveInstanceAlertTimestamps({
+    instanceName: dbInst.name,
+    status,
+    dailyMsgCount,
+    dailyLimitToday,
+    campaignDailyMsgCount,
+    campaignDailyLimit,
+    unrepliedBlockEnabled: dbInst.unrepliedBlockEnabled,
+    unrepliedMsgCount: dbInst.unrepliedMsgCount,
+    maxUnrepliedLimit: dbInst.maxUnrepliedLimit,
+    unrepliedPausedAt,
+    dailyLimitPausedAt,
+    lastMessageAt,
+    updatedAt: dbInst.updatedAt,
+    healthEvents,
+  });
+
   const { protectionScore, alerts } = buildProtectionSummary({
     proxy: dbInst.proxy,
     healthScore: dbInst.healthScore,
@@ -311,8 +342,15 @@ export async function syncAndEnrichInstance(
     maxUnrepliedLimit: dbInst.maxUnrepliedLimit,
     status,
     dailyMsgCount,
+    dailyLimitToday,
+    campaignDailyMsgCount,
+    campaignDailyLimit,
     hourlyMsgCount,
     warmup,
+    unrepliedPausedAt: alertTimestamps.resolvedUnrepliedPausedAt,
+    dailyLimitPausedAt: alertTimestamps.resolvedDailyPausedAt,
+    lastActivityAt: alertTimestamps.lastActivityAt,
+    lastHealthEventAt: alertTimestamps.lastHealthEventAt,
   });
 
   return {

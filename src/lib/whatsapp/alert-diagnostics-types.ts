@@ -31,6 +31,10 @@ export interface InstanceAlertDiagnostics {
     proxy: string | null;
     dailyMsgCount: number;
     dailyLimitToday: number;
+    campaignDailyMsgCount?: number;
+    campaignDailyLimit?: number;
+    warmupDailyMsgCount?: number;
+    warmupDailyLimit?: number;
     hourlyMsgCount: number;
     unrepliedMsgCount: number;
     maxUnrepliedLimit: number;
@@ -43,6 +47,13 @@ export interface InstanceAlertDiagnostics {
     pausedAtSource: PauseTimestampSource | null;
     lastInboundAt: string | null;
     recentOutbound: OutboundSendSample[];
+  };
+  dailyLimitDetails?: {
+    isPaused: boolean;
+    pausedAt: string | null;
+    pausedAtSource: PauseTimestampSource | null;
+    campaignReached: boolean;
+    totalReached: boolean;
   };
   healthDetails: {
     healthScore: number;
@@ -71,6 +82,10 @@ export interface BuildDiagnosticsInput {
     proxy: string | null;
     dailyMsgCount: number;
     dailyLimitToday: number;
+    campaignDailyMsgCount?: number;
+    campaignDailyLimit?: number;
+    warmupDailyMsgCount?: number;
+    warmupDailyLimit?: number;
     hourlyMsgCount: number;
     unrepliedMsgCount: number;
     maxUnrepliedLimit: number;
@@ -79,6 +94,7 @@ export interface BuildDiagnosticsInput {
     updatedAt: Date;
   };
   unrepliedPausedAt: string | null;
+  dailyLimitPausedAt?: string | null;
   healthEvents: ChipHealthEvent[];
   failedMessageLogs: Array<{
     id: string;

@@ -5,6 +5,7 @@ import { Flame, Globe } from 'lucide-react';
 import type { InstanceAlertDiagnostics } from '@/lib/whatsapp/alert-diagnostics-types';
 import type { ProtectionAlertType } from '@/lib/whatsapp/instances-protection';
 import type { Instance } from './connections-types';
+import { DailyLimitReachedDiagnosticsSection } from './DailyLimitDiagnostics';
 
 function LimitsDiagnosticsSection({
   dailyCount,
@@ -133,11 +134,23 @@ export function OtherAlertDiagnosticsSection({
   type,
   diagnostics,
   instance,
+  fallbackPausedAt,
 }: {
   type: ProtectionAlertType;
   diagnostics: InstanceAlertDiagnostics | null;
   instance?: Instance;
+  fallbackPausedAt?: string | null;
 }) {
+  if (type === 'DAILY_LIMIT_REACHED') {
+    return (
+      <DailyLimitReachedDiagnosticsSection
+        diagnostics={diagnostics}
+        instance={instance}
+        fallbackPausedAt={fallbackPausedAt}
+      />
+    );
+  }
+
   if (type === 'NO_PROXY') {
     return (
       <div

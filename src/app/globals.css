@@ -762,8 +762,10 @@ textarea.input-control {
 
 .wa-message-image {
   width: 100%;
-  height: 150px;
-  object-fit: cover;
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+  display: block;
 }
 
 .wa-message-time {

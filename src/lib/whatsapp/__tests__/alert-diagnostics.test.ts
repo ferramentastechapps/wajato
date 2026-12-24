@@ -178,4 +178,84 @@ describe('buildInstanceAlertDiagnostics', () => {
       '1 instabilidade(s) de conexão'
     );
   });
+
+  it('resolve horário da pausa por limite diário de campanha usando Redis ou fallback de campanha', () => {
+    const exactIso = '2026-12-24T22:31:00.000Z';
+    const exactResult = buildInstanceAlertDiagnostics(
+      makeInput({
+        instance: {
+          name: 'caio',
+          profileName: 'caio',
+          phone: '5516982101623',
+          status: 'CONNECTED',
+          healthScore: 100,
+          proxy: 'http://sv2.allanproxys.com:10013',
+          dailyMsgCount: 82,
+          dailyLimitToday: 198,
+          campaignDailyMsgCount: 33,
+          campaignDailyLimit: 33,
+          hourlyMsgCount: 14,
+          unrepliedMsgCount: 0,
+          maxUnrepliedLimit: 12,
+          unrepliedBlockEnabled: true,
+          warmupStage: 'FOUNDATION',
+          updatedAt: new Date('2026-12-24T22:35:00.000Z'),
+        },
+        dailyLimitPausedAt: exactIso,
+      })
+    );
+
+    expect(exactResult.dailyLimitDetails).toEqual({
+      isPaused: true,
+      pausedAt: exactIso,
+      pausedAtSource: 'EXACT',
+      campaignReached: true,
+      totalReached: false,
+    });
+
+    const lastCampaignSend = new Date('2026-12-24T22:20:00.000Z');
+    const estimatedResult = buildInstanceAlertDiagnostics(
+      makeInput({
+        instance: {
+          name: 'caio',
+          profileName: 'caio',
+          phone: '5516982101623',
+          status: 'CONNECTED',
+          healthScore: 100,
+          proxy: 'http://sv2.allanproxys.com:10013',
+          dailyMsgCount: 82,
+          dailyLimitToday: 198,
+          campaignDailyMsgCount: 33,
+          campaignDailyLimit: 33,
+          hourlyMsgCount: 14,
+          unrepliedMsgCount: 0,
+          maxUnrepliedLimit: 12,
+          unrepliedBlockEnabled: true,
+          warmupStage: 'FOUNDATION',
+          updatedAt: new Date('2026-12-24T22:35:00.000Z'),
+        },
+        outboundMessageLogs: [
+          {
+            instanceName: 'caio',
+            hookInstanceName: null,
+            sentAt: lastCampaignSend,
+            hookSentAt: null,
+            repliedAt: null,
+            hookRepliedAt: null,
+            updatedAt: lastCampaignSend,
+            status: 'SENT',
+            contact: { phone: '5511999998888', name: 'Lead' },
+          },
+        ],
+      })
+    );
+
+    expect(estimatedResult.dailyLimitDetails).toEqual({
+      isPaused: true,
+      pausedAt: lastCampaignSend.toISOString(),
+      pausedAtSource: 'ESTIMATED_LAST_SEND',
+      campaignReached: true,
+      totalReached: false,
+    });
+  });
 });

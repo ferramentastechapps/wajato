@@ -8,7 +8,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  convertImageToWebP,
+  convertImageToJpeg,
   formatBytes,
   type CompressionResult,
 } from '@/lib/image-compressor';
@@ -52,8 +52,8 @@ function MediaSectionHeader({
             margin: '0.15rem 0 0 0',
           }}
         >
-          Opcional. Imagens enviadas são convertidas automaticamente para{' '}
-          <strong>WebP ultra-leve</strong> para disparos rápidos.
+          Opcional. Imagens enviadas são otimizadas para{' '}
+          <strong>JPG leve</strong> preservando a proporção no WhatsApp.
         </p>
       </div>
 
@@ -87,7 +87,7 @@ function MediaSectionHeader({
           }}
         >
           <Upload size={12} />
-          Upload / WebP
+          Upload / JPG
         </button>
         <button
           type="button"
@@ -147,17 +147,17 @@ export function TemplateMediaSection({
 
     setUploadingImage(true);
     setImageUploadError('');
-    setUploadProgress('⚡ Convertendo e otimizando para WebP...');
+    setUploadProgress('⚡ Otimizando imagem para JPG...');
 
     try {
-      const result = await convertImageToWebP(file, {
+      const result = await convertImageToJpeg(file, {
         maxWidth: 1600,
         maxHeight: 1600,
-        quality: 0.85,
+        quality: 0.88,
       });
       setCompressionInfo(result);
       setUploadProgress(
-        `📤 Enviando WebP (${formatBytes(result.compressedSize)})...`
+        `📤 Enviando JPG (${formatBytes(result.compressedSize)})...`
       );
 
       const formData = new FormData();

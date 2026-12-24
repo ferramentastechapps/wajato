@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Image, Upload, X } from 'lucide-react';
 import type { TemplateBodyVariantMedia } from './template-types';
-import { convertImageToWebP } from '@/lib/image-compressor';
+import { convertImageToJpeg } from '@/lib/image-compressor';
 
 export function TemplateBodyVariantCard({
   index,
@@ -25,15 +25,18 @@ export function TemplateBodyVariantCard({
 
     setUploading(true);
     try {
-      const result = await convertImageToWebP(file, {
+      const result = await convertImageToJpeg(file, {
         maxWidth: 1600,
         maxHeight: 1600,
-        quality: 0.85,
+        quality: 0.88,
       });
 
       const formData = new FormData();
       formData.append('file', result.file);
-      const res = await fetch('/api/uploads', { method: 'POST', body: formData });
+      const res = await fetch('/api/uploads', {
+        method: 'POST',
+        body: formData,
+      });
 
       if (res.ok) {
         const data = await res.json();
@@ -127,12 +130,12 @@ export function TemplateBodyVariantCard({
           {uploading ? (
             <>
               <Upload size={14} className="spin" style={{ color: '#38bdf8' }} />
-              <span style={{ color: '#38bdf8' }}>Convertendo WebP...</span>
+              <span style={{ color: '#38bdf8' }}>Convertendo JPG...</span>
             </>
           ) : variant.imageUrl ? (
             <>
               <Image size={14} style={{ color: '#34d399' }} />
-              <span style={{ color: '#34d399' }}>Imagem WebP anexada</span>
+              <span style={{ color: '#34d399' }}>Imagem JPG anexada</span>
               <button
                 type="button"
                 onClick={(e) => {

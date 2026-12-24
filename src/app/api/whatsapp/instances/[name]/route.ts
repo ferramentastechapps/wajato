@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
+import { clearChipDailyLimitPausedAt } from '@/lib/chip-protection-telemetry';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import {
@@ -130,6 +131,27 @@ export async function DELETE(_req: Request, { params }: Params) {
   }
 }
 
+async function clearDailyLimitPauseIfRecovered(
+  name: string,
+  updatedInst: {
+    dailyMsgCount: number;
+    dailyLimitToday?: number;
+    maxDailyLimit?: number;
+    campaignDailyMsgCount?: number;
+    campaignDailyLimit?: number;
+  }
+) {
+  const totalCap =
+    updatedInst.dailyLimitToday || updatedInst.maxDailyLimit || 200;
+  const campaignCap = updatedInst.campaignDailyLimit ?? totalCap;
+  if (
+    (updatedInst.campaignDailyMsgCount ?? 0) < campaignCap &&
+    updatedInst.dailyMsgCount < totalCap
+  ) {
+    await clearChipDailyLimitPausedAt(name);
+  }
+}
+
 // PATCH — Atualiza configurações da instância (proxy, perfil, etc.)
 export async function PATCH(req: Request, { params }: Params) {
   try {
@@ -164,6 +186,7 @@ export async function PATCH(req: Request, { params }: Params) {
       name,
       buildPatchDatabaseFields(body, dbInst)
     );
+    await clearDailyLimitPauseIfRecovered(name, updatedInst);
     return NextResponse.json({ success: true, instance: updatedInst });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erro interno';

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import {
+  getChipDailyLimitPausedAt,
   getChipHealthEvents,
   getChipUnrepliedPausedAt,
 } from '@/lib/chip-protection-telemetry';
@@ -10,6 +11,7 @@ import {
   findInstanceByName,
 } from '@/lib/repositories/whatsapp-repository';
 import {
+  getChipCategoryDailyCount,
   getInstanceDailyCount,
   getInstanceHourlyCount,
 } from '@/lib/warmup-rate-limiter';
@@ -35,14 +37,20 @@ export async function GET(_req: Request, { params }: Params) {
 
     const [
       unrepliedPausedAt,
+      dailyLimitPausedAt,
       healthEvents,
       redisDailyCount,
+      redisCampaignCount,
+      redisWarmupCount,
       redisHourlyCount,
       records,
     ] = await Promise.all([
       getChipUnrepliedPausedAt(name),
+      getChipDailyLimitPausedAt(name),
       getChipHealthEvents(name, 25),
       getInstanceDailyCount(name).catch(() => 0),
+      getChipCategoryDailyCount(name, 'CAMPAIGN').catch(() => 0),
+      getChipCategoryDailyCount(name, 'WARMUP').catch(() => 0),
       getInstanceHourlyCount(name).catch(() => 0),
       findInstanceAlertDiagnosticsRecords(name),
     ]);
@@ -64,6 +72,17 @@ export async function GET(_req: Request, { params }: Params) {
         proxy: dbInst.proxy,
         dailyMsgCount: Math.max(dbInst.dailyMsgCount, redisDailyCount),
         dailyLimitToday: dbInst.dailyLimitToday ?? 200,
+        campaignDailyMsgCount: Math.max(
+          dbInst.campaignDailyMsgCount ?? 0,
+          redisCampaignCount
+        ),
+        campaignDailyLimit:
+          dbInst.campaignDailyLimit ?? dbInst.dailyLimitToday ?? 200,
+        warmupDailyMsgCount: Math.max(
+          dbInst.warmupDailyMsgCount ?? 0,
+          redisWarmupCount
+        ),
+        warmupDailyLimit: dbInst.warmupDailyLimit ?? 100,
         hourlyMsgCount: redisHourlyCount,
         unrepliedMsgCount: dbInst.unrepliedMsgCount,
         maxUnrepliedLimit: dbInst.maxUnrepliedLimit,
@@ -72,6 +91,7 @@ export async function GET(_req: Request, { params }: Params) {
         updatedAt: dbInst.updatedAt,
       },
       unrepliedPausedAt,
+      dailyLimitPausedAt,
       healthEvents,
       failedMessageLogs: records.failedMessageLogs,
       outboundMessageLogs: records.outboundMessageLogs,
