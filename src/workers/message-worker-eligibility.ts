@@ -1,5 +1,10 @@
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
+import {
+  NO_WHATSAPP_TAG,
+  SEND_FAILURE_TAG,
+  buildRealSendFailureWhere,
+} from '../lib/campaign-contact-block';
 import type { MessageJobData } from '../lib/queue';
 import {
   checkAndUpdateCampaignStatus,
@@ -73,6 +78,27 @@ async function rejectDuplicateOrOptedOutLog(
     return true;
   }
 
+  if (
+    log.contact.tags?.includes(SEND_FAILURE_TAG) ||
+    log.contact.tags?.includes(NO_WHATSAPP_TAG)
+  ) {
+    logger.info('Contato bloqueado por falha de envio anterior — pulando', {
+      contactId,
+      phone,
+      messageLogId,
+    });
+    await prisma.messageLog.update({
+      where: { id: messageLogId },
+      data: {
+        status: 'FAILED',
+        error: 'Número bloqueado: falha de envio anterior',
+      },
+    });
+    await checkAndUpdateCampaignStatus(campaignId);
+    await scheduleNextInCampaign(campaignId, 1000);
+    return true;
+  }
+
   return false;
 }
 
@@ -81,15 +107,42 @@ export async function validateLogEligibility(
   params: MessageJobData
 ): Promise<boolean> {
   const { messageLogId, campaignId, contactId, phone } = params;
-  if (['SENT', 'DELIVERED', 'READ'].includes(log.status)) {
-    logger.info('Log de mensagem já entregue anteriormente — ignorando job.', {
-      messageLogId,
-      status: log.status,
-      phone,
-    });
+  if (['SENT', 'DELIVERED', 'READ', 'FAILED'].includes(log.status)) {
+    logger.info(
+      'Log de mensagem já finalizado anteriormente — ignorando job.',
+      {
+        messageLogId,
+        status: log.status,
+        phone,
+      }
+    );
     return false;
   }
   if (await rejectDuplicateOrOptedOutLog(log, params)) return false;
+
+  const priorFailed = await prisma.messageLog.findFirst({
+    where: buildRealSendFailureWhere({
+      contactId,
+      id: { not: messageLogId },
+    }),
+    select: { id: true },
+  });
+  if (priorFailed) {
+    logger.info(
+      'Número já possui falha de envio anterior — não tentando novamente',
+      { contactId, phone, campaignId, messageLogId }
+    );
+    await prisma.messageLog.update({
+      where: { id: messageLogId },
+      data: {
+        status: 'FAILED',
+        error: 'Número bloqueado: falha de envio anterior',
+      },
+    });
+    await checkAndUpdateCampaignStatus(campaignId);
+    await scheduleNextInCampaign(campaignId, 1000);
+    return false;
+  }
 
   const alreadySent = await prisma.messageLog.findFirst({
     where: {

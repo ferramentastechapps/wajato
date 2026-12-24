@@ -14,7 +14,16 @@ import {
 } from 'lucide-react';
 import type { CampaignItem } from './campaigns-types';
 
-function renderCampaignBadge(status: string, sch?: string | null) {
+function isAwaitingRepliesOnly(camp: CampaignItem): boolean {
+  return (
+    camp.status === 'SENDING' &&
+    camp.stats.pending === 0 &&
+    (camp.stats.awaitingReply ?? 0) > 0
+  );
+}
+
+function renderCampaignBadge(camp: CampaignItem) {
+  const { status, scheduledAt: sch } = camp;
   if (status === 'DRAFT') {
     return sch ? (
       <span
@@ -33,6 +42,16 @@ function renderCampaignBadge(status: string, sch?: string | null) {
   }
   if (status === 'QUEUED')
     return <span className="badge badge-warning">Na Fila</span>;
+  if (isAwaitingRepliesOnly(camp)) {
+    return (
+      <span
+        className="badge badge-info"
+        title="Todos os ganchos foram enviados; aguardando respostas para disparar o template principal."
+      >
+        Aguardando Respostas
+      </span>
+    );
+  }
   if (status === 'SENDING') {
     return <span className="badge badge-success pulse-glow">Enviando</span>;
   }
@@ -106,39 +125,17 @@ export function CampaignsList({
       {campaigns.map((camp) => {
         const pct =
           camp.stats.total > 0 ? (camp.stats.sent / camp.stats.total) * 100 : 0;
+        const awaitingReply = camp.stats.awaitingReply ?? 0;
+        const waitingRepliesOnly = isAwaitingRepliesOnly(camp);
 
         return (
-          <div
-            key={camp.id}
-            className="card-glass"
-            style={{ padding: '1.5rem 2rem' }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '1rem',
-                borderBottom: '1px solid var(--border)',
-                paddingBottom: '1rem',
-                marginBottom: '1rem',
-              }}
-            >
-              <div>
+          <div key={camp.id} className="card-glass campaign-card">
+            <div className="campaign-card-header">
+              <div className="campaign-card-info">
                 <h3 style={{ fontSize: '1.25rem', marginBottom: '0.25rem' }}>
                   {camp.name}
                 </h3>
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '1.25rem',
-                    flexWrap: 'wrap',
-                    fontSize: '0.75rem',
-                    color: '#9ca3af',
-                    alignItems: 'center',
-                  }}
-                >
+                <div className="campaign-card-meta">
                   {camp.company && (
                     <span>
                       Empresa:{' '}
@@ -232,26 +229,13 @@ export function CampaignsList({
                 </div>
               </div>
 
-              <div
-                style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}
-              >
-                {renderCampaignBadge(camp.status, camp.scheduledAt)}
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '0.5rem',
-                    borderLeft: '1px solid var(--border)',
-                    paddingLeft: '1rem',
-                  }}
-                >
+              <div className="campaign-card-actions">
+                {renderCampaignBadge(camp)}
+                <div className="campaign-action-buttons">
                   {camp.status !== 'SENDING' && camp.status !== 'COMPLETED' && (
                     <button
                       onClick={() => onAction(camp.id, 'START')}
-                      className="btn btn-primary"
-                      style={{
-                        padding: '0.375rem 0.75rem',
-                        fontSize: '0.75rem',
-                      }}
+                      className="btn btn-primary campaign-action-btn"
                     >
                       <Play size={12} /> Disparar
                     </button>
@@ -259,10 +243,8 @@ export function CampaignsList({
                   {camp.status === 'SENDING' && (
                     <button
                       onClick={() => onAction(camp.id, 'PAUSE')}
-                      className="btn btn-secondary"
+                      className="btn btn-secondary campaign-action-btn"
                       style={{
-                        padding: '0.375rem 0.75rem',
-                        fontSize: '0.75rem',
                         backgroundColor: '#d97706',
                         color: '#fff',
                         borderColor: '#d97706',
@@ -274,19 +256,14 @@ export function CampaignsList({
                   {(camp.status === 'SENDING' || camp.status === 'PAUSED') && (
                     <button
                       onClick={() => onAction(camp.id, 'CANCEL')}
-                      className="btn btn-danger"
-                      style={{
-                        padding: '0.375rem 0.75rem',
-                        fontSize: '0.75rem',
-                      }}
+                      className="btn btn-danger campaign-action-btn"
                     >
                       <StopCircle size={12} /> Cancelar
                     </button>
                   )}
                   <Link
                     href={`/campaigns/${camp.id}`}
-                    className="btn btn-secondary"
-                    style={{ padding: '0.375rem 0.75rem', fontSize: '0.75rem' }}
+                    className="btn btn-secondary campaign-action-btn"
                   >
                     <Eye size={12} /> Detalhes
                   </Link>
@@ -294,20 +271,18 @@ export function CampaignsList({
                     camp.status !== 'CANCELLED' && (
                       <Link
                         href={`/campaigns/edit/${camp.id}`}
-                        className="btn btn-secondary"
-                        style={{
-                          padding: '0.375rem 0.75rem',
-                          fontSize: '0.75rem',
-                        }}
+                        className="btn btn-secondary campaign-action-btn"
                       >
                         <Edit size={12} /> Editar
                       </Link>
                     )}
                   <button
                     onClick={() => onDelete(camp.id)}
-                    className="btn btn-secondary"
-                    style={{ padding: '0.375rem', color: '#ef4444' }}
+                    className="btn btn-secondary campaign-action-btn-icon"
+                    style={{ color: '#ef4444' }}
                     disabled={camp.status === 'SENDING'}
+                    title="Excluir campanha"
+                    aria-label="Excluir campanha"
                   >
                     <Trash2 size={12} />
                   </button>
@@ -319,13 +294,19 @@ export function CampaignsList({
               <div
                 style={{
                   display: 'flex',
+                  flexWrap: 'wrap',
                   justifyContent: 'space-between',
+                  gap: '0.25rem 0.75rem',
                   fontSize: '0.75rem',
                   color: '#9ca3af',
                   marginBottom: '0.25rem',
                 }}
               >
-                <span>Progresso</span>
+                <span>
+                  {waitingRepliesOnly
+                    ? 'Ganchos enviados · aguardando respostas'
+                    : 'Progresso'}
+                </span>
                 <span>
                   {camp.stats.sent}/{camp.stats.total} ({pct.toFixed(1)}%)
                 </span>
@@ -333,11 +314,50 @@ export function CampaignsList({
               <div className="progress-container" style={{ height: '10px' }}>
                 <div
                   className={`progress-bar ${
-                    camp.status === 'SENDING' ? 'progress-bar-animated' : ''
+                    camp.status === 'SENDING' && camp.stats.pending > 0
+                      ? 'progress-bar-animated'
+                      : ''
                   }`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
+              {(awaitingReply > 0 ||
+                camp.stats.failed > 0 ||
+                (camp.status === 'SENDING' && camp.stats.pending === 0)) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '0.35rem 1rem',
+                    fontSize: '0.72rem',
+                    color: '#9ca3af',
+                    marginTop: '0.5rem',
+                  }}
+                >
+                  <span>
+                    Na fila:{' '}
+                    <strong style={{ color: 'var(--text-primary)' }}>
+                      {camp.stats.pending}
+                    </strong>
+                  </span>
+                  {awaitingReply > 0 && (
+                    <span>
+                      Aguardando resposta:{' '}
+                      <strong style={{ color: '#38bdf8' }}>
+                        {awaitingReply}
+                      </strong>
+                    </span>
+                  )}
+                  {camp.stats.failed > 0 && (
+                    <span>
+                      Falhas / Opt-out:{' '}
+                      <strong style={{ color: '#f87171' }}>
+                        {camp.stats.failed}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         );

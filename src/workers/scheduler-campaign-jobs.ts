@@ -8,6 +8,7 @@ import {
   type HookTemplateFlags,
   buildDispatchablePendingWhere,
 } from '../lib/campaign-hook-query';
+import { findBlockedContactIds } from '../lib/campaign-contact-block';
 import { logger } from '../lib/logger';
 
 function errMsg(err: unknown): string {
@@ -55,18 +56,30 @@ async function enqueueScheduledCampaign(campaign: {
       data: { status: 'SENDING' },
     });
 
+    const blockedIds = await findBlockedContactIds(
+      contacts.map((c) => c.id),
+      campaign.id
+    );
+
     for (const contact of contacts) {
       await prisma.messageLog.create({
-        data: {
-          campaignId: campaign.id,
-          contactId: contact.id,
-          status: 'PENDING',
-        },
+        data: blockedIds.has(contact.id)
+          ? {
+              campaignId: campaign.id,
+              contactId: contact.id,
+              status: 'FAILED',
+              error: 'Número bloqueado: opt-out ou falha de envio anterior',
+            }
+          : {
+              campaignId: campaign.id,
+              contactId: contact.id,
+              status: 'PENDING',
+            },
       });
     }
 
     const firstPending = await prisma.messageLog.findFirst({
-      where: { campaignId: campaign.id, status: 'PENDING' },
+      where: buildDispatchablePendingWhere(campaign.id, null),
       orderBy: { updatedAt: 'asc' },
       include: { contact: true },
     });

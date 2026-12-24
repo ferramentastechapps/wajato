@@ -38,6 +38,7 @@ export async function queueMessage(data: MessageJobData, delayMs: number) {
   return messageQueue.add(`send-message-${data.messageLogId}`, data, {
     delay: delayMs, // Delay nativo do BullMQ
     jobId: data.messageLogId, // ID único do job coincide com o MessageLog ID
+    attempts: 1, // Falhou uma vez, não retenta automaticamente o número
     removeOnComplete: true,
   });
 }

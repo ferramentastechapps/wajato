@@ -18,7 +18,12 @@ export interface CampaignItem {
   group?: { id: string; name: string } | null;
   segment?: { id: string; name: string } | null;
   company?: { id: string; name: string; segment?: string | null } | null;
-  template: { id: string; name: string };
+  template: {
+    id: string;
+    name: string;
+    enableHook?: boolean;
+    hookMode?: 'ON_REPLY' | 'DELAY' | string | null;
+  };
   stats: {
     total: number;
     sent: number;
@@ -26,6 +31,7 @@ export interface CampaignItem {
     read: number;
     failed: number;
     pending: number;
+    awaitingReply?: number;
   };
   createdAt: string;
   scheduledAt?: string | null;

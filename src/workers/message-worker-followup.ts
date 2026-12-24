@@ -3,6 +3,7 @@ import { evolutionApi } from '../lib/evolution';
 import { MessageJobData } from '../lib/queue';
 import { getNextWhatsAppInstance, reportChipSuccess } from '../lib/chip-router';
 import { logger } from '../lib/logger';
+import { markContactSendFailureTag } from '../lib/campaign-contact-block';
 import { formatMessageText } from '../lib/spintax';
 import { advanceContactCrmStage } from '../lib/crm-pipeline';
 
@@ -238,6 +239,12 @@ export async function processFollowUpJob(
       templateName: followTemplate.name,
       instanceName,
       phone,
+    });
+  } else {
+    await markContactSendFailureTag(followLog.contactId);
+    await prisma.messageLog.update({
+      where: { id: messageLogId },
+      data: { followUpStatus: 'FAILED' },
     });
   }
 }

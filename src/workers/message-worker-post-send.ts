@@ -1,15 +1,17 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
-import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { recordMessageLogMainInstance } from '../lib/message-log-tracking';
 import { advanceContactCrmStage } from '../lib/crm-pipeline';
 import { queueTemplateDownloadCheck } from '../lib/template-followup-queue';
 import {
+  NO_WHATSAPP_TAG,
+  markContactSendFailureTag,
+} from '../lib/campaign-contact-block';
+import {
   checkAndUpdateCampaignStatus,
   checkCampaignDegradation,
   computeBatchAwareNextDelayMs,
-  isTransientSocketError,
   scheduleNextInCampaign,
 } from './message-worker-status';
 
@@ -194,29 +196,15 @@ export async function handleFailedMessageDelivery(params: {
     activeInstanceName,
     lastErrorMsg,
   } = params;
-  logger.error('Erro ao enviar mensagem após todas as tentativas', {
-    messageLogId,
-    error: lastErrorMsg,
-    instance: activeInstanceName,
-  });
-
-  if (isTransientSocketError(lastErrorMsg)) {
-    logger.warn(
-      `[Worker] Oscilação transitória de conexão em todos os chips (${lastErrorMsg}). Aguardando 15s para reconexão automática do Baileys e retentando contato...`,
-      { messageLogId, phone }
-    );
-
-    await prisma.messageLog.update({
-      where: { id: messageLogId },
-      data: {
-        status: 'PENDING',
-        error: `Oscilação temporária de conexão (${lastErrorMsg}) - retentando`,
-      },
-    });
-
-    await queueMessage({ messageLogId, campaignId, contactId, phone }, 15000);
-    return;
-  }
+  logger.error(
+    'Erro ao enviar mensagem — número marcado como falha definitiva',
+    {
+      messageLogId,
+      phone,
+      error: lastErrorMsg,
+      instance: activeInstanceName,
+    }
+  );
 
   // Número sem WhatsApp: marca o contato como o pre-flight faz, sem contar como falha técnica
   if (
@@ -232,7 +220,9 @@ export async function handleFailedMessageDelivery(params: {
     await prisma.contact.update({
       where: { id: contactId },
       data: {
-        tags: tags.includes('sem-whatsapp') ? tags : [...tags, 'sem-whatsapp'],
+        tags: tags.includes(NO_WHATSAPP_TAG)
+          ? tags
+          : [...tags, NO_WHATSAPP_TAG],
         optOut: true,
         optOutAt: new Date(),
       },
@@ -249,6 +239,7 @@ export async function handleFailedMessageDelivery(params: {
     return;
   }
 
+  await markContactSendFailureTag(contactId);
   await prisma.messageLog.update({
     where: { id: messageLogId },
     data: { status: 'FAILED', error: lastErrorMsg },
@@ -257,6 +248,4 @@ export async function handleFailedMessageDelivery(params: {
   await checkCampaignDegradation(campaignId);
   await checkAndUpdateCampaignStatus(campaignId);
   await scheduleNextInCampaign(campaignId, 5000);
-
-  throw new Error(lastErrorMsg);
 }

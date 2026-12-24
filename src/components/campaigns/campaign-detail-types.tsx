@@ -3,6 +3,7 @@ import React from 'react';
 export interface CampaignMessageLog {
   id: string;
   status: 'PENDING' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+  hookStatus?: string | null;
   error: string | null;
   sentAt: string | null;
   updatedAt: string;
@@ -37,8 +38,15 @@ export interface CampaignDetails {
   status: 'DRAFT' | 'QUEUED' | 'SENDING' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
   delayMin: number;
   delayMax: number;
-  group: { name: string; description: string | null };
-  template: { name: string; body: string; imageUrl: string | null };
+  group?: { name: string; description?: string | null } | null;
+  segment?: { name: string } | null;
+  template: {
+    name: string;
+    body: string;
+    imageUrl: string | null;
+    enableHook?: boolean;
+    hookMode?: string | null;
+  };
   logs: CampaignMessageLog[];
   createdAt: string;
 }

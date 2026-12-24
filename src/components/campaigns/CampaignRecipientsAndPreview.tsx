@@ -11,14 +11,7 @@ export function CampaignRecipientsAndPreview({
   campaign: CampaignDetails;
 }) {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '1.2fr 0.8fr',
-        gap: '2rem',
-        alignItems: 'start',
-      }}
-    >
+    <div className="campaign-detail-grid">
       <div className="card-glass" style={{ padding: 0, overflow: 'hidden' }}>
         <div
           style={{
@@ -62,7 +55,18 @@ export function CampaignRecipientsAndPreview({
                   <td style={{ fontFamily: 'monospace' }}>
                     {log.contact.phone}
                   </td>
-                  <td>{renderMessageLogStatusBadge(log.status)}</td>
+                  <td>
+                    {log.status === 'PENDING' && log.hookStatus === 'SENT' ? (
+                      <span
+                        className="badge badge-info"
+                        style={{ fontSize: '0.7rem' }}
+                      >
+                        Gancho enviado
+                      </span>
+                    ) : (
+                      renderMessageLogStatusBadge(log.status)
+                    )}
+                  </td>
                   <td style={{ fontSize: '0.75rem' }}>
                     {log.status === 'FAILED' ? (
                       <span
@@ -149,7 +153,7 @@ export function CampaignRecipientsAndPreview({
                   .replace(/{{nome}}/g, 'João Silva')
                   .replace(
                     /{{link}}/g,
-                    campaign.group.description ||
+                    campaign.group?.description ||
                       'https://chat.whatsapp.com/...'
                   )}
               </div>

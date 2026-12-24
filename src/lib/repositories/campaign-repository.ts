@@ -1,6 +1,7 @@
 import type { CampaignStatus } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { buildDispatchablePendingWhere } from '@/lib/campaign-hook-query';
+import { findBlockedContactIds } from '@/lib/campaign-contact-block';
 import {
   type SegmentFilters,
   resolveContactsForSegment,
@@ -12,7 +13,15 @@ export async function listCampaignsWithStats() {
     include: {
       group: { select: { id: true, name: true } },
       segment: { select: { id: true, name: true } },
-      template: { select: { id: true, name: true, imageUrl: true } },
+      template: {
+        select: {
+          id: true,
+          name: true,
+          imageUrl: true,
+          enableHook: true,
+          hookMode: true,
+        },
+      },
       followUpTemplate: { select: { id: true, name: true, imageUrl: true } },
       company: { select: { id: true, name: true, segment: true } },
       _count: { select: { logs: true } },
@@ -62,6 +71,7 @@ export async function listCampaignsWithStats() {
           read: statusCounts.READ,
           failed: statusCounts.FAILED,
           pending: statusCounts.PENDING,
+          awaitingReply: hookSentPending.length,
         },
       };
     })
@@ -155,8 +165,17 @@ export async function findCampaignDetails(id: string) {
   return prisma.campaign.findUnique({
     where: { id },
     include: {
-      group: { select: { name: true } },
-      template: { select: { name: true, imageUrl: true, body: true } },
+      group: { select: { name: true, description: true } },
+      segment: { select: { name: true } },
+      template: {
+        select: {
+          name: true,
+          imageUrl: true,
+          body: true,
+          enableHook: true,
+          hookMode: true,
+        },
+      },
       logs: {
         orderBy: { updatedAt: 'desc' },
         include: {
@@ -256,11 +275,17 @@ export async function prepareCampaignLogsForStart(
   campaignId: string,
   contacts: Array<{ id: string }>
 ) {
+  const contactIds = contacts.map((c) => c.id);
+  const blockedIds = await findBlockedContactIds(contactIds, campaignId);
+
   for (const contact of contacts) {
     const existing = await prisma.messageLog.findFirst({
       where: { campaignId, contactId: contact.id },
     });
-    if (existing && ['SENT', 'DELIVERED', 'READ'].includes(existing.status)) {
+    if (
+      existing &&
+      ['SENT', 'DELIVERED', 'READ', 'FAILED'].includes(existing.status)
+    ) {
       continue;
     }
     if (
@@ -272,6 +297,17 @@ export async function prepareCampaignLogsForStart(
       continue;
     }
     if (!existing) {
+      if (blockedIds.has(contact.id)) {
+        await prisma.messageLog.create({
+          data: {
+            campaignId,
+            contactId: contact.id,
+            status: 'FAILED',
+            error: 'Número bloqueado: opt-out ou falha de envio anterior',
+          },
+        });
+        continue;
+      }
       await prisma.messageLog.create({
         data: { campaignId, contactId: contact.id, status: 'PENDING' },
       });

@@ -27,20 +27,37 @@ export function CampaignDetailHeader({
   onRefresh,
 }: CampaignDetailHeaderProps) {
   const total = campaign.logs.length;
-  const sent = campaign.logs.filter((l) =>
-    ['SENT', 'DELIVERED', 'READ'].includes(l.status)
+  const awaitingReply = campaign.logs.filter(
+    (l) => l.status === 'PENDING' && l.hookStatus === 'SENT'
+  ).length;
+  const sent = campaign.logs.filter(
+    (l) =>
+      ['SENT', 'DELIVERED', 'READ'].includes(l.status) ||
+      (l.status === 'PENDING' && l.hookStatus === 'SENT')
   ).length;
   const delivered = campaign.logs.filter((l) =>
     ['DELIVERED', 'READ'].includes(l.status)
   ).length;
   const read = campaign.logs.filter((l) => l.status === 'READ').length;
   const failed = campaign.logs.filter((l) => l.status === 'FAILED').length;
-  const pending = campaign.logs.filter((l) => l.status === 'PENDING').length;
+  const pending = Math.max(
+    0,
+    campaign.logs.filter((l) => l.status === 'PENDING').length - awaitingReply
+  );
   const percent = total > 0 ? (sent / total) * 100 : 0;
 
   const summaryCards = [
     { label: 'Alvo Total', value: total, color: undefined },
-    { label: 'Aguardando', value: pending, color: '#9ca3af' },
+    { label: 'Na Fila', value: pending, color: '#9ca3af' },
+    ...(awaitingReply > 0
+      ? [
+          {
+            label: 'Aguardando Resposta',
+            value: awaitingReply,
+            color: '#38bdf8',
+          },
+        ]
+      : []),
     { label: 'Enviadas', value: sent, color: '#3b82f6' },
     { label: 'Entregues', value: delivered, color: '#3b82f6' },
     { label: 'Lidas (WhatsApp Webhook)', value: read, color: '#10b981' },
@@ -55,24 +72,24 @@ export function CampaignDetailHeader({
           flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: '1rem',
+          gap: '0.75rem',
           marginBottom: '2rem',
         }}
       >
         <Link
           href="/campaigns"
-          className="btn btn-secondary"
+          className="btn btn-secondary campaign-action-btn"
           style={{ display: 'inline-flex', alignItems: 'center' }}
         >
           <ArrowLeft size={16} />
           Voltar
         </Link>
 
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div className="campaign-detail-actions">
           {campaign.status !== 'SENDING' && campaign.status !== 'COMPLETED' && (
             <button
               onClick={() => onAction('START')}
-              className="btn btn-primary"
+              className="btn btn-primary campaign-action-btn"
               disabled={isActionLoading}
             >
               <Play size={16} />
@@ -82,7 +99,7 @@ export function CampaignDetailHeader({
           {campaign.status === 'SENDING' && (
             <button
               onClick={() => onAction('PAUSE')}
-              className="btn btn-secondary"
+              className="btn btn-secondary campaign-action-btn"
               style={{
                 backgroundColor: '#d97706',
                 color: '#fff',
@@ -97,14 +114,17 @@ export function CampaignDetailHeader({
           {(campaign.status === 'SENDING' || campaign.status === 'PAUSED') && (
             <button
               onClick={() => onAction('CANCEL')}
-              className="btn btn-danger"
+              className="btn btn-danger campaign-action-btn"
               disabled={isActionLoading}
             >
               <StopCircle size={16} />
               Cancelar
             </button>
           )}
-          <button onClick={onRefresh} className="btn btn-secondary">
+          <button
+            onClick={onRefresh}
+            className="btn btn-secondary campaign-action-btn"
+          >
             <RefreshCw size={16} />
             Atualizar
           </button>
@@ -112,8 +132,8 @@ export function CampaignDetailHeader({
       </div>
 
       <div
-        className="card-glass"
-        style={{ marginBottom: '2rem', padding: '2rem' }}
+        className="card-glass campaign-card"
+        style={{ marginBottom: '2rem' }}
       >
         <div
           style={{
@@ -139,7 +159,10 @@ export function CampaignDetailHeader({
               }}
             >
               <span>
-                Grupo de Contatos: <strong>{campaign.group.name}</strong>
+                {campaign.group ? 'Grupo de Contatos:' : 'Segmento:'}{' '}
+                <strong>
+                  {campaign.group?.name || campaign.segment?.name || '-'}
+                </strong>
               </span>
               <span>
                 Template: <strong>{campaign.template.name}</strong>
@@ -208,7 +231,7 @@ export function CampaignDetailHeader({
           </div>
           <div className="progress-container" style={{ height: '12px' }}>
             <div
-              className={`progress-bar ${campaign.status === 'SENDING' ? 'progress-bar-animated' : ''}`}
+              className={`progress-bar ${campaign.status === 'SENDING' && pending > 0 ? 'progress-bar-animated' : ''}`}
               style={{ width: `${percent}%` }}
             />
           </div>

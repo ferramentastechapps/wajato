@@ -47,6 +47,8 @@ async function startCampaignAction(
   await cancelCampaignJobs(id);
 
   const firstPending = await prepareCampaignLogsForStart(id, contacts);
+  let startMessage = 'Campanha iniciada com sucesso';
+
   if (firstPending) {
     await queueMessage(
       {
@@ -61,6 +63,9 @@ async function startCampaignAction(
     const remainingPending = await countPendingCampaignLogs(id);
     if (remainingPending === 0) {
       await setCampaignStatus(id, 'COMPLETED');
+      startMessage = 'Todos os contatos desta campanha já foram processados.';
+    } else {
+      startMessage = `Todos os ganchos já foram enviados. ${remainingPending} contato(s) aguardando resposta.`;
     }
   }
 
@@ -69,7 +74,7 @@ async function startCampaignAction(
   );
   return NextResponse.json({
     success: true,
-    message: 'Campanha iniciada com sucesso',
+    message: startMessage,
   });
 }
 
