@@ -1,14 +1,32 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { CampaignsList } from '@/components/campaigns/CampaignsList';
 import { CampaignCreateModal } from '@/components/campaigns/CampaignCreateModal';
+import { CampaignFilterBar } from '@/components/campaigns/CampaignFilterBar';
+import {
+  countCampaignsByType,
+  filterCampaigns,
+  type CampaignStatusFilter,
+} from '@/components/campaigns/campaign-filters';
 import { useCampaignsPage } from '@/components/campaigns/useCampaignsPage';
 
 export default function CampaignsPage() {
   const s = useCampaignsPage();
+  const [statusFilter, setStatusFilter] = useState<CampaignStatusFilter>('ALL');
+  const [search, setSearch] = useState('');
+
+  const statusCounts = useMemo(
+    () => countCampaignsByType(s.campaigns),
+    [s.campaigns]
+  );
+  const filteredCampaigns = useMemo(
+    () => filterCampaigns(s.campaigns, statusFilter, search),
+    [s.campaigns, statusFilter, search]
+  );
+  const hasActiveFilter = statusFilter !== 'ALL' || search.trim().length > 0;
 
   return (
     <AppLayout title="Campanhas">
@@ -16,7 +34,7 @@ export default function CampaignsPage() {
         style={{
           display: 'flex',
           justifyContent: 'flex-end',
-          marginBottom: '1.5rem',
+          marginBottom: '1.25rem',
         }}
       >
         <button onClick={s.handleOpenModal} className="btn btn-primary">
@@ -24,9 +42,26 @@ export default function CampaignsPage() {
         </button>
       </div>
 
+      {!s.loading && s.campaigns.length > 0 && (
+        <CampaignFilterBar
+          statusFilter={statusFilter}
+          onStatusFilterChange={setStatusFilter}
+          search={search}
+          onSearchChange={setSearch}
+          counts={statusCounts}
+          filteredCount={filteredCampaigns.length}
+          totalCount={s.campaigns.length}
+        />
+      )}
+
       <CampaignsList
         loading={s.loading}
-        campaigns={s.campaigns}
+        campaigns={filteredCampaigns}
+        hasActiveFilter={hasActiveFilter}
+        onClearFilter={() => {
+          setStatusFilter('ALL');
+          setSearch('');
+        }}
         onOpenCreateModal={s.handleOpenModal}
         onAction={s.handleAction}
         onDelete={s.handleDelete}

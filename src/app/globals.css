@@ -1222,6 +1222,34 @@ textarea.input-control {
 }
 
 /* --- CAMPANHAS: RESPONSIVIDADE DE CARDS E BOTÕES NO CELULAR --- */
+.campaign-filter-card {
+  padding: 1rem 1.25rem;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.campaign-filter-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.85rem;
+  min-width: 0;
+}
+
+.campaign-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.campaign-filter-pill {
+  width: auto !important;
+  flex: 0 1 auto;
+}
+
 .campaign-card {
   padding: 1.5rem 2rem;
   max-width: 100%;

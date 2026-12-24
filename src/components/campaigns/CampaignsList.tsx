@@ -13,14 +13,7 @@ import {
   Edit,
 } from 'lucide-react';
 import type { CampaignItem } from './campaigns-types';
-
-function isAwaitingRepliesOnly(camp: CampaignItem): boolean {
-  return (
-    camp.status === 'SENDING' &&
-    camp.stats.pending === 0 &&
-    (camp.stats.awaitingReply ?? 0) > 0
-  );
-}
+import { isAwaitingRepliesOnly } from './campaign-filters';
 
 function renderCampaignBadge(camp: CampaignItem) {
   const { status, scheduledAt: sch } = camp;
@@ -67,6 +60,8 @@ function renderCampaignBadge(camp: CampaignItem) {
 interface CampaignsListProps {
   loading: boolean;
   campaigns: CampaignItem[];
+  hasActiveFilter?: boolean;
+  onClearFilter?: () => void;
   onOpenCreateModal: () => void;
   onAction: (id: string, action: 'START' | 'PAUSE' | 'CANCEL') => void;
   onDelete: (id: string) => void;
@@ -75,6 +70,8 @@ interface CampaignsListProps {
 export function CampaignsList({
   loading,
   campaigns,
+  hasActiveFilter = false,
+  onClearFilter,
   onOpenCreateModal,
   onAction,
   onDelete,
@@ -108,14 +105,28 @@ export function CampaignsList({
         style={{ padding: '4rem', textAlign: 'center', color: '#6b7280' }}
       >
         <Send size={48} style={{ marginBottom: '1rem', strokeWidth: 1.5 }} />
-        <p>Nenhuma campanha criada ainda.</p>
-        <button
-          onClick={onOpenCreateModal}
-          className="btn btn-primary"
-          style={{ marginTop: '1rem' }}
-        >
-          Criar Primeira Campanha
-        </button>
+        <p>
+          {hasActiveFilter
+            ? 'Nenhuma campanha encontrada para este filtro.'
+            : 'Nenhuma campanha criada ainda.'}
+        </p>
+        {hasActiveFilter && onClearFilter ? (
+          <button
+            onClick={onClearFilter}
+            className="btn btn-secondary campaign-action-btn"
+            style={{ marginTop: '1rem' }}
+          >
+            Ver Todas as Campanhas
+          </button>
+        ) : (
+          <button
+            onClick={onOpenCreateModal}
+            className="btn btn-primary"
+            style={{ marginTop: '1rem' }}
+          >
+            Criar Primeira Campanha
+          </button>
+        )}
       </div>
     );
   }
