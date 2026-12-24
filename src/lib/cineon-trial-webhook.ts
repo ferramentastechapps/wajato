@@ -9,7 +9,6 @@ import {
   parsePanelDate,
   type SubscriptionPanel,
 } from './subscriptions';
-import { toEndOfDayBRT } from './subscriptions-expiry';
 
 const DEFAULT_TRIAL_DURATION_MS = 6 * 60 * 60 * 1000;
 
@@ -60,8 +59,8 @@ export function resolveSiteTrialPanel(
 
 export function resolveSiteTrialExpiresAt(rawExpiresAt?: string | null): Date {
   const parsed = parsePanelDate(rawExpiresAt);
-  if (parsed) return toEndOfDayBRT(parsed);
-  return toEndOfDayBRT(new Date(Date.now() + DEFAULT_TRIAL_DURATION_MS));
+  if (parsed) return parsed;
+  return new Date(Date.now() + DEFAULT_TRIAL_DURATION_MS);
 }
 
 export function buildSiteTrialTags(params: {

@@ -162,7 +162,7 @@ describe('POST /api/webhooks/cineon-trial', () => {
         username: '687762189',
         status: 'trial',
         connections: 1,
-        expiresAt: expect.any(Date),
+        expiresAt: new Date('2026-12-22T20:00:00Z'),
       }),
       select: { id: true },
     });

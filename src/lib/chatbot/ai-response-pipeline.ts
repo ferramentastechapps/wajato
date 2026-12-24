@@ -51,6 +51,7 @@ import {
   buildReceiptConfirmationInstructions,
   executeConfirmPaymentAction,
 } from './payment-receipt';
+import { syncTrialDownloadFollowupAfterAiReply } from '../template-followup-intent';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
 async function fixCheckoutLinksForPhone(
@@ -739,6 +740,16 @@ export async function runChatbotAiResponse(params: {
     },
   });
   markResponded(phone);
+  await syncTrialDownloadFollowupAfterAiReply({
+    phone,
+    instanceName,
+    companyId: params.company?.id ?? null,
+    contactName,
+    actions,
+    clientText: text,
+    replyText: loggedResponse,
+    createdTrial: Boolean(actionOutcome.trialData),
+  });
   extractAndUpdateMemoryAsync({
     phone,
     userMessage: text,

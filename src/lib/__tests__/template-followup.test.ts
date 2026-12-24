@@ -318,4 +318,62 @@ describe('template-followup (follow-up das 18h pós-template)', () => {
     });
     expect(evolutionApi.sendTextMessage).not.toHaveBeenCalled();
   });
+
+  it('isola o filtro de telefone/JID com AND ao buscar mensagens recebidas no banco (sem sobrescrever OR)', async () => {
+    await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+      },
+      insideWindowNow
+    );
+
+    const inboundCall = vi.mocked(prisma.chatMessage.findFirst).mock
+      .calls[0]?.[0];
+    expect(inboundCall?.where).toEqual(
+      expect.objectContaining({
+        AND: expect.arrayContaining([
+          expect.objectContaining({
+            OR: expect.arrayContaining([
+              expect.objectContaining({ phone: expect.any(Object) }),
+              expect.objectContaining({ remoteJid: expect.any(Object) }),
+            ]),
+          }),
+          { fromMe: false },
+          expect.objectContaining({
+            OR: expect.arrayContaining([
+              expect.objectContaining({ createdAt: expect.any(Object) }),
+              expect.objectContaining({ timestamp: expect.any(Object) }),
+            ]),
+          }),
+        ]),
+      })
+    );
+  });
+
+  it('bloqueia follow-up ai_trial_pending quando já houve teste gerado nas últimas 48h mesmo expirado', async () => {
+    await processTemplateDownloadCheck(
+      {
+        phone: '5583921584537',
+        instanceName: 'diogo',
+        templateSentAtMs: sentAtMorningMs,
+        source: 'ai_trial_pending',
+      },
+      insideWindowNow
+    );
+
+    const subQuery = vi.mocked(prisma.subscription.findFirst).mock
+      .calls[0]?.[0];
+    expect(subQuery?.where).toEqual(
+      expect.objectContaining({
+        OR: expect.arrayContaining([
+          expect.objectContaining({
+            status: 'trial',
+            createdAt: { gte: expect.any(Date) },
+          }),
+        ]),
+      })
+    );
+  });
 });

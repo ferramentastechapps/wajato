@@ -24,8 +24,11 @@ let slotReservationChain: Promise<unknown> = Promise.resolve();
 
 function isRealDisconnectedRedisInTest(): boolean {
   if (process.env.VITEST !== 'true') return false;
-  const status = (redisConnection as { status?: unknown }).status;
-  return typeof status === 'string' && status !== 'ready';
+  const conn = redisConnection as {
+    status?: unknown;
+    defineCommand?: unknown;
+  };
+  return conn.status !== 'ready' || typeof conn.defineCommand !== 'function';
 }
 
 export function getTemplateFollowUpQueue(): Queue<TemplateDownloadCheckJobData> {

@@ -128,8 +128,7 @@ export async function recordTrialSubscription(
 ): Promise<void> {
   try {
     const normPhone = input.phone.replace(/\D/g, '');
-    const parsedExpiresAt = parsePanelDate(input.expiresAt);
-    const expiresAt = parsedExpiresAt ? toEndOfDayBRT(parsedExpiresAt) : null;
+    const expiresAt = parsePanelDate(input.expiresAt);
     if (!normPhone || !input.username || !expiresAt) {
       logger.warn(
         '[Assinaturas] Teste sem telefone, usuário ou vencimento válido — não registrado',

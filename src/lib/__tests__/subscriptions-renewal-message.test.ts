@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { recordPaidRenewal } from '../subscriptions';
+import { recordPaidRenewal, recordTrialSubscription } from '../subscriptions';
 import { prisma } from '../prisma';
 import { evolutionApi } from '../evolution';
 
@@ -8,6 +8,7 @@ vi.mock('../prisma', () => ({
     subscription: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
+      create: vi.fn(),
       update: vi.fn(),
     },
     whatsAppInstance: {
@@ -66,5 +67,27 @@ describe('recordPaidRenewal confirmation message', () => {
       '554388246012',
       '✅ Obrigado por manter seu Cine On ativo!\n\nSeu plano: 1 mês — 1 tela\nUsuário: 486695385\n\nQualquer dúvida, fale com a gente.'
     );
+  });
+
+  it('recordTrialSubscription preserva o horário exato de expiração do teste sem arredondar para 23:59 BRT', async () => {
+    vi.mocked(prisma.subscription.findFirst).mockResolvedValueOnce(null);
+    vi.mocked(prisma.subscription.create).mockResolvedValueOnce({} as never);
+
+    await recordTrialSubscription({
+      phone: '559181154917',
+      contactId: 'c-trial',
+      panel: 'Painel Plus',
+      username: '587696836',
+      planName: 'TESTE 6 HORAS',
+      expiresAt: '2026-12-23 18:54:44',
+      trialInstanceName: 'cineon',
+    });
+
+    expect(prisma.subscription.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        status: 'trial',
+        expiresAt: new Date('2026-12-23T18:54:44-03:00'),
+      }),
+    });
   });
 });

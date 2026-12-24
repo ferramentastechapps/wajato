@@ -6,6 +6,10 @@ import { createTrialForLead } from '../../sigma-agent';
 import { prisma } from '../../prisma';
 import { ZUXO_TRIAL_FOLLOWUP_MESSAGES } from '../../trial-dispatch';
 import { makeChatbotConfig } from '../../__tests__/chatbot-test-fixtures';
+import {
+  cancelTemplateDownloadCheck,
+  queueTemplateDownloadCheck,
+} from '../../template-followup-queue';
 
 vi.mock('../../chatbot-memory', () => ({
   getContactMemory: vi.fn().mockResolvedValue(null),
@@ -58,6 +62,11 @@ vi.mock('../../chatbot-pause', () => ({
 
 vi.mock('../../chat-store', () => ({
   getLocalMessages: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('../../template-followup-queue', () => ({
+  queueTemplateDownloadCheck: vi.fn().mockResolvedValue(undefined),
+  cancelTemplateDownloadCheck: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe('runChatbotAiResponse - Zuxo trial follow-up', () => {
@@ -225,5 +234,79 @@ describe('runChatbotAiResponse - Zuxo trial follow-up', () => {
       templateText,
       expect.any(Number)
     );
+  });
+
+  it('agenda follow-up das 18h quando cliente pede teste e IA orienta baixar o Zuxo Player sem gerar teste', async () => {
+    const templateText =
+      '📺 *Você já conhece o Zuxo Player?*\n\nBasta baixar o Zuxo Player e me avisar aqui. Vou liberar seu teste!';
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      `${templateText} [[SIGMA_ACTION:SEND_MEDIA:welcome]]`
+    );
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Olá! Quero testar os canais da Cine On.',
+      instanceName: 'cineon',
+      contactName: 'Daniel',
+      company: null,
+      config: makeChatbotConfig({ aiEnabled: true }),
+      apiKey: 'test-key',
+    });
+
+    expect(queueTemplateDownloadCheck).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: '558699573256',
+        instanceName: 'cineon',
+        source: 'ai_trial_pending',
+      })
+    );
+    expect(cancelTemplateDownloadCheck).not.toHaveBeenCalled();
+  });
+
+  it('cancela follow-up das 18h quando a IA gera o teste grátis para o cliente', async () => {
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Perfeito! Já vou liberar seu teste grátis pelo Zuxo Player 😊 [[SIGMA_ACTION:CREATE_TRIAL:zuxo]]'
+    );
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message: '✅ Teste liberado',
+      data: { appKey: 'zuxo', username: 'u1', password: 'p1', copyButtons: [] },
+    });
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Baixei',
+      instanceName: 'cineon',
+      contactName: 'Caio',
+      company: null,
+      config: makeChatbotConfig({ aiEnabled: true }),
+      apiKey: 'test-key',
+    });
+
+    expect(cancelTemplateDownloadCheck).toHaveBeenCalledWith('558699573256', {
+      recordInbound: false,
+    });
+    expect(queueTemplateDownloadCheck).not.toHaveBeenCalled();
+  });
+
+  it('não agenda follow-up das 18h quando cliente já possui teste recente ou assinatura ativa', async () => {
+    vi.mocked(prisma.subscription.findFirst).mockResolvedValueOnce({
+      id: 'sub-existing',
+    } as never);
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Pode baixar o Zuxo Player e me avisar quando terminar!'
+    );
+
+    await runChatbotAiResponse({
+      phone: '558699573256',
+      text: 'Quero testar de novo',
+      instanceName: 'cineon',
+      contactName: 'Caio',
+      company: null,
+      config: makeChatbotConfig({ aiEnabled: true }),
+      apiKey: 'test-key',
+    });
+
+    expect(queueTemplateDownloadCheck).not.toHaveBeenCalled();
   });
 });

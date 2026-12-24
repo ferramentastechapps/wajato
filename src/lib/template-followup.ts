@@ -10,6 +10,7 @@ import {
   getBrtHour,
   isWithinTrialFeedbackWindow,
 } from './trial-feedback-schedule';
+import { RECENT_TRIAL_LOOKBACK_MS } from './template-followup-intent';
 
 export const TEMPLATE_FOLLOWUP_PRE_18H_MIN_DELAY_MS = 30 * 60 * 1000;
 export const TEMPLATE_FOLLOWUP_IN_WINDOW_MIN_DELAY_MS = 60 * 60 * 1000;
@@ -30,6 +31,7 @@ export interface TemplateDownloadCheckJobData {
   companyId?: string | null;
   contactName?: string | null;
   templateName?: string | null;
+  source?: 'template' | 'ai_trial_pending';
 }
 
 export interface TemplateDownloadCheckResult {
@@ -121,8 +123,9 @@ async function loadContactInfo(variants: string[]) {
 async function hasActivityAfterTemplate(params: {
   variants: string[];
   templateSentAtMs: number;
+  source?: 'template' | 'ai_trial_pending';
 }): Promise<string | null> {
-  const { variants, templateSentAtMs } = params;
+  const { variants, templateSentAtMs, source } = params;
   const inboundCutoffDate = new Date(templateSentAtMs + 2000);
   const inboundCutoffEpoch = Math.floor(templateSentAtMs / 1000) + 1;
   const outboundCutoffDate = new Date(templateSentAtMs + 15_000);
@@ -139,15 +142,35 @@ async function hasActivityAfterTemplate(params: {
     OR: [{ phone: { in: variants } }, { remoteJid: { in: remoteJids } }],
   };
 
+  const subscriptionOrFilters: Array<Record<string, unknown>> = [
+    { createdAt: { gte: new Date(templateSentAtMs) } },
+    {
+      status: { in: ['trial', 'active'] },
+      expiresAt: { gt: new Date() },
+    },
+  ];
+  if (source === 'ai_trial_pending') {
+    subscriptionOrFilters.push({
+      status: 'trial',
+      createdAt: {
+        gte: new Date(templateSentAtMs - RECENT_TRIAL_LOOKBACK_MS),
+      },
+    });
+  }
+
   const [inboundMsg, outboundAfter, chatbotLogAfter, activeOrNewSub] =
     await Promise.all([
       prisma.chatMessage.findFirst({
         where: {
-          ...chatFilter,
-          fromMe: false,
-          OR: [
-            { createdAt: { gt: inboundCutoffDate } },
-            { timestamp: { gt: inboundCutoffEpoch } },
+          AND: [
+            chatFilter,
+            { fromMe: false },
+            {
+              OR: [
+                { createdAt: { gt: inboundCutoffDate } },
+                { timestamp: { gt: inboundCutoffEpoch } },
+              ],
+            },
           ],
         },
         select: { id: true },
@@ -170,13 +193,7 @@ async function hasActivityAfterTemplate(params: {
       prisma.subscription.findFirst({
         where: {
           phone: { in: variants },
-          OR: [
-            { createdAt: { gte: new Date(templateSentAtMs) } },
-            {
-              status: { in: ['trial', 'active'] },
-              expiresAt: { gt: new Date() },
-            },
-          ],
+          OR: subscriptionOrFilters,
         },
         select: { id: true },
       }),
@@ -239,6 +256,7 @@ async function validateFollowupEligibility(params: {
   const blockingReason = await hasActivityAfterTemplate({
     variants: targets,
     templateSentAtMs: data.templateSentAtMs,
+    source: data.source,
   });
   if (blockingReason) {
     return { eligible: false, reason: blockingReason };
