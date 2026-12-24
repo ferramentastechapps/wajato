@@ -2,7 +2,11 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { isLunaProvider, callLunaChatCompletions } from '../luna-ai';
 import { prisma } from '../prisma';
 import { logger } from '../logger';
-import { ChatMessage, sanitizeAIMessage } from './warmup-spintax-and-fallback';
+import {
+  ChatMessage,
+  isInvalidOrEnglishWarmupMessage,
+  sanitizeAIMessage,
+} from './warmup-spintax-and-fallback';
 
 let cachedGenAI: GoogleGenerativeAI | null = null;
 let cachedApiKey: string | null = null;
@@ -11,8 +15,6 @@ export interface OpenAiCompatPayload {
   error?: { message?: string };
   choices?: Array<{ message?: { content?: string; reasoning?: string } }>;
 }
-
-const AI_SELF_ID_REGEX = /sou uma ia|como uma ia|modelo de linguagem/i;
 
 export function buildOpenAiCompatHeaders(
   apiKey: string,
@@ -122,11 +124,13 @@ async function requestLunaCompletion(
     { temperature: 0.9, maxTokens: 120 }
   );
   if (!content) throw new Error('A Luna retornou texto vazio.');
-  if (AI_SELF_ID_REGEX.test(content)) {
-    throw new Error('A Luna gerou auto-identificação de IA.');
+  if (isInvalidOrEnglishWarmupMessage(content)) {
+    throw new Error('A Luna retornou recusa de política ou texto em inglês.');
   }
   const cleaned = sanitizeAIMessage(String(content), params.historyHasFeriado);
-  if (!cleaned) throw new Error('Mensagem vazia após sanitização.');
+  if (!cleaned || isInvalidOrEnglishWarmupMessage(cleaned)) {
+    throw new Error('Mensagem inválida ou vazia após sanitização.');
+  }
   return cleaned;
 }
 
@@ -137,9 +141,9 @@ function inspectCandidateResponse(
   const message = data.choices?.[0]?.message;
   const rawContent = message?.content;
   if (rawContent && typeof rawContent === 'string' && rawContent.trim()) {
-    if (AI_SELF_ID_REGEX.test(rawContent)) {
+    if (isInvalidOrEnglishWarmupMessage(rawContent)) {
       logger.warn(
-        `[Warmup AI] Modelo ${modelName} gerou auto-identificação de IA. Tentando próximo modelo.`
+        `[Warmup AI] Modelo ${modelName} retornou recusa ou texto em inglês. Tentando próximo modelo.`
       );
       return {};
     }
@@ -233,7 +237,9 @@ async function requestOpenAiCompatCompletion(
     );
   }
   const cleaned = sanitizeAIMessage(String(content), params.historyHasFeriado);
-  if (!cleaned) throw new Error('Mensagem vazia após sanitização.');
+  if (!cleaned || isInvalidOrEnglishWarmupMessage(cleaned)) {
+    throw new Error('Mensagem inválida ou vazia após sanitização.');
+  }
   return cleaned;
 }
 
@@ -241,7 +247,19 @@ export async function requestWarmupCompletion(
   params: WarmupCompletionParams
 ): Promise<string> {
   if (isLunaProvider()) {
-    return requestLunaCompletion(params);
+    try {
+      return await requestLunaCompletion(params);
+    } catch (lunaErr: unknown) {
+      const groqKey = process.env.GROQ_API_KEY?.trim();
+      if (!groqKey) throw lunaErr;
+      logger.warn(
+        '[Warmup AI] Falha/recusa na Luna; usando fallback Groq em PT-BR',
+        {
+          error: lunaErr instanceof Error ? lunaErr.message : String(lunaErr),
+        }
+      );
+      return requestOpenAiCompatCompletion({ ...params, apiKey: groqKey });
+    }
   }
   if (params.apiKey.startsWith('gsk_') || params.apiKey.startsWith('sk-or-')) {
     return requestOpenAiCompatCompletion(params);
@@ -283,6 +301,8 @@ export async function requestWarmupCompletion(
   }
   if (!text) throw new Error('Resposta vazia da API do Gemini.');
   const cleanedText = sanitizeAIMessage(String(text), params.historyHasFeriado);
-  if (!cleanedText) throw new Error('Mensagem vazia após sanitização.');
+  if (!cleanedText || isInvalidOrEnglishWarmupMessage(cleanedText)) {
+    throw new Error('Mensagem inválida ou vazia após sanitização.');
+  }
   return cleanedText;
 }

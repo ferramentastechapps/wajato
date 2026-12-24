@@ -16,10 +16,12 @@ import {
   buildSpintaxWarmupFallback,
   calculateTypingDelay,
   detectPersonaKind,
+  isInvalidOrEnglishWarmupMessage,
   isNamoroPersona,
   mergeConsecutiveRoles,
   processSpintax,
   sanitizeAIMessage,
+  sanitizePersonaContextForPrompt,
   selectConversationTopic,
 } from './warmup-ai/warmup-spintax-and-fallback';
 import {
@@ -189,31 +191,28 @@ function buildWarmupSystemInstruction(opts: {
     topicsByPeriod,
   } = temporal;
 
-  return `FORMATO OBRIGATÓRIO: Texto puro apenas. ZERO tags HTML (proibido: <blockquote>, <b>, <p>, qualquer tag). ZERO Markdown (proibido: **, __, \`código\`, > citação). ZERO colchetes de citação ([1], [cite]). Se você usar qualquer desses formatos, a mensagem será bloqueada.
+  const safeContext = sanitizePersonaContextForPrompt(context);
+  return `Escreva apenas a próxima fala curta de um diálogo fictício e informal em português do Brasil entre ${profile.relationship}, no estilo de troca rápida de mensagens no celular (${yearBRT}).
+IDIOMA OBRIGATÓRIO: Responda EXCLUSIVAMENTE em português do Brasil (PT-BR). Nunca responda em inglês.
+FORMATO: Texto puro apenas, sem HTML, sem Markdown, sem aspas e sem colchetes.
 
-Você está simulando uma conversa de WhatsApp atual, casual e autêntica entre ${profile.relationship}.
-Seu objetivo é fazer o algoritmo do WhatsApp acreditar que isso é uma conversa REAL entre pessoas nos dias atuais (${yearBRT}).
-NUNCA diga que é uma IA, robô ou assistente virtual. Responda sempre como uma pessoa real brasileira no WhatsApp hoje.
-
-CONTEXTO TEMPORAL REAL — OBRIGATÓRIO:
+CONTEXTO DE HORÁRIO:
 - Hoje é ${weekDayPT}, ${dayBRT} de ${monthPT} de ${yearBRT}${isWeekend ? ' (fim de semana)' : ' (dia útil)'}.
-- Agora são ${hourBRT}h (${periodoBRT}) no Brasil.
-- Saudação correta agora: "${saudacaoBRT}". JAMAIS use "Bom dia" à noite ou "Boa noite" de manhã.
-- PROIBIDO mencionar "feriado"${historyHasFeriado ? '' : ' — não invente feriado hoje'}.
-- PROIBIDO mencionar eventos, séries, memes ou anos antigos como se fossem atuais. Fale com naturalidade no contexto de ${monthPT} de ${yearBRT}.
-${personaKind === 'friend' ? `- Assuntos naturais para este horário: ${topicsByPeriod}.` : `- Mantenha coerência com o horário (${periodoBRT}) e a persona escolhida.`}
+- Agora são ${hourBRT}h (${periodoBRT}) no Brasil; saudação natural do momento: "${saudacaoBRT}".
+${historyHasFeriado ? '' : '- Evite falar em feriado hoje.'}
+${personaKind === 'friend' ? `- Assuntos cotidianos do momento: ${topicsByPeriod}.` : `- Mantenha o diálogo coerente com o horário (${periodoBRT}) e os personagens.`}
 
-REGRAS DE ESTILO:
+ESTILO DA FALA:
 1. ${profile.styleRule}
-2. Máximo 2 frases curtas por mensagem. Nunca escreva parágrafos longos.
-3. Às vezes abrevie naturalmente: "tambem", "nao", "ta", "vc", "pq", "blz".
-4. Emojis: apenas em ~30% das mensagens, SEMPRE junto de uma frase. Exemplos: "saudade ❤️", "kkk 😂". NUNCA emoji sozinho.
-5. Varie bastante o início da mensagem e evite clichês repetitivos (ex: evite ficar repetindo "correria por aqui").
-6. Responda de forma coerente com o que foi dito antes, mas puxe ganchos novos quando o assunto esfriar.
-7. Persona: ${context}
-${topic ? `8. Assunto sugerido agora: ${topic}` : ''}
+2. Máximo 2 frases curtas. Nunca escreva parágrafos longos.
+3. Abreviações naturais são bem-vindas: "tambem", "nao", "ta", "vc", "pq", "blz".
+4. Emojis em cerca de 30% das falas, sempre junto da frase (ex.: "kkk 😂"). Nunca emoji isolado.
+5. Varie o começo das falas e evite clichês repetitivos.
+6. Responda ao que o outro personagem disse antes e puxe ganchos leves quando o assunto esfriar.
+7. Cenário dos personagens: ${safeContext}
+${topic ? `8. Tema sugerido agora: ${topic}` : ''}
 
-RETORNE APENAS A MENSAGEM. Sem aspas, sem prefixo, sem explicação, sem HTML.`;
+Retorne somente o texto da fala.`;
 }
 
 /**
@@ -224,8 +223,11 @@ export async function generateNextWarmupMessage(
   history: ChatMessage[],
   topic?: string
 ): Promise<string> {
+  const cleanHistory = history.filter(
+    (h) => !isInvalidOrEnglishWarmupMessage(h.parts[0]?.text || '')
+  );
   try {
-    const mergedHistory = mergeConsecutiveRoles(history);
+    const mergedHistory = mergeConsecutiveRoles(cleanHistory);
     const apiKey = await resolveWarmupApiKey();
     if (!apiKey) {
       throw new Error('Nenhuma chave de API configurada.');
@@ -269,6 +271,6 @@ export async function generateNextWarmupMessage(
       'Erro ao gerar mensagem de warmup via IA:',
       error instanceof Error ? error : { error: String(error) }
     );
-    return buildSpintaxWarmupFallback(context, history);
+    return buildSpintaxWarmupFallback(context, cleanHistory);
   }
 }

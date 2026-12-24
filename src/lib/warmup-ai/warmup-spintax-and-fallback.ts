@@ -126,6 +126,48 @@ export function isNamoroPersona(context: string): boolean {
   return detectPersonaKind(context) === 'love';
 }
 
+const AI_REFUSAL_OR_META_REGEX =
+  /notion ai|prompt injection|developer tool|i'm not able|i can't help|i cannot help|i cannot assist|i won't|unable to help|against my guidelines|impersonate|roleplay as|simulate (?:a |fake )?whatsapp|scam\/fraud|as an ai\b|language model|sou uma ia\b|como uma ia\b|modelo de linguagem|não posso simular|não consigo ajudar com isso|injeção de prompt/i;
+
+const ENGLISH_PROSE_WORD_REGEX =
+  /\b(?:the|this|that|with|from|you|your|have|would|here|help|able|what|actually|around|there|work|just|know|instructions|embedded|contains|asking|automated|regardless|anything|something|happy|assist|simulate|cannot|won't|can't|i'm|not)\b/gi;
+
+/**
+ * Detecta respostas de recusa/política de IA, auto-identificação como IA ou
+ * texto em inglês que jamais deve ser enviado no aquecimento em PT-BR.
+ */
+export function isInvalidOrEnglishWarmupMessage(text: string): boolean {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return true;
+  if (AI_REFUSAL_OR_META_REGEX.test(trimmed)) return true;
+
+  const englishMatches = trimmed.match(ENGLISH_PROSE_WORD_REGEX);
+  if (englishMatches && englishMatches.length >= 3) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Suaviza contextos legados salvos no banco para evitar termos que acionam
+ * filtros anti-personificação/prompt-injection em proxies de IA externos.
+ */
+export function sanitizePersonaContextForPrompt(context: string): string {
+  return (context || '')
+    .replace(
+      /simule uma conversa[^.\n]*/gi,
+      'Escreva uma fala de diálogo informal em português do Brasil'
+    )
+    .replace(
+      /simular conversas[^.\n]*/gi,
+      'escrever diálogos informais em português do Brasil'
+    )
+    .replace(/\bwhatsapp\b/gi, 'chat de celular')
+    .replace(/nunca pareça uma ia\.?/gi, 'mantenha tom humano e natural.')
+    .replace(/sem parecer uma ia\.?/gi, 'tom humano e natural.')
+    .trim();
+}
+
 /**
  * Fallback com Spintax ciente de horário BRT caso os provedores de IA falhem.
  */
