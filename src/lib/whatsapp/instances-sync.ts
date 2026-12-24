@@ -1,5 +1,6 @@
 import type { WhatsAppInstance } from '@prisma/client';
 import { evolutionApi } from '@/lib/evolution';
+import { saveChipDisconnectionAnalysis } from '@/lib/chip-disconnection-analysis';
 import { prisma } from '@/lib/prisma';
 import { logger } from '@/lib/logger';
 import {
@@ -110,6 +111,9 @@ async function persistReconciledFields(
     where: { id: dbInst.id },
     data: next,
   });
+  if (next.status === 'DISCONNECTED' && dbInst.status !== 'DISCONNECTED') {
+    await saveChipDisconnectionAnalysis(dbInst.name);
+  }
 }
 
 const AVATAR_SUCCESS_TTL_MS = 30 * 60 * 1000;
@@ -194,6 +198,7 @@ async function reconcileInstanceWithApi(
       where: { id: dbInst.id },
       data: { status: 'DISCONNECTED', qrCode: null },
     });
+    await saveChipDisconnectionAnalysis(dbInst.name);
     return {
       status: 'DISCONNECTED',
       phone: dbInst.phone,

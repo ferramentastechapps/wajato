@@ -8,6 +8,7 @@ import {
   shouldAdvanceStatus,
 } from '@/lib/message-status';
 import { resolvePhoneFromJid } from '@/lib/webhook/jid-phone';
+import { saveChipDisconnectionAnalysis } from '@/lib/chip-disconnection-analysis';
 import {
   firstNonEmpty,
   toWebhookErrMeta,
@@ -384,11 +385,18 @@ export async function handleConnectionUpdateEvent(
   const { phone, profileName, updateFields, createFields } =
     buildConnectionInstanceFields(dbStatus, data);
 
+  const previous = await prisma.whatsAppInstance.findUnique({
+    where: { name: instanceName },
+    select: { status: true },
+  });
   await prisma.whatsAppInstance.upsert({
     where: { name: instanceName },
     update: updateFields,
     create: { name: instanceName, ...createFields },
   });
+  if (dbStatus === 'DISCONNECTED' && previous?.status !== 'DISCONNECTED') {
+    await saveChipDisconnectionAnalysis(instanceName);
+  }
   logger.info(
     `[Webhook] Conexão ${instanceName} -> ${dbStatus}. Fone: ${phone}, Perfil: ${profileName}`
   );
@@ -405,6 +413,10 @@ export async function handleQrTimeoutOrLogoutEvent(
   const instanceName = await resolveWebhookInstanceName(payload, data);
   if (!instanceName) return;
 
+  const previous = await prisma.whatsAppInstance.findUnique({
+    where: { name: instanceName },
+    select: { status: true },
+  });
   await prisma.whatsAppInstance
     .update({
       where: { name: instanceName },
@@ -415,6 +427,9 @@ export async function handleQrTimeoutOrLogoutEvent(
       },
     })
     .catch(() => {});
+  if (previous?.status !== 'DISCONNECTED') {
+    await saveChipDisconnectionAnalysis(instanceName);
+  }
 
   logger.info(
     `[Webhook] ${eventUpper} ${instanceName} -> DISCONNECTED (evita loop infinito)`

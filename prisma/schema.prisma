@@ -46,17 +46,17 @@ model Contact {
   preferredInstanceName String?
   referralCode          String?
   chatbotPausedUntil    DateTime?
-  optOut             Boolean        @default(false)
-  optOutAt           DateTime?
-  notes              String?
-  value              Float?         @default(0)
-  createdAt          DateTime       @default(now())
-  updatedAt          DateTime       @updatedAt
-  company            Company?       @relation(fields: [companyId], references: [id])
-  group              ContactGroup?  @relation(fields: [groupId], references: [id])
-  stage              CrmStage?      @relation(fields: [stageId], references: [id])
-  logs               MessageLog[]
-  subscriptions      Subscription[]
+  optOut                Boolean        @default(false)
+  optOutAt              DateTime?
+  notes                 String?
+  value                 Float?         @default(0)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  company               Company?       @relation(fields: [companyId], references: [id])
+  group                 ContactGroup?  @relation(fields: [groupId], references: [id])
+  stage                 CrmStage?      @relation(fields: [stageId], references: [id])
+  logs                  MessageLog[]
+  subscriptions         Subscription[]
 }
 
 model CrmStage {
@@ -80,21 +80,21 @@ model ContactGroup {
 }
 
 model Template {
-  id                 String     @id @default(uuid())
-  name               String
-  body               String
-  imageUrl           String?
-  enableHook         Boolean    @default(false)
-  hookMessage        String?
-  hookVariants       String[]   @default([])
-  hookMode           String     @default("ON_REPLY")
-  hookDelay          Int        @default(15)
-  bodyVariants       String[]   @default([])
-  bodyVariantsMedia  Json       @default("[]")
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
-  followUpCampaigns  Campaign[] @relation("CampaignFollowUpTemplate")
-  campaigns          Campaign[] @relation("CampaignMainTemplate")
+  id                String     @id @default(uuid())
+  name              String
+  body              String
+  imageUrl          String?
+  enableHook        Boolean    @default(false)
+  hookMessage       String?
+  hookVariants      String[]   @default([])
+  hookMode          String     @default("ON_REPLY")
+  hookDelay         Int        @default(15)
+  bodyVariants      String[]   @default([])
+  bodyVariantsMedia Json       @default("[]")
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  followUpCampaigns Campaign[] @relation("CampaignFollowUpTemplate")
+  campaigns         Campaign[] @relation("CampaignMainTemplate")
 }
 
 model Campaign {
@@ -199,6 +199,22 @@ model WhatsAppInstance {
   companyId             String?
   isOfficial            Boolean  @default(false)
   company               Company? @relation(fields: [companyId], references: [id])
+}
+
+model ChipDisconnectionAnalysis {
+  id                         String   @id @default(uuid())
+  instanceName               String
+  disconnectedAt             DateTime @default(now())
+  messagesSentToday          Int
+  messagesSentWeek           Int
+  proxy                      String?
+  averageSendIntervalSeconds Float?
+  healthScore                Int
+  dailyLimit                 Int
+  analysis                   String
+  recommendations            Json
+
+  @@index([instanceName, disconnectedAt])
 }
 
 model WarmupCampaign {
@@ -393,16 +409,16 @@ model WhatsAppStatus {
 }
 
 model Proxy {
-  id        String   @id @default(uuid())
-  url       String   @unique
+  id        String    @id @default(uuid())
+  url       String    @unique
   name      String?
   country   String?
   city      String?
   lastCheck DateTime?
-  isActive  Boolean  @default(true)
-  inUse     Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isActive  Boolean   @default(true)
+  inUse     Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 }
 
 model Company {

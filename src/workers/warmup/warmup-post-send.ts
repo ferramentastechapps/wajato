@@ -219,10 +219,20 @@ export async function handlePostSendFailure({
       where: { id: campaignId },
       data: { status: 'PAUSED', restPeriodUntil: null },
     });
+    const previous = await prisma.whatsAppInstance.findUnique({
+      where: { name: sourceInstance },
+      select: { status: true },
+    });
     await prisma.whatsAppInstance.updateMany({
       where: { name: sourceInstance },
       data: { status: 'DISCONNECTED' },
     });
+    if (previous?.status !== 'DISCONNECTED') {
+      const { saveChipDisconnectionAnalysis } = await import(
+        '../../lib/chip-disconnection-analysis'
+      );
+      await saveChipDisconnectionAnalysis(sourceInstance);
+    }
     await sendSystemAlert(
       `⚠️ *Aquecimento Pausado*\n\n` +
         `📱 Chip: ${sourceInstance}\n` +

@@ -2,6 +2,7 @@ import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
 import { recordChipHealthEvent } from '../lib/chip-protection-telemetry';
+import { saveChipDisconnectionAnalysis } from '../lib/chip-disconnection-analysis';
 import { sendSystemAlert } from '../lib/system-alert';
 import {
   allocateDailyQuota,
@@ -280,6 +281,7 @@ async function syncSingleInstanceStatus(
       where: { name: dbInst.name },
       data: { status: 'DISCONNECTED' },
     });
+    await saveChipDisconnectionAnalysis(dbInst.name);
     await recordChipHealthEvent(dbInst.name, {
       type: 'DISCONNECTED',
       reason: 'Instância fechada/desconectada na Evolution API',
