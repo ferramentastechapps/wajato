@@ -157,6 +157,26 @@ describe('syncAndEnrichInstance avatar sync', () => {
     expect(mocks.fetchUserAvatar).not.toHaveBeenCalled();
   });
 
+  it('mantém DISCONNECTED quando instância já desconectada aparece como connecting na API', async () => {
+    const dbInst = makeDbInstance({
+      status: 'DISCONNECTED',
+      profilePicUrl: null,
+    });
+
+    const result = await syncAndEnrichInstance(dbInst, [
+      {
+        name: 'alanjota',
+        connectionStatus: 'connecting',
+        ownerJid: null,
+        profileName: 'alanjota',
+        profilePicUrl: null,
+      },
+    ]);
+
+    expect(result.status).toBe('DISCONNECTED');
+    expect(mocks.updateInstance).not.toHaveBeenCalled();
+  });
+
   it('promove warmupStage para EXPANSION no banco e na resposta quando chip está com 70%', async () => {
     mocks.fetchUserAvatar.mockResolvedValueOnce(
       'https://pps.whatsapp.net/alanjota.jpg'

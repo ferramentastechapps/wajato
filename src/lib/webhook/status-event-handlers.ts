@@ -381,14 +381,20 @@ export async function handleConnectionUpdateEvent(
   const instanceName = await resolveWebhookInstanceName(payload, data);
   if (!instanceName || !state) return;
 
-  const dbStatus = resolveDbConnectionStatus(state);
-  const { phone, profileName, updateFields, createFields } =
-    buildConnectionInstanceFields(dbStatus, data);
-
   const previous = await prisma.whatsAppInstance.findUnique({
     where: { name: instanceName },
     select: { status: true },
   });
+  const rawDbStatus = resolveDbConnectionStatus(state);
+  // Não regride chip já DISCONNECTED para INITIALIZING em novos eventos Disconnected/connecting;
+  // evita ciclo infinito de alertas no InstanceHealer.
+  const dbStatus =
+    previous?.status === 'DISCONNECTED' && rawDbStatus === 'INITIALIZING'
+      ? 'DISCONNECTED'
+      : rawDbStatus;
+  const { phone, profileName, updateFields, createFields } =
+    buildConnectionInstanceFields(dbStatus, data);
+
   await prisma.whatsAppInstance.upsert({
     where: { name: instanceName },
     update: updateFields,

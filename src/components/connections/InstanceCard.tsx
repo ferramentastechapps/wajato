@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, LogOut, RefreshCw, Trash2 } from 'lucide-react';
 import { InstanceCardHeader } from './InstanceCardHeader';
 import { InstanceDisconnectedPanel } from './InstanceDisconnectedPanel';
+import { InstanceDisconnectionSummary } from './InstanceDisconnectionSummary';
 import { InstanceMetricsSection } from './InstanceMetricsSection';
 import { InstanceTogglesSection } from './InstanceTogglesSection';
 import type { CompanyOption, Instance } from './connections-types';
@@ -35,6 +36,7 @@ interface InstanceCardProps {
   onForceSync: () => void;
   onLogout: () => void;
   onDelete: () => void;
+  onOpenDisconnectionHistory: (instanceName: string) => void;
 }
 
 export function InstanceCard(props: InstanceCardProps) {
@@ -102,23 +104,35 @@ export function InstanceCard(props: InstanceCardProps) {
               onToggleAutoWarmup={props.onToggleAutoWarmup}
               onUpdateCompany={props.onUpdateCompany}
             />
+            <InstanceDisconnectionSummary
+              inst={inst}
+              variant="connected"
+              onOpenHistory={props.onOpenDisconnectionHistory}
+            />
           </div>
         ) : (
-          <InstanceDisconnectedPanel
-            inst={inst}
-            currentTab={connectTab}
-            onTabChange={setConnectTab}
-            pairingCode={props.pairingCode}
-            isActLoading={isActLoading}
-            isPairLoading={props.isPairLoading}
-            pairError={props.pairError}
-            pairingPhone={pairingPhone}
-            onPairingPhoneChange={setPairingPhone}
-            onGeneratePairingCode={() =>
-              props.onGeneratePairingCode(pairingPhone)
-            }
-            onClearPairingCode={props.onClearPairingCode}
-          />
+          <>
+            <InstanceDisconnectedPanel
+              inst={inst}
+              currentTab={connectTab}
+              onTabChange={setConnectTab}
+              pairingCode={props.pairingCode}
+              isActLoading={isActLoading}
+              isPairLoading={props.isPairLoading}
+              pairError={props.pairError}
+              pairingPhone={pairingPhone}
+              onPairingPhoneChange={setPairingPhone}
+              onGeneratePairingCode={() =>
+                props.onGeneratePairingCode(pairingPhone)
+              }
+              onClearPairingCode={props.onClearPairingCode}
+            />
+            <InstanceDisconnectionSummary
+              inst={inst}
+              variant="disconnected"
+              onOpenHistory={props.onOpenDisconnectionHistory}
+            />
+          </>
         )}
       </div>
 

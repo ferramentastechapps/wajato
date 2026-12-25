@@ -1,4 +1,7 @@
 import type { ProtectionAlertType } from '@/lib/whatsapp/instances-protection';
+import type { LatestChipDisconnection } from '@/lib/repositories/disconnection-analysis-repository';
+
+export type { LatestChipDisconnection };
 
 export interface Alert {
   type?: ProtectionAlertType;
@@ -47,6 +50,7 @@ export interface Instance {
   isMatured?: boolean;
   autoWarmup?: boolean;
   companyId: string | null;
+  latestDisconnection?: LatestChipDisconnection | null;
 }
 
 export interface CompanyOption {

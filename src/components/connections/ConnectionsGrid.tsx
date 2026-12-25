@@ -69,10 +69,12 @@ export function ConnectionsGrid({
   instances,
   data,
   onEditProfile,
+  onOpenDisconnectionHistory,
 }: {
   instances: Instance[];
   data: ReturnType<typeof useConnectionsData>;
   onEditProfile: (inst: Instance) => void;
+  onOpenDisconnectionHistory: (instanceName: string) => void;
 }) {
   const clearPairingCode = (instanceName: string) => {
     data.setPairingCodes((prev) => {
@@ -128,6 +130,7 @@ export function ConnectionsGrid({
           onForceSync={() => data.handleForceSync(inst.name)}
           onLogout={() => data.handleLogout(inst.name)}
           onDelete={() => data.handleDelete(inst.name)}
+          onOpenDisconnectionHistory={onOpenDisconnectionHistory}
         />
       ))}
     </div>

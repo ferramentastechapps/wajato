@@ -173,7 +173,11 @@ async function reconcileInstanceWithApi(
     : undefined;
 
   if (apiInst) {
-    const status = mapConnectionStatus(apiInst.connectionStatus);
+    const mappedStatus = mapConnectionStatus(apiInst.connectionStatus);
+    const status =
+      dbInst.status === 'DISCONNECTED' && mappedStatus === 'INITIALIZING'
+        ? 'DISCONNECTED'
+        : mappedStatus;
     const phone = apiInst.ownerJid
       ? extractOwnerPhone(apiInst.ownerJid)
       : dbInst.phone;

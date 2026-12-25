@@ -24,6 +24,21 @@ vi.mock('@/lib/system-alert', () => ({
   sendSystemAlert: vi.fn(),
 }));
 
+const { claimCooldown, clearCooldown } = vi.hoisted(() => ({
+  claimCooldown: vi.fn(),
+  clearCooldown: vi.fn(),
+}));
+
+vi.mock('@/lib/chip-protection-telemetry', () => ({
+  recordChipHealthEvent: vi.fn().mockResolvedValue(undefined),
+  claimChipDisconnectAlertCooldown: claimCooldown,
+  clearChipDisconnectAlertCooldown: clearCooldown,
+}));
+
+vi.mock('@/lib/chip-disconnection-analysis', () => ({
+  saveChipDisconnectionAnalysis: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('@/lib/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -41,7 +56,9 @@ const alertMock = sendSystemAlert as unknown as Mock;
 beforeEach(() => {
   vi.clearAllMocks();
   update.mockResolvedValue({});
-  alertMock.mockResolvedValue(undefined);
+  alertMock.mockResolvedValue(true);
+  claimCooldown.mockResolvedValue(true);
+  clearCooldown.mockResolvedValue(undefined);
 });
 
 describe('InstanceHealer syncWhatsAppInstancesWithEvolution', () => {
@@ -74,6 +91,7 @@ describe('InstanceHealer syncWhatsAppInstancesWithEvolution', () => {
       name: 'caio',
       status: 'INITIALIZING',
       healthScore: 100,
+      companyId: 'emp-1',
     });
     getConnectionState.mockResolvedValue('DISCONNECTED');
 
@@ -86,6 +104,48 @@ describe('InstanceHealer syncWhatsAppInstancesWithEvolution', () => {
     });
     expect(alertMock).toHaveBeenCalledOnce();
     expect(alertMock.mock.calls[0][0]).toContain('caio');
+    expect(alertMock.mock.calls[0][1]).toEqual({ companyId: 'emp-1' });
+  });
+
+  it('suprime alerta repetido quando cooldown de desconexão está ativo', async () => {
+    claimCooldown.mockResolvedValueOnce(false);
+    fetchInstances.mockResolvedValue([
+      { name: 'caio', connectionStatus: 'close' },
+    ]);
+    findUnique.mockResolvedValue({
+      name: 'caio',
+      status: 'INITIALIZING',
+      healthScore: 100,
+      companyId: 'emp-1',
+    });
+    getConnectionState.mockResolvedValue('DISCONNECTED');
+
+    await syncWhatsAppInstancesWithEvolution(0);
+
+    expect(update).toHaveBeenCalledWith({
+      where: { name: 'caio' },
+      data: { status: 'DISCONNECTED' },
+    });
+    expect(alertMock).not.toHaveBeenCalled();
+  });
+
+  it('libera cooldown quando envio do alerta falha (ex: sem chip oficial conectado)', async () => {
+    alertMock.mockResolvedValueOnce(false);
+    fetchInstances.mockResolvedValue([
+      { name: 'caio', connectionStatus: 'close' },
+    ]);
+    findUnique.mockResolvedValue({
+      name: 'caio',
+      status: 'INITIALIZING',
+      healthScore: 100,
+      companyId: 'emp-1',
+    });
+    getConnectionState.mockResolvedValue('DISCONNECTED');
+
+    await syncWhatsAppInstancesWithEvolution(0);
+
+    expect(alertMock).toHaveBeenCalledOnce();
+    expect(clearCooldown).toHaveBeenCalledWith('caio');
   });
 
   it('não alerta novamente quando o chip já está DISCONNECTED no banco', async () => {

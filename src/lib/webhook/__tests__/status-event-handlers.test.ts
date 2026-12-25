@@ -12,6 +12,7 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     whatsAppInstance: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
       upsert: vi.fn(),
       update: vi.fn(),
     },
@@ -42,6 +43,7 @@ vi.mock('@/lib/logger', () => ({
 }));
 
 const findFirst = prisma.whatsAppInstance.findFirst as unknown as Mock;
+const findUnique = prisma.whatsAppInstance.findUnique as unknown as Mock;
 const upsert = prisma.whatsAppInstance.upsert as unknown as Mock;
 const update = prisma.whatsAppInstance.update as unknown as Mock;
 const msgLogFindFirst = prisma.messageLog.findFirst as unknown as Mock;
@@ -50,6 +52,7 @@ const msgLogUpdate = prisma.messageLog.update as unknown as Mock;
 beforeEach(() => {
   vi.clearAllMocks();
   findFirst.mockResolvedValue(null);
+  findUnique.mockResolvedValue(null);
   upsert.mockResolvedValue({});
   update.mockResolvedValue({});
   msgLogFindFirst.mockResolvedValue(null);
@@ -112,6 +115,8 @@ describe('webhook status-event-handlers (Evolution Go)', () => {
   });
 
   it('handleConnectionUpdateEvent marca Disconnected como INITIALIZING durante tentativa de reconexão', async () => {
+    findUnique.mockResolvedValueOnce({ status: 'CONNECTED' });
+
     await handleConnectionUpdateEvent(
       'DISCONNECTED',
       {
@@ -129,6 +134,31 @@ describe('webhook status-event-handlers (Evolution Go)', () => {
         where: { name: 'caio' },
         update: expect.objectContaining({
           status: 'INITIALIZING',
+        }),
+      })
+    );
+  });
+
+  it('handleConnectionUpdateEvent mantém DISCONNECTED quando chip já está desconectado (evita loop de alertas)', async () => {
+    findUnique.mockResolvedValueOnce({ status: 'DISCONNECTED' });
+
+    await handleConnectionUpdateEvent(
+      'DISCONNECTED',
+      {
+        event: 'Disconnected',
+        instanceId: 'fd6bc018-82f5-4e70-af75-d23de5312d38',
+        instanceName: 'caio',
+        data: {},
+      },
+      {}
+    );
+
+    expect(upsert).toHaveBeenCalledOnce();
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { name: 'caio' },
+        update: expect.objectContaining({
+          status: 'DISCONNECTED',
         }),
       })
     );

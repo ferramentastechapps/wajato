@@ -8,6 +8,10 @@ import {
   listInstancesForSession,
 } from '@/lib/repositories/whatsapp-repository';
 import {
+  findLatestDisconnectionByInstances,
+  type LatestChipDisconnection,
+} from '@/lib/repositories/disconnection-analysis-repository';
+import {
   autoRegisterMissingApiInstances,
   syncAndEnrichInstance,
 } from '@/lib/whatsapp/instances-sync';
@@ -136,11 +140,23 @@ export async function GET() {
     const dbInstances = await listInstancesForSession(
       user.role !== 'ADMIN' ? user.companyId : undefined
     );
-    const enrichedInstances = await Promise.all(
-      dbInstances.map((dbInst) => syncAndEnrichInstance(dbInst, apiInstances))
-    );
+    const [enrichedInstances, disconnectionsByChip] = await Promise.all([
+      Promise.all(
+        dbInstances.map((dbInst) => syncAndEnrichInstance(dbInst, apiInstances))
+      ),
+      findLatestDisconnectionByInstances(
+        dbInstances.map((dbInst) => dbInst.name)
+      ).catch(() => ({})),
+    ]);
 
-    return NextResponse.json(enrichedInstances);
+    const disconnectionsMap: Record<string, LatestChipDisconnection> =
+      disconnectionsByChip;
+    const withDisconnectionHistory = enrichedInstances.map((inst) => ({
+      ...inst,
+      latestDisconnection: disconnectionsMap[inst.name] ?? null,
+    }));
+
+    return NextResponse.json(withDisconnectionHistory);
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erro interno';
     logger.error('Erro ao listar conexões', { message });

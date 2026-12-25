@@ -10,7 +10,10 @@ const DAILY_LIMIT_PAUSED_AT_KEY = (instanceName: string, dateBRT: string) =>
   `chip:${instanceName}:daily_limit_paused_at:${dateBRT}`;
 const HEALTH_EVENTS_KEY = (instanceName: string) =>
   `chip:${instanceName}:health_events`;
+const DISCONNECT_ALERT_COOLDOWN_KEY = (instanceName: string) =>
+  `chip:${instanceName}:disconnect_alert_cooldown`;
 const DAILY_LIMIT_PAUSE_TTL_SECONDS = 25 * 60 * 60;
+const DISCONNECT_ALERT_COOLDOWN_SECONDS = 30 * 60;
 
 function getDateBRT(now: Date = new Date()): string {
   return new Date(now.getTime() - 3 * 60 * 60 * 1000)
@@ -210,5 +213,42 @@ export async function getChipHealthEvents(
       error: err instanceof Error ? err.message : String(err),
     });
     return [];
+  }
+}
+
+export async function claimChipDisconnectAlertCooldown(
+  instanceName: string,
+  ttlSeconds: number = DISCONNECT_ALERT_COOLDOWN_SECONDS
+): Promise<boolean> {
+  if (!instanceName || typeof redisConnection?.set !== 'function') return true;
+  try {
+    const res = await redisConnection.set(
+      DISCONNECT_ALERT_COOLDOWN_KEY(instanceName),
+      '1',
+      'EX',
+      ttlSeconds,
+      'NX'
+    );
+    return res === 'OK';
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao registrar cooldown de alerta:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return true;
+  }
+}
+
+export async function clearChipDisconnectAlertCooldown(
+  instanceName: string
+): Promise<void> {
+  if (!instanceName || typeof redisConnection?.del !== 'function') return;
+  try {
+    await redisConnection.del(DISCONNECT_ALERT_COOLDOWN_KEY(instanceName));
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao limpar cooldown de alerta:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }

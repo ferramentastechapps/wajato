@@ -17,6 +17,7 @@ import {
   canReuseDbCountsFromYesterday,
   resolveNextDayCategoryLimits,
 } from './chip-daily-reset-limits';
+import { saveChipDisconnectionAnalysis } from './chip-disconnection-analysis';
 
 const DAILY_RESET_DATE_KEY = 'chip:daily_reset:last_date_brt';
 const DAILY_RESET_LOCK_KEY = 'chip:daily_reset:lock';
@@ -197,14 +198,17 @@ export async function reportChipFailure(
     const penalty = isExplicitLogout ? 20 : isTransient ? 1 : 3;
     const newScore = Math.max(0, instance.healthScore - penalty);
 
+    const shouldDisconnect = newScore <= 0 || isExplicitLogout;
     await prisma.whatsAppInstance.update({
       where: { name: instanceName },
       data: {
         healthScore: newScore,
-        status:
-          newScore <= 0 || isExplicitLogout ? 'DISCONNECTED' : instance.status,
+        status: shouldDisconnect ? 'DISCONNECTED' : instance.status,
       },
     });
+    if (shouldDisconnect && instance.status !== 'DISCONNECTED') {
+      await saveChipDisconnectionAnalysis(instanceName);
+    }
     await recordChipHealthEvent(instanceName, {
       type: 'FAILURE',
       reason: errorMsg || 'Falha no envio',

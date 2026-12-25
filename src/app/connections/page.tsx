@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Plus, RefreshCw, Smartphone, X } from 'lucide-react';
+import { History, Plus, RefreshCw, Smartphone, X } from 'lucide-react';
 import AppLayout from '@/components/layout/AppLayout';
 import { ConnectionsFilterBar } from '@/components/connections/ConnectionsFilterBar';
 import {
@@ -15,6 +15,7 @@ import {
   filterAndSortInstances,
   type ConnectionsFilterState,
 } from '@/components/connections/connections-filters';
+import { DisconnectionAnalysisModal } from '@/components/connections/DisconnectionAnalysisModal';
 import { EditProfileModal } from '@/components/connections/EditProfileModal';
 import { NewInstanceModal } from '@/components/connections/NewInstanceModal';
 import { ProtectionOverview } from '@/components/connections/ProtectionOverview';
@@ -100,12 +101,14 @@ function ConnectionsHeader({
   disconnectedCount,
   reconnectingAll,
   onReconnectAll,
+  onOpenDisconnectionHistory,
   onOpenCreate,
 }: {
   hasInstances: boolean;
   disconnectedCount: number;
   reconnectingAll: boolean;
   onReconnectAll: () => void;
+  onOpenDisconnectionHistory: () => void;
   onOpenCreate: () => void;
 }) {
   const reconnectLabel = reconnectingAll
@@ -129,6 +132,15 @@ function ConnectionsHeader({
         </p>
       </div>
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={onOpenDisconnectionHistory}
+          title="Ver histórico de desconexões e quantos disparos cada chip fez antes de cair"
+        >
+          <History size={16} />
+          <span>Histórico de Quedas</span>
+        </button>
         {hasInstances && (
           <button
             className="btn btn-secondary"
@@ -155,12 +167,14 @@ function ConnectionsBody({
   onOpenCreate,
   onClearFilters,
   onEditProfile,
+  onOpenDisconnectionHistory,
 }: {
   data: ReturnType<typeof useConnectionsData>;
   filteredInstances: Instance[];
   onOpenCreate: () => void;
   onClearFilters: () => void;
   onEditProfile: (inst: Instance) => void;
+  onOpenDisconnectionHistory: (instanceName: string) => void;
 }) {
   if (data.loading && data.instances.length === 0) {
     return (
@@ -182,6 +196,7 @@ function ConnectionsBody({
       instances={filteredInstances}
       data={data}
       onEditProfile={onEditProfile}
+      onOpenDisconnectionHistory={onOpenDisconnectionHistory}
     />
   );
 }
@@ -191,6 +206,9 @@ export default function ConnectionsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProfileInstance, setEditingProfileInstance] =
     useState<Instance | null>(null);
+  const [disconnectionHistoryChip, setDisconnectionHistoryChip] = useState<
+    string | null
+  >(null);
   const [filters, setFilters] = useState<ConnectionsFilterState>(
     DEFAULT_CONNECTIONS_FILTERS
   );
@@ -225,6 +243,7 @@ export default function ConnectionsPage() {
         disconnectedCount={disconnectedCount}
         reconnectingAll={data.reconnectingAll}
         onReconnectAll={data.handleReconnectAll}
+        onOpenDisconnectionHistory={() => setDisconnectionHistoryChip('')}
         onOpenCreate={() => setIsModalOpen(true)}
       />
 
@@ -258,6 +277,7 @@ export default function ConnectionsPage() {
           setFilters({ ...DEFAULT_CONNECTIONS_FILTERS, sortBy: filters.sortBy })
         }
         onEditProfile={setEditingProfileInstance}
+        onOpenDisconnectionHistory={(name) => setDisconnectionHistoryChip(name)}
       />
 
       {isModalOpen && (
@@ -280,6 +300,13 @@ export default function ConnectionsPage() {
             setEditingProfileInstance(null);
             await data.fetchInstances();
           }}
+        />
+      )}
+
+      {disconnectionHistoryChip !== null && (
+        <DisconnectionAnalysisModal
+          initialInstanceName={disconnectionHistoryChip}
+          onClose={() => setDisconnectionHistoryChip(null)}
         />
       )}
 

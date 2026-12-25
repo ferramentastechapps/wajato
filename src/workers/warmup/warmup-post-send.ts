@@ -221,16 +221,15 @@ export async function handlePostSendFailure({
     });
     const previous = await prisma.whatsAppInstance.findUnique({
       where: { name: sourceInstance },
-      select: { status: true },
+      select: { status: true, companyId: true },
     });
     await prisma.whatsAppInstance.updateMany({
       where: { name: sourceInstance },
       data: { status: 'DISCONNECTED' },
     });
     if (previous?.status !== 'DISCONNECTED') {
-      const { saveChipDisconnectionAnalysis } = await import(
-        '../../lib/chip-disconnection-analysis'
-      );
+      const { saveChipDisconnectionAnalysis } =
+        await import('../../lib/chip-disconnection-analysis');
       await saveChipDisconnectionAnalysis(sourceInstance);
     }
     await sendSystemAlert(
@@ -238,7 +237,8 @@ export async function handlePostSendFailure({
         `📱 Chip: ${sourceInstance}\n` +
         `🔥 Campanha: ${campaign?.id || campaignId}\n` +
         `❌ Motivo: Chip desconectado\n\n` +
-        `Reconecte o chip e retome o aquecimento.`
+        `Reconecte o chip e retome o aquecimento.`,
+      { companyId: previous?.companyId }
     );
     return;
   }

@@ -1,7 +1,11 @@
 import type { WarmupCampaign } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { logger } from '../lib/logger';
-import { recordChipHealthEvent } from '../lib/chip-protection-telemetry';
+import {
+  claimChipDisconnectAlertCooldown,
+  clearChipDisconnectAlertCooldown,
+  recordChipHealthEvent,
+} from '../lib/chip-protection-telemetry';
 import { saveChipDisconnectionAnalysis } from '../lib/chip-disconnection-analysis';
 import { sendSystemAlert } from '../lib/system-alert';
 import {
@@ -215,6 +219,30 @@ async function confirmInstanceDisconnected(
   return currentState !== 'CONNECTED';
 }
 
+async function sendChipDisconnectAlertWithCooldown(dbInst: {
+  name: string;
+  companyId: string | null;
+}): Promise<void> {
+  const canAlert = await claimChipDisconnectAlertCooldown(dbInst.name);
+  if (!canAlert) {
+    logger.info(
+      `[InstanceHealer] Alerta de desconexão suprimido para ${dbInst.name} (cooldown ativo).`
+    );
+    return;
+  }
+
+  const sent = await sendSystemAlert(
+    `📵 *Chip Desconectado*\n\n` +
+      `📱 Chip: ${dbInst.name}\n` +
+      `❌ Status: DISCONNECTED\n\n` +
+      `Reconecte o chip para voltar a receber/enviar mensagens.`,
+    { companyId: dbInst.companyId }
+  );
+  if (sent === false) {
+    await clearChipDisconnectAlertCooldown(dbInst.name);
+  }
+}
+
 async function syncSingleInstanceStatus(
   apiInst: {
     name?: string;
@@ -290,12 +318,7 @@ async function syncSingleInstanceStatus(
       newScore: dbInst.healthScore,
       category: 'LOGOUT',
     });
-    await sendSystemAlert(
-      `📵 *Chip Desconectado*\n\n` +
-        `📱 Chip: ${dbInst.name}\n` +
-        `❌ Status: DISCONNECTED\n\n` +
-        `Reconecte o chip para voltar a receber/enviar mensagens.`
-    );
+    await sendChipDisconnectAlertWithCooldown(dbInst);
   }
 }
 
