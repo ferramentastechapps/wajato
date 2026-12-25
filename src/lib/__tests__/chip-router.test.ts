@@ -68,6 +68,7 @@ const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
   dailyLimitToday: 200, // limite dinâmico sorteado para hoje (schema atual)
   campaignDailyLimit: 200,
   warmupDailyLimit: 100,
+  inheritPreviousDayLimits: false,
   warmupStage: 'FOUNDATION', // fase de aquecimento (schema atual)
   companyId: null, // empresa vinculada à instância (schema atual)
   isOfficial: false, // campo adicionado no schema

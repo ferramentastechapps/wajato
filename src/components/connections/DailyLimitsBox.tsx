@@ -3,6 +3,48 @@
 import React, { useState } from 'react';
 import { MAX_DAILY, type Instance } from './connections-types';
 
+function DailyLimitInputRow({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '0.5rem',
+      }}
+    >
+      <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}>
+        {label}
+      </span>
+      <input
+        type="number"
+        min="1"
+        max="2000"
+        className="form-input"
+        style={{
+          width: '64px',
+          padding: '0.15rem 0.3rem',
+          fontSize: '0.72rem',
+          textAlign: 'center',
+          height: '24px',
+        }}
+        value={value}
+        onChange={(e) =>
+          onChange(Math.max(1, parseInt(e.target.value, 10) || 1))
+        }
+      />
+    </div>
+  );
+}
+
 export function DailyLimitsBox({
   inst,
   onSaved,
@@ -12,15 +54,20 @@ export function DailyLimitsBox({
 }) {
   const defaultCampaignLimit = inst.campaignDailyLimit ?? MAX_DAILY;
   const defaultWarmupLimit = inst.warmupDailyLimit ?? 100;
+  const defaultInheritPrevDay = Boolean(inst.inheritPreviousDayLimits);
 
   const [campaignLimit, setCampaignLimit] = useState<number | undefined>(
     undefined
   );
   const [warmupLimit, setWarmupLimit] = useState<number | undefined>(undefined);
+  const [inheritPrevDay, setInheritPrevDay] = useState<boolean | undefined>(
+    undefined
+  );
   const [saving, setSaving] = useState(false);
 
   const effectiveCampaignLimit = campaignLimit ?? defaultCampaignLimit;
   const effectiveWarmupLimit = warmupLimit ?? defaultWarmupLimit;
+  const effectiveInheritPrevDay = inheritPrevDay ?? defaultInheritPrevDay;
 
   const handleSaveLimits = async () => {
     setSaving(true);
@@ -31,14 +78,16 @@ export function DailyLimitsBox({
         body: JSON.stringify({
           campaignDailyLimit: effectiveCampaignLimit,
           warmupDailyLimit: effectiveWarmupLimit,
+          inheritPreviousDayLimits: effectiveInheritPrevDay,
         }),
       });
       if (res.ok) {
         await onSaved();
         setCampaignLimit(undefined);
         setWarmupLimit(undefined);
+        setInheritPrevDay(undefined);
         alert(
-          `Limites de "${inst.profileName || inst.name}" salvos: ${effectiveCampaignLimit} disparos/dia e ${effectiveWarmupLimit} aquecimento/dia.`
+          `Limites de "${inst.profileName || inst.name}" salvos: ${effectiveCampaignLimit} disparos/dia e ${effectiveWarmupLimit} aquecimento/dia.${effectiveInheritPrevDay ? ' (Início do dia automático pelo enviado ontem ativado)' : ''}`
         );
       } else {
         const data = await res.json().catch(() => ({}));
@@ -73,65 +122,38 @@ export function DailyLimitsBox({
         Limites Diários (Disparo vs Aquecimento)
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-        }}
-      >
-        <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}>
-          🚀 Limite de Disparo/dia:
-        </span>
-        <input
-          type="number"
-          min="1"
-          max="2000"
-          className="form-input"
-          style={{
-            width: '64px',
-            padding: '0.15rem 0.3rem',
-            fontSize: '0.72rem',
-            textAlign: 'center',
-            height: '24px',
-          }}
-          value={effectiveCampaignLimit}
-          onChange={(e) =>
-            setCampaignLimit(Math.max(1, parseInt(e.target.value, 10) || 1))
-          }
-        />
-      </div>
+      <DailyLimitInputRow
+        label="🚀 Limite de Disparo/dia:"
+        value={effectiveCampaignLimit}
+        onChange={setCampaignLimit}
+      />
 
-      <div
+      <DailyLimitInputRow
+        label="🔥 Limite de Aquecimento/dia:"
+        value={effectiveWarmupLimit}
+        onChange={setWarmupLimit}
+      />
+
+      <label
         style={{
+          fontSize: '0.68rem',
+          color: 'rgba(255,255,255,0.6)',
+          cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
+          gap: '5px',
+          marginTop: 2,
+          marginBottom: 0,
         }}
+        title="Na virada do dia (00:05 BRT), inicia os limites de hoje com a quantidade de disparos e aquecimento enviada ontem (se ontem foi 0, mantém o limite atual). Você continua podendo alterar normalmente durante o dia."
       >
-        <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}>
-          🔥 Limite de Aquecimento/dia:
-        </span>
         <input
-          type="number"
-          min="1"
-          max="2000"
-          className="form-input"
-          style={{
-            width: '64px',
-            padding: '0.15rem 0.3rem',
-            fontSize: '0.72rem',
-            textAlign: 'center',
-            height: '24px',
-          }}
-          value={effectiveWarmupLimit}
-          onChange={(e) =>
-            setWarmupLimit(Math.max(1, parseInt(e.target.value, 10) || 1))
-          }
+          type="checkbox"
+          checked={effectiveInheritPrevDay}
+          onChange={(e) => setInheritPrevDay(e.target.checked)}
         />
-      </div>
+        Começar o dia com o enviado ontem
+      </label>
 
       <div
         style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}

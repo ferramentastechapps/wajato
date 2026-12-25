@@ -114,7 +114,8 @@ export async function recordChipCategoryDailyMessage(
   const key = INSTANCE_CATEGORY_DAILY_KEY(instanceName, category, today);
   const count = await redisConnection.incr(key);
   if (count === 1) {
-    await redisConnection.expire(key, 25 * 60 * 60);
+    // Mantém 49h para o rollover do dia seguinte sempre ler o total real de ontem
+    await redisConnection.expire(key, 49 * 60 * 60);
   }
   return count;
 }

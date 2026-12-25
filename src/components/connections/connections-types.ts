@@ -33,6 +33,7 @@ export interface Instance {
   dailyLimitToday?: number;
   campaignDailyLimit?: number;
   warmupDailyLimit?: number;
+  inheritPreviousDayLimits?: boolean;
   healthScore: number;
   lastMessageAt: string | null;
   isInCooldown: boolean;

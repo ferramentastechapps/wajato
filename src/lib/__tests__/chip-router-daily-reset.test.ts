@@ -58,6 +58,7 @@ const makeInstance = (
   dailyLimitToday: 200,
   campaignDailyLimit: 200,
   warmupDailyLimit: 100,
+  inheritPreviousDayLimits: false,
   warmupStage: 'FOUNDATION',
   companyId: null,
   isOfficial: false,
@@ -170,5 +171,111 @@ describe('chip-router daily reset (BRT)', () => {
 
     expect(didReset).toBe(false);
     expect(prisma.whatsAppInstance.findMany).not.toHaveBeenCalled();
+  });
+
+  it('inicia campaignDailyLimit e warmupDailyLimit com o enviado ontem quando inheritPreviousDayLimits está ativo', async () => {
+    const now = new Date('2026-12-19T13:35:00.000Z'); // 10:35 BRT (ontem = 2026-12-18)
+    vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
+      makeInstance({
+        id: 'id-chip-auto',
+        name: 'chip-auto',
+        maxDailyLimit: 200,
+        campaignDailyLimit: 67,
+        warmupDailyLimit: 50,
+        campaignDailyMsgCount: 42,
+        warmupDailyMsgCount: 31,
+        inheritPreviousDayLimits: true,
+      }),
+    ]);
+
+    vi.mocked(redisConnection.get).mockImplementation(async (key) => {
+      const k = String(key);
+      if (k === 'chip:daily_reset:last_date_brt') return '2026-12-18';
+      if (k === 'chip:campaign:daily:chip-auto:2026-12-18') return '48';
+      if (k === 'chip:warmup:daily:chip-auto:2026-12-18') return '29';
+      return null;
+    });
+    vi.mocked(prisma.whatsAppInstance.update).mockResolvedValue(makeInstance());
+
+    const ok = await resetDailyMsgCounters(now);
+
+    expect(ok).toBe(true);
+    expect(prisma.whatsAppInstance.update).toHaveBeenCalledWith({
+      where: { id: 'id-chip-auto' },
+      data: expect.objectContaining({
+        dailyMsgCount: 0,
+        campaignDailyMsgCount: 0,
+        warmupDailyMsgCount: 0,
+        campaignDailyLimit: 48,
+        warmupDailyLimit: 31,
+      }),
+    });
+  });
+
+  it('mantém os limites atuais quando ontem teve 0 envios mesmo com inheritPreviousDayLimits ativo', async () => {
+    const now = new Date('2026-12-19T13:35:00.000Z');
+    vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
+      makeInstance({
+        id: 'id-chip-zero',
+        name: 'chip-zero',
+        maxDailyLimit: 200,
+        campaignDailyLimit: 67,
+        warmupDailyLimit: 50,
+        campaignDailyMsgCount: 0,
+        warmupDailyMsgCount: 18,
+        inheritPreviousDayLimits: true,
+      }),
+    ]);
+
+    vi.mocked(redisConnection.get).mockImplementation(async (key) => {
+      if (String(key) === 'chip:daily_reset:last_date_brt') return '2026-12-18';
+      return null;
+    });
+    vi.mocked(prisma.whatsAppInstance.update).mockResolvedValue(makeInstance());
+
+    const ok = await resetDailyMsgCounters(now);
+
+    expect(ok).toBe(true);
+    expect(prisma.whatsAppInstance.update).toHaveBeenCalledWith({
+      where: { id: 'id-chip-zero' },
+      data: expect.objectContaining({
+        campaignDailyLimit: 67,
+        warmupDailyLimit: 18,
+      }),
+    });
+  });
+
+  it('ignora contadores antigos do banco quando o reset de ontem foi perdido e usa apenas Redis de ontem', async () => {
+    const now = new Date('2026-12-19T13:35:00.000Z');
+    vi.mocked(prisma.whatsAppInstance.findMany).mockResolvedValueOnce([
+      makeInstance({
+        id: 'id-chip-stale',
+        name: 'chip-stale',
+        campaignDailyLimit: 67,
+        warmupDailyLimit: 50,
+        campaignDailyMsgCount: 99,
+        warmupDailyMsgCount: 88,
+        inheritPreviousDayLimits: true,
+      }),
+    ]);
+
+    vi.mocked(redisConnection.get).mockImplementation(async (key) => {
+      const k = String(key);
+      if (k === 'chip:daily_reset:last_date_brt') return '2026-12-15';
+      if (k === 'chip:campaign:daily:chip-stale:2026-12-18') return '25';
+      return null;
+    });
+    vi.mocked(prisma.whatsAppInstance.update).mockResolvedValue(makeInstance());
+
+    const ok = await resetDailyMsgCounters(now);
+
+    expect(ok).toBe(true);
+    expect(prisma.whatsAppInstance.update).toHaveBeenCalledWith({
+      where: { id: 'id-chip-stale' },
+      data: expect.objectContaining({
+        campaignDailyLimit: 25,
+        warmupDailyLimit: 50,
+      }),
+    });
   });
 });

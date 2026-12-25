@@ -13,6 +13,10 @@ import {
   recordChipHealthEvent,
   recordChipUnrepliedPausedAt,
 } from './chip-protection-telemetry';
+import {
+  canReuseDbCountsFromYesterday,
+  resolveNextDayCategoryLimits,
+} from './chip-daily-reset-limits';
 
 const DAILY_RESET_DATE_KEY = 'chip:daily_reset:last_date_brt';
 const DAILY_RESET_LOCK_KEY = 'chip:daily_reset:lock';
@@ -221,15 +225,84 @@ export async function reportChipFailure(
   }
 }
 
+async function syncSingleChipDailyCounters(params: {
+  inst: {
+    id: string;
+    name: string;
+    maxDailyLimit: number | null;
+    campaignDailyLimit: number | null;
+    warmupDailyLimit: number | null;
+    campaignDailyMsgCount: number | null;
+    warmupDailyMsgCount: number | null;
+    inheritPreviousDayLimits: boolean | null;
+  };
+  syncedDailyCount: number;
+  now: Date;
+  yesterdayDate: Date;
+  canUseDbCountsFromYesterday: boolean;
+}) {
+  const {
+    inst,
+    syncedDailyCount,
+    now,
+    yesterdayDate,
+    canUseDbCountsFromYesterday,
+  } = params;
+  const { nextCampaignLimit, nextWarmupLimit } =
+    await resolveNextDayCategoryLimits(
+      inst,
+      yesterdayDate,
+      canUseDbCountsFromYesterday
+    );
+  const combinedCategoryLimits = nextCampaignLimit + nextWarmupLimit;
+  const effectiveBaseLimit = Math.max(
+    inst.maxDailyLimit || 200,
+    combinedCategoryLimits > 0 ? combinedCategoryLimits + 10 : 0
+  );
+  const newLimitToday = generateDailyLimitWithJitter(effectiveBaseLimit);
+
+  let syncedCampaignCount = 0;
+  let syncedWarmupCount = 0;
+  if (syncedDailyCount > 0) {
+    const [redisCamp, redisWarmup] = await Promise.all([
+      getChipCategoryDailyCount(inst.name, 'CAMPAIGN', now).catch(() => 0),
+      getChipCategoryDailyCount(inst.name, 'WARMUP', now).catch(() => 0),
+    ]);
+    syncedCampaignCount =
+      Number.isFinite(redisCamp) && redisCamp > 0 ? redisCamp : 0;
+    syncedWarmupCount =
+      Number.isFinite(redisWarmup) && redisWarmup > 0 ? redisWarmup : 0;
+  }
+
+  await prisma.whatsAppInstance.update({
+    where: { id: inst.id },
+    data: {
+      dailyMsgCount: syncedDailyCount,
+      campaignDailyMsgCount: syncedCampaignCount,
+      warmupDailyMsgCount: syncedWarmupCount,
+      dailyLimitToday: newLimitToday,
+      ...(inst.inheritPreviousDayLimits
+        ? {
+            campaignDailyLimit: nextCampaignLimit,
+            warmupDailyLimit: nextWarmupLimit,
+          }
+        : {}),
+    },
+  });
+}
+
 /**
  * Sincroniza o contador diário de mensagens no Postgres com o dia atual em BRT (Redis),
  * zerando chips que ainda não enviaram hoje e renovando o limite diário com jitter.
  */
 export async function resetDailyMsgCounters(
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: { lastResetDate?: string | null }
 ): Promise<boolean> {
   try {
     const todayBRT = getTodayBRT(now);
+    const yesterdayDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
     const instances = await prisma.whatsAppInstance.findMany({
       select: {
         id: true,
@@ -237,8 +310,25 @@ export async function resetDailyMsgCounters(
         maxDailyLimit: true,
         campaignDailyLimit: true,
         warmupDailyLimit: true,
+        campaignDailyMsgCount: true,
+        warmupDailyMsgCount: true,
+        inheritPreviousDayLimits: true,
       },
     });
+
+    const anyInheritEnabled = instances.some((inst) =>
+      Boolean(inst.inheritPreviousDayLimits)
+    );
+    const previousResetDate =
+      options?.lastResetDate !== undefined
+        ? options.lastResetDate
+        : anyInheritEnabled
+          ? await redisConnection.get(DAILY_RESET_DATE_KEY).catch(() => null)
+          : null;
+    const canUseDbCountsFromYesterday =
+      anyInheritEnabled &&
+      canReuseDbCountsFromYesterday(previousResetDate, yesterdayDate);
+
     const dailyTotals = await Promise.all(
       instances.map(async (inst) => {
         const redisDailyToday = await getInstanceDailyCount(
@@ -252,37 +342,12 @@ export async function resetDailyMsgCounters(
     );
 
     for (let i = 0; i < instances.length; i++) {
-      const inst = instances[i];
-      const syncedDailyCount = dailyTotals[i];
-      const combinedCategoryLimits =
-        (inst.campaignDailyLimit ?? 0) + (inst.warmupDailyLimit ?? 0);
-      const effectiveBaseLimit = Math.max(
-        inst.maxDailyLimit || 200,
-        combinedCategoryLimits > 0 ? combinedCategoryLimits + 10 : 0
-      );
-      const newLimitToday = generateDailyLimitWithJitter(effectiveBaseLimit);
-
-      let syncedCampaignCount = 0;
-      let syncedWarmupCount = 0;
-      if (syncedDailyCount > 0) {
-        const [redisCamp, redisWarmup] = await Promise.all([
-          getChipCategoryDailyCount(inst.name, 'CAMPAIGN', now).catch(() => 0),
-          getChipCategoryDailyCount(inst.name, 'WARMUP', now).catch(() => 0),
-        ]);
-        syncedCampaignCount =
-          Number.isFinite(redisCamp) && redisCamp > 0 ? redisCamp : 0;
-        syncedWarmupCount =
-          Number.isFinite(redisWarmup) && redisWarmup > 0 ? redisWarmup : 0;
-      }
-
-      await prisma.whatsAppInstance.update({
-        where: { id: inst.id },
-        data: {
-          dailyMsgCount: syncedDailyCount,
-          campaignDailyMsgCount: syncedCampaignCount,
-          warmupDailyMsgCount: syncedWarmupCount,
-          dailyLimitToday: newLimitToday,
-        },
+      await syncSingleChipDailyCounters({
+        inst: instances[i],
+        syncedDailyCount: dailyTotals[i],
+        now,
+        yesterdayDate,
+        canUseDbCountsFromYesterday,
       });
     }
     await redisConnection
@@ -335,7 +400,9 @@ export async function ensureDailyChipCountersReset(
       if (currentLastReset === todayBRT) {
         return false;
       }
-      return await resetDailyMsgCounters(now);
+      return await resetDailyMsgCounters(now, {
+        lastResetDate: currentLastReset,
+      });
     } finally {
       await redisConnection.del(DAILY_RESET_LOCK_KEY).catch(() => undefined);
     }

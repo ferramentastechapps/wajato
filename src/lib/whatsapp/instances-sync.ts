@@ -389,6 +389,7 @@ export async function syncAndEnrichInstance(
     dailyLimitToday: dbInst.dailyLimitToday ?? 200,
     campaignDailyLimit: dbInst.campaignDailyLimit ?? 200,
     warmupDailyLimit: dbInst.warmupDailyLimit ?? 100,
+    inheritPreviousDayLimits: dbInst.inheritPreviousDayLimits ?? false,
     warmupStage: warmup.warmupStage,
   };
 }

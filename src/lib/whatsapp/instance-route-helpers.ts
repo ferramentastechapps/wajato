@@ -12,6 +12,7 @@ type QrResponseWithNested = {
 export type InstanceUpdateWithAutoWarmup =
   Prisma.WhatsAppInstanceUpdateInput & {
     autoWarmup?: boolean;
+    inheritPreviousDayLimits?: boolean;
   };
 
 export function mapConnectionState(
@@ -234,6 +235,11 @@ export function buildPatchDatabaseFields(
     dataToUpdate.warmupDailyLimit = parsePositiveDailyLimit(
       body.warmupDailyLimit,
       currentInstance?.warmupDailyLimit ?? 100
+    );
+  }
+  if (body.inheritPreviousDayLimits !== undefined) {
+    dataToUpdate.inheritPreviousDayLimits = Boolean(
+      body.inheritPreviousDayLimits
     );
   }
   if (
