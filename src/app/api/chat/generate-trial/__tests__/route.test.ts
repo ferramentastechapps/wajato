@@ -4,6 +4,7 @@ import { getSessionUser } from '@/lib/auth';
 import { createTrialForLead } from '@/lib/sigma-agent';
 import { evolutionApi } from '@/lib/evolution';
 import { recordChatMessage } from '@/lib/chat-store';
+import { resolveChatbotConfig } from '@/lib/chatbot/company-and-rules';
 import { ZUXO_TRIAL_FOLLOWUP_MESSAGES } from '@/lib/trial-dispatch';
 
 vi.mock('@/lib/auth', () => ({
@@ -17,6 +18,9 @@ vi.mock('@/lib/sigma-agent', () => ({
 vi.mock('@/lib/evolution', () => ({
   evolutionApi: {
     sendTextMessage: vi.fn().mockResolvedValue({ key: { id: 'wamid.trial1' } }),
+    sendMediaMessage: vi
+      .fn()
+      .mockResolvedValue({ key: { id: 'wamid.media1' } }),
     sendButtonMessage: vi
       .fn()
       .mockResolvedValue({ key: { id: 'wamid.trial1' } }),
@@ -218,5 +222,55 @@ describe('POST /api/chat/generate-trial', () => {
       { force: true, instanceName: 'alanjota' }
     );
     expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('envia o tutorial do Media Station X antes dos dados quando app=msx e agentMedia está configurado', async () => {
+    const msxTutorialText = 'Tutorial MSX com msx-view.com e Código: slim';
+    vi.mocked(resolveChatbotConfig).mockResolvedValueOnce({
+      id: 'cfg-1',
+      trialPanelConfig: '{"plusUrl":"https://painel.test"}',
+      agentMedia: JSON.stringify({
+        msxTutorialText,
+        msxIconUrl: '/api/uploads/msx.webp',
+        msxVideoUrl: '/api/uploads/msx.mp4',
+      }),
+    } as never);
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message:
+        '✅ *Seu teste grátis está liberado!*\n\n*Código:* slim\n*Usuário:* u123\n*Senha:* p456',
+      data: {
+        appKey: 'msx',
+        serverCode: 'slim',
+        username: 'u123',
+        password: 'p456',
+        hideDns: true,
+      },
+    });
+
+    const res = await POST(
+      makeReq({
+        instanceName: 'alanjota',
+        remoteJid: '554388246012@s.whatsapp.net',
+        app: 'msx',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(2);
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      1,
+      'alanjota',
+      '554388246012',
+      msxTutorialText
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      2,
+      'alanjota',
+      '554388246012',
+      '✅ *Seu teste grátis está liberado!*\n\n*Código:* slim\n*Usuário:* u123\n*Senha:* p456',
+      1000
+    );
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledTimes(2);
   });
 });

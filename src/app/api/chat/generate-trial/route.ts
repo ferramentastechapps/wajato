@@ -8,9 +8,11 @@ import { extractSentMessageId } from '@/lib/evolution';
 import { lidResolver } from '@/lib/lid-resolver';
 import { logger } from '@/lib/logger';
 import {
+  isMsxTrialPayload,
   isZuxoTrialPayload,
   sendTrialMessageWithCopyButtons,
   sendZuxoTrialFollowUpMessages,
+  trySendMsxAssetBundle,
 } from '@/lib/trial-dispatch';
 import {
   assignDefaultPreferredInstanceIfMissing,
@@ -52,9 +54,39 @@ async function dispatchTrialToChat(params: {
   appInput: string;
   message: string;
   data?: Record<string, unknown>;
+  agentMedia?: string | null;
 }) {
-  const { activeInstance, remoteJid, phone, appInput, message, data } = params;
+  const {
+    activeInstance,
+    remoteJid,
+    phone,
+    appInput,
+    message,
+    data,
+    agentMedia,
+  } = params;
   const sendTarget = remoteJid.endsWith('@lid') ? remoteJid : phone;
+  const loggedMessages: string[] = [];
+
+  if (isMsxTrialPayload({ appInput, message, data })) {
+    const msxSent = await trySendMsxAssetBundle({
+      agentMediaRaw: agentMedia,
+      instanceName: activeInstance,
+      target: sendTarget,
+    });
+    if (msxSent.tutorialText) {
+      loggedMessages.push(msxSent.tutorialText);
+      await recordChatMessage({
+        instanceName: activeInstance,
+        remoteJid,
+        phone,
+        fromMe: true,
+        body: msxSent.tutorialText,
+        messageId: extractSentMessageId(msxSent.textMessageSent),
+      });
+    }
+  }
+
   const sent = await sendTrialMessageWithCopyButtons({
     instanceName: activeInstance,
     target: sendTarget,
@@ -73,7 +105,7 @@ async function dispatchTrialToChat(params: {
     messageId,
   });
 
-  const loggedMessages = [message];
+  loggedMessages.push(message);
   if (isZuxoTrialPayload({ appInput, message, data })) {
     const followUps = await sendZuxoTrialFollowUpMessages({
       instanceName: activeInstance,
@@ -176,6 +208,7 @@ export async function POST(req: Request) {
       appInput,
       message: outcome.message,
       data: outcome.data,
+      agentMedia: config.agentMedia,
     });
 
     const pausedUntil = await pauseChatbotForPhone(phone);

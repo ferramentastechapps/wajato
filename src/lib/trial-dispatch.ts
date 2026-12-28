@@ -1,4 +1,6 @@
 import { evolutionApi, type WhatsAppInteractiveButton } from './evolution';
+import { parseAgentMedia, type AgentMedia } from './agent-media';
+import { logger } from './logger';
 
 export interface TrialCopyCredentials {
   serverCode?: string | null;
@@ -103,11 +105,97 @@ export function isZuxoTrialPayload(params: {
   return /zuxo\s*player/i.test(message || '');
 }
 
+export function isMsxTrialPayload(params: {
+  appInput?: string;
+  message?: string;
+  data?: Record<string, unknown>;
+}): boolean {
+  const { appInput, message, data } = params;
+  if (typeof data?.appKey === 'string' && data.appKey.trim()) {
+    return data.appKey.trim().toLowerCase() === 'msx';
+  }
+  if (appInput && appInput.trim()) {
+    return /msx|media\s*station/i.test(appInput);
+  }
+  return /media\s*station\s*x/i.test(message || '');
+}
+
 function pauseBetweenMessages(ms: number): Promise<void> {
   if (ms <= 0 || process.env.NODE_ENV === 'test') {
     return Promise.resolve();
   }
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export interface SentMsxBundleResult {
+  tutorialText: string | null;
+  textMessageSent?: Awaited<ReturnType<typeof evolutionApi.sendTextMessage>>;
+}
+
+/**
+ * Envia o pacote configurado para o Media Station X (texto tutorial, ícone e vídeo).
+ * Silencioso quando a empresa não configurou mídias de MSX.
+ */
+export async function sendMsxAssetBundle(params: {
+  media?: AgentMedia | null;
+  agentMediaRaw?: string | null;
+  instanceName: string;
+  target: string;
+}): Promise<SentMsxBundleResult> {
+  const media =
+    params.media !== undefined
+      ? params.media
+      : parseAgentMedia(params.agentMediaRaw);
+  if (!media) return { tutorialText: null };
+
+  const result: SentMsxBundleResult = { tutorialText: null };
+  if (media.msxTutorialText) {
+    result.textMessageSent = await evolutionApi.sendTextMessage(
+      params.instanceName,
+      params.target,
+      media.msxTutorialText
+    );
+    result.tutorialText = media.msxTutorialText;
+  }
+  if (media.msxIconUrl) {
+    await pauseBetweenMessages(800);
+    await evolutionApi.sendMediaMessage(
+      params.instanceName,
+      params.target,
+      media.msxIconUrl,
+      'image'
+    );
+  }
+  if (media.msxVideoUrl) {
+    await pauseBetweenMessages(1000);
+    await evolutionApi.sendMediaMessage(
+      params.instanceName,
+      params.target,
+      media.msxVideoUrl,
+      'video'
+    );
+  }
+  return result;
+}
+
+export async function trySendMsxAssetBundle(params: {
+  agentMediaRaw?: string | null;
+  instanceName: string;
+  target: string;
+}): Promise<SentMsxBundleResult> {
+  try {
+    return await sendMsxAssetBundle({
+      agentMediaRaw: params.agentMediaRaw,
+      instanceName: params.instanceName,
+      target: params.target,
+    });
+  } catch (err: unknown) {
+    logger.error(
+      `[TrialDispatch] Falha ao enviar tutorial do Media Station X para ${params.target}`,
+      err instanceof Error ? err : { error: String(err) }
+    );
+    return { tutorialText: null };
+  }
 }
 
 /**

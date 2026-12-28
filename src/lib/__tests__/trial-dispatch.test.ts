@@ -3,10 +3,12 @@ import {
   ZUXO_TRIAL_FOLLOWUP_MESSAGES,
   buildTrialCopyButtons,
   extractTrialButtonDescription,
+  isMsxTrialPayload,
   isZuxoTrialPayload,
   sendTrialMessageWithCopyButtons,
   sendZuxoTrialFollowUpMessages,
 } from '../trial-dispatch';
+import { createTrialViaPanelLinks } from '../panel-links';
 import { evolutionApi } from '../evolution';
 
 vi.mock('../evolution', () => ({
@@ -144,5 +146,39 @@ describe('trial-dispatch', () => {
       ZUXO_TRIAL_FOLLOWUP_MESSAGES[1],
       expect.any(Number)
     );
+  });
+
+  it('identifica corretamente payloads do Media Station X', () => {
+    expect(isMsxTrialPayload({ data: { appKey: 'msx' } })).toBe(true);
+    expect(isMsxTrialPayload({ data: { appKey: 'zuxo' } })).toBe(false);
+    expect(isMsxTrialPayload({ appInput: 'Media Station X' })).toBe(true);
+    expect(isMsxTrialPayload({ appInput: 'msx' })).toBe(true);
+    expect(isMsxTrialPayload({ appInput: 'unitv' })).toBe(false);
+  });
+
+  it('gera teste do Media Station X com Código slim e hideDns=true (sem URL / DNS)', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        username: '674134287',
+        password: '587472559',
+        dns: 'http://plus.lat',
+      }),
+    } as Response);
+
+    try {
+      const trial = await createTrialViaPanelLinks('msx', 'default', {
+        plusUrl: 'https://painelplus.site/api/chatbot/teste',
+        serverCode: 'slim',
+      });
+
+      expect(trial).not.toBeNull();
+      expect(trial?.hideDns).toBe(true);
+      expect(trial?.serverCode).toBe('slim');
+      expect(trial?.reply).toContain('*Código:* slim');
+      expect(trial?.reply).not.toContain('http://plus.lat');
+    } finally {
+      fetchMock.mockRestore();
+    }
   });
 });

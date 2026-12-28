@@ -309,4 +309,99 @@ describe('runChatbotAiResponse - Zuxo trial follow-up', () => {
 
     expect(queueTemplateDownloadCheck).not.toHaveBeenCalled();
   });
+
+  it('envia tutorial, ícone e vídeo do Media Station X automaticamente ao gerar teste de msx mesmo sem SEND_MEDIA:msx', async () => {
+    vi.mocked(callLunaChatCompletions).mockResolvedValueOnce(
+      'Perfeito, vou liberar seu teste agora! 😊 [[SIGMA_ACTION:CREATE_TRIAL:msx]]'
+    );
+    const msxTutorialText =
+      '1️⃣ Abra a loja da TV, pesquise *Media Station X*\n2️⃣ Vá em Settings → Start Parameter → Setup e digite msx-view.com';
+    const trialMessage =
+      '✅ *Seu teste grátis está liberado!*\n\n*Preencha o ZUXO Player conforme abaixo:*\n*Código:* slim\n*Usuário:* 674134287\n*Senha:* 587472559';
+
+    vi.mocked(createTrialForLead).mockResolvedValueOnce({
+      success: true,
+      message: trialMessage,
+      data: {
+        appKey: 'msx',
+        serverCode: 'slim',
+        username: '674134287',
+        password: '587472559',
+        hideDns: true,
+        copyButtons: [
+          {
+            type: 'copy',
+            displayText: 'Copiar Código',
+            copyCode: 'slim',
+            id: 'copy_code',
+          },
+        ],
+      },
+    });
+
+    await runChatbotAiResponse({
+      phone: '5516982446894',
+      text: 'Eu baixei o Media station x',
+      instanceName: 'cineon',
+      contactName: 'Kennedy',
+      company: null,
+      config: {
+        ...makeChatbotConfig({ aiEnabled: true }),
+        agentMedia: JSON.stringify({
+          msxTutorialText,
+          msxIconUrl: '/api/uploads/msx-icon.webp',
+          msxVideoUrl: '/api/uploads/msx-tutorial.mp4',
+        }),
+      },
+      apiKey: 'test-key',
+    });
+
+    const promptArg = vi.mocked(callLunaChatCompletions).mock.calls[0][1][0]
+      .content as string;
+    expect(promptArg).toContain('msx-view.com');
+
+    expect(evolutionApi.sendTextMessage).toHaveBeenCalledTimes(3);
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      1,
+      'cineon',
+      '5516982446894',
+      'Perfeito, vou liberar seu teste agora! 😊',
+      expect.any(Number)
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      2,
+      'cineon',
+      '5516982446894',
+      msxTutorialText
+    );
+    expect(evolutionApi.sendTextMessage).toHaveBeenNthCalledWith(
+      3,
+      'cineon',
+      '5516982446894',
+      trialMessage,
+      undefined
+    );
+
+    expect(evolutionApi.sendMediaMessage).toHaveBeenCalledTimes(2);
+    expect(evolutionApi.sendMediaMessage).toHaveBeenNthCalledWith(
+      1,
+      'cineon',
+      '5516982446894',
+      '/api/uploads/msx-icon.webp',
+      'image'
+    );
+    expect(evolutionApi.sendMediaMessage).toHaveBeenNthCalledWith(
+      2,
+      'cineon',
+      '5516982446894',
+      '/api/uploads/msx-tutorial.mp4',
+      'video'
+    );
+
+    expect(prisma.chatbotLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        messageOut: expect.stringContaining(msxTutorialText),
+      }),
+    });
+  });
 });

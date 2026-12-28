@@ -26,7 +26,9 @@ import {
 } from '../sigma-agent';
 import {
   extractTrialCopyButtonsFromData,
+  isMsxTrialPayload,
   isZuxoTrialPayload,
+  sendMsxAssetBundle,
   sendTrialMessageWithCopyButtons,
   sendZuxoTrialFollowUpMessages,
 } from '../trial-dispatch';
@@ -229,38 +231,6 @@ async function generateProviderCompletion(
   return result.response.text().trim();
 }
 
-async function sendMsxAssetBundle(
-  media: ReturnType<typeof parseAgentMedia>,
-  instanceName: string,
-  phone: string
-): Promise<void> {
-  if (media?.msxTutorialText) {
-    await evolutionApi.sendTextMessage(
-      instanceName,
-      phone,
-      media.msxTutorialText
-    );
-  }
-  if (media?.msxIconUrl) {
-    await new Promise((r) => setTimeout(r, 800));
-    await evolutionApi.sendMediaMessage(
-      instanceName,
-      phone,
-      media.msxIconUrl,
-      'image'
-    );
-  }
-  if (media?.msxVideoUrl) {
-    await new Promise((r) => setTimeout(r, 1000));
-    await evolutionApi.sendMediaMessage(
-      instanceName,
-      phone,
-      media.msxVideoUrl,
-      'video'
-    );
-  }
-}
-
 async function trySendWelcomeMediaWithCaption(params: {
   mediaAssets: string[];
   agentMediaRaw: string | null | undefined;
@@ -298,11 +268,12 @@ async function sendRequestedMediaAssets(params: {
   agentMediaRaw: string | null | undefined;
   instanceName: string;
   phone: string;
-}): Promise<void> {
+}): Promise<{ msxTutorialText: string | null }> {
   const { mediaAssets, agentMediaRaw, instanceName, phone } = params;
-  if (mediaAssets.length === 0) return;
+  if (mediaAssets.length === 0) return { msxTutorialText: null };
 
   const media = parseAgentMedia(agentMediaRaw);
+  let msxTutorialText: string | null = null;
   for (const asset of mediaAssets) {
     try {
       if (asset === 'zuxo' && media?.zuxoLogoUrl) {
@@ -313,7 +284,14 @@ async function sendRequestedMediaAssets(params: {
           'image'
         );
       } else if (asset === 'msx') {
-        await sendMsxAssetBundle(media, instanceName, phone);
+        const msxSent = await sendMsxAssetBundle({
+          media,
+          instanceName,
+          target: phone,
+        });
+        if (msxSent.tutorialText) {
+          msxTutorialText = msxSent.tutorialText;
+        }
       }
     } catch (mediaErr: unknown) {
       logger.error(
@@ -322,6 +300,7 @@ async function sendRequestedMediaAssets(params: {
       );
     }
   }
+  return { msxTutorialText };
 }
 
 async function notifyHumanHandoff(
@@ -382,9 +361,15 @@ async function runSigmaActionFromMatches(
     });
   }
   if (actionType === 'CREATE_TRIAL') {
+    const effectiveParam =
+      actionParam ||
+      (/media\s*station|\bmsx\b/i.test(handoff.clientText) &&
+      !/\bzuxo\b/i.test(handoff.clientText)
+        ? 'msx'
+        : '');
     const outcome = await createTrialForLead(
       phone,
-      actionParam,
+      effectiveParam,
       trialPanelConfig,
       { instanceName: handoff.instanceName }
     );
@@ -500,6 +485,10 @@ async function buildChatbotPrompt(params: {
 
   const flowScript = (config.flowScript || '').trim();
   const flowSection = flowScript ? `\n${flowScript}\n` : '';
+  const agentMedia = parseAgentMedia(config.agentMedia);
+  const msxReferenceSection = agentMedia?.msxTutorialText
+    ? `\n[REFERÊNCIA INTERNA - COMO CONFIGURAR O MEDIA STATION X]:\nUse estas instruções exatas se o cliente tiver dúvida sobre como configurar o Media Station X (não invente outro endereço, URL ou menu):\n${agentMedia.msxTutorialText}\n`
+    : '';
   const reactionHint = isPositiveReactionOrEmoji(text)
     ? `\n[INTERPRETAÇÃO DE REAÇÃO / EMOJI POSITIVO]:
 O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), que no WhatsApp significa "SIM / Concordo / Positivo / Pode seguir".
@@ -525,6 +514,7 @@ O cliente respondeu apenas com uma reação/emoji positivo ("${text.trim()}"), q
 ${HUMAN_EMULATION_RULES}
 ${receiptRules}
 ${flowSection}
+${msxReferenceSection}
 ${companyKnowledgeSection}
 ${memoryPromptSection}
 ${reactionHint}
@@ -665,6 +655,13 @@ export async function runChatbotAiResponse(params: {
     extractTrialCopyButtonsFromData(actionOutcome.trialData).length > 0 &&
     Boolean(actionResult);
   const mediaAssets = extractMediaAssets(actions);
+  if (
+    actionResult &&
+    isMsxTrialPayload({ data: actionOutcome.trialData }) &&
+    !mediaAssets.includes('msx')
+  ) {
+    mediaAssets.push('msx');
+  }
   const mediaBeforeResult =
     mediaAssets.includes('msx') && Boolean(actionResult);
   const combined = cleanResponse
@@ -697,13 +694,22 @@ export async function runChatbotAiResponse(params: {
   if (!sentWelcomeMedia && !sentAsVoice) {
     await sendNaturalResponseParts(instanceName, phone, textToSend);
   }
-  await sendRequestedMediaAssets({
+  const sentMedia = await sendRequestedMediaAssets({
     mediaAssets,
     agentMediaRaw: config.agentMedia,
     instanceName,
     phone,
   });
-  let loggedResponse = fullResponse;
+  let loggedResponse = sentMedia.msxTutorialText
+    ? [
+        cleanResponse,
+        ...(mediaBeforeResult
+          ? [sentMedia.msxTutorialText, actionResult]
+          : [actionResult, sentMedia.msxTutorialText]),
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+    : fullResponse;
   if (hasTrialCopyCard) {
     await sendTrialMessageWithCopyButtons({
       instanceName,

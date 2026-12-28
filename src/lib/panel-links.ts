@@ -305,7 +305,7 @@ export async function createTrialViaPanelLinks(
 ): Promise<PanelLinkTrial | null> {
   if (!panelConfig) return null;
 
-  const hideDns = /zuxo/i.test(deviceInput);
+  const hideDns = /(zuxo|msx|media\s*station)/i.test(deviceInput);
   const serverCode = panelConfig.serverCode || 'slim';
 
   if (isPlusRoute(deviceInput)) {
