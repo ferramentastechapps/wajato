@@ -49,21 +49,23 @@ export interface ChipHealthEvent {
 export async function recordChipUnrepliedPausedAt(
   instanceName: string,
   pausedAt: Date = new Date()
-): Promise<void> {
-  if (!instanceName || typeof redisConnection?.set !== 'function') return;
+): Promise<boolean> {
+  if (!instanceName || typeof redisConnection?.set !== 'function') return false;
   try {
-    await redisConnection.set(
+    const result = await redisConnection.set(
       UNREPLIED_PAUSED_AT_KEY(instanceName),
       pausedAt.toISOString(),
       'EX',
       TELEMETRY_TTL_SECONDS,
       'NX'
     );
+    return result === 'OK';
   } catch (err: unknown) {
     logger.warn('[ChipTelemetry] Falha ao registrar horário da pausa:', {
       instanceName,
       error: err instanceof Error ? err.message : String(err),
     });
+    return false;
   }
 }
 
@@ -102,22 +104,24 @@ export async function getChipUnrepliedPausedAt(
 export async function recordChipDailyLimitPausedAt(
   instanceName: string,
   pausedAt: Date = new Date()
-): Promise<void> {
-  if (!instanceName || typeof redisConnection?.set !== 'function') return;
+): Promise<boolean> {
+  if (!instanceName || typeof redisConnection?.set !== 'function') return false;
   try {
     const dateBRT = getDateBRT(pausedAt);
-    await redisConnection.set(
+    const result = await redisConnection.set(
       DAILY_LIMIT_PAUSED_AT_KEY(instanceName, dateBRT),
       pausedAt.toISOString(),
       'EX',
       DAILY_LIMIT_PAUSE_TTL_SECONDS,
       'NX'
     );
+    return result === 'OK';
   } catch (err: unknown) {
     logger.warn('[ChipTelemetry] Falha ao registrar pausa por limite diário:', {
       instanceName,
       error: err instanceof Error ? err.message : String(err),
     });
+    return false;
   }
 }
 

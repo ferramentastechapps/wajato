@@ -18,6 +18,8 @@ import {
   resolveNextDayCategoryLimits,
 } from './chip-daily-reset-limits';
 import { saveChipDisconnectionAnalysis } from './chip-disconnection-analysis';
+import { buildChipPauseAlertMessage } from './chip-pause-alert';
+import { sendSystemAlert } from './system-alert';
 
 const DAILY_RESET_DATE_KEY = 'chip:daily_reset:last_date_brt';
 const DAILY_RESET_LOCK_KEY = 'chip:daily_reset:lock';
@@ -62,19 +64,23 @@ async function syncDailyLimitPauseState(
     campaignDailyMsgCount?: number;
     campaignDailyLimit?: number;
   }
-): Promise<void> {
+): Promise<{ count: number; limit: number; campaign: boolean } | null> {
   const totalCap = instance.dailyLimitToday || instance.maxDailyLimit || 200;
   const campaignCap =
     instance.campaignDailyLimit ??
     instance.dailyLimitToday ??
     instance.maxDailyLimit ??
     200;
-  const reachedDailyLimit =
-    (instance.campaignDailyMsgCount ?? 0) >= campaignCap ||
-    (instance.dailyMsgCount ?? 0) >= totalCap;
-  if (reachedDailyLimit) {
-    await recordChipDailyLimitPausedAt(instanceName);
-  }
+  const campaignCount = instance.campaignDailyMsgCount ?? 0;
+  const totalCount = instance.dailyMsgCount ?? 0;
+  const reachedCampaign = campaignCount >= campaignCap;
+  const reachedDailyLimit = reachedCampaign || totalCount >= totalCap;
+  if (!reachedDailyLimit) return null;
+  const firstPause = await recordChipDailyLimitPausedAt(instanceName);
+  if (!firstPause) return null;
+  return reachedCampaign
+    ? { count: campaignCount, limit: campaignCap, campaign: true }
+    : { count: totalCount, limit: totalCap, campaign: false };
 }
 
 async function syncSuccessHealthAndPauseState(
@@ -89,6 +95,7 @@ async function syncSuccessHealthAndPauseState(
     maxDailyLimit?: number;
     campaignDailyMsgCount?: number;
     campaignDailyLimit?: number;
+    companyId?: string | null;
   } | null
 ): Promise<void> {
   if (!instance) return;
@@ -100,14 +107,38 @@ async function syncSuccessHealthAndPauseState(
     });
   }
 
-  await syncDailyLimitPauseState(instanceName, instance);
+  const dailyLimitPause = await syncDailyLimitPauseState(
+    instanceName,
+    instance
+  );
 
   const reachedUnrepliedLimit =
     instance.unrepliedBlockEnabled &&
     instance.unrepliedMsgCount >= instance.maxUnrepliedLimit;
+  let unrepliedPause: { count: number; limit: number } | null = null;
+  if (reachedUnrepliedLimit) {
+    const firstPause = await recordChipUnrepliedPausedAt(instanceName);
+    if (firstPause) {
+      unrepliedPause = {
+        count: instance.unrepliedMsgCount,
+        limit: instance.maxUnrepliedLimit,
+      };
+    }
+  }
+
+  const alertMessage = buildChipPauseAlertMessage({
+    instanceName,
+    unreplied: unrepliedPause,
+    dailyLimit: dailyLimitPause,
+  });
+  if (alertMessage) {
+    await sendSystemAlert(alertMessage, {
+      companyId: instance.companyId ?? null,
+    }).catch(() => false);
+  }
+
   if (!reachedUnrepliedLimit) return;
 
-  await recordChipUnrepliedPausedAt(instanceName);
   if (instance.unrepliedMsgCount === instance.maxUnrepliedLimit) {
     await recordChipHealthEvent(instanceName, {
       type: 'UNREPLIED_PAUSE',
