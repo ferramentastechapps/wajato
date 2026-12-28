@@ -50,9 +50,11 @@ import {
   isTemplateNegativeReply,
 } from './template-negative-reply';
 import {
+  buildMsxTutorialHint,
   buildRokuTvHint,
   enforceRokuTvReply,
   mentionsRokuTv,
+  shouldSendMsxTutorial,
 } from './roku-tv';
 import { normalizeZuxoBrandText } from './zuxo-branding';
 import {
@@ -530,6 +532,7 @@ ${memoryPromptSection}
 ${reactionHint}
 ${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : ''}
 ${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
+${shouldSendMsxTutorial(text, historyPrompt) ? buildMsxTutorialHint() : ''}
 ${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
@@ -675,6 +678,10 @@ export async function runChatbotAiResponse(params: {
     extractTrialCopyButtonsFromData(actionOutcome.trialData).length > 0 &&
     Boolean(actionResult);
   const mediaAssets = extractMediaAssets(actions);
+  // Trava: baixou Media Station X = tutorial sempre, sem depender da tag da IA.
+  if (shouldSendMsxTutorial(text, historyPrompt) && !mediaAssets.includes('msx')) {
+    mediaAssets.push('msx');
+  }
   if (
     actionResult &&
     isMsxTrialPayload({ data: actionOutcome.trialData }) &&

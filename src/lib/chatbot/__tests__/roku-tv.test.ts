@@ -4,6 +4,7 @@ import {
   enforceRokuTvReply,
   isBadRokuReply,
   mentionsRokuTv,
+  shouldSendMsxTutorial,
   ROKU_TV_FALLBACK_REPLY,
 } from '../roku-tv';
 
@@ -40,5 +41,24 @@ describe('roku-tv', () => {
   it('sem Roku na conversa, não mexe (portal pode ser de outro aparelho)', () => {
     const portal = 'Acessa pelo navegador: http://slim.webplayer.top';
     expect(enforceRokuTvReply('no computador?', '', portal)).toBe(portal);
+  });
+
+  it('tutorial MSX sempre que baixar o Media Station X', () => {
+    expect(shouldSendMsxTutorial('baixei o media station x')).toBe(true);
+    expect(shouldSendMsxTutorial('media station x', 'qual você baixou?')).toBe(true);
+    expect(shouldSendMsxTutorial('instalei o msx')).toBe(true);
+    expect(shouldSendMsxTutorial('baixei esse', 'procura por Media Station X')).toBe(true);
+  });
+
+  it('não força tutorial sem MSX ou com ambiguidade Zuxo/MSX', () => {
+    expect(shouldSendMsxTutorial('baixei o zuxo player')).toBe(false);
+    expect(shouldSendMsxTutorial('baixei esse', 'Zuxo Player ou Media Station X, qual baixou?')).toBe(false);
+    expect(shouldSendMsxTutorial('minha tv é roku')).toBe(false);
+  });
+
+  it('não reenvia tutorial já enviado, salvo se pedir de novo', () => {
+    const hist = 'digite msx-view.com e clique Yes';
+    expect(shouldSendMsxTutorial('baixei o media station x', hist)).toBe(false);
+    expect(shouldSendMsxTutorial('me manda o tutorial do media station x de novo', hist)).toBe(true);
   });
 });

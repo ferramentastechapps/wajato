@@ -54,3 +54,50 @@ export function enforceRokuTvReply(
   if (!isBadRokuReply(aiReply)) return aiReply;
   return ROKU_TV_FALLBACK_REPLY;
 }
+
+/**
+ * Cliente baixou/escolheu o Media Station X? (28/12/2026)
+ *
+ * O tutorial MSX só saía se a IA emitisse a tag SEND_MSX_TUTORIAL ou se o
+ * teste fosse criado como msx — ou seja, NÃO era garantido. Esta trava
+ * determinística força o envio do pacote tutorial (texto+ícone+vídeo do
+ * painel) sempre que o cliente confirma que baixou o Media Station X,
+ * em qualquer aparelho (Roku, Samsung etc.).
+ */
+export function shouldSendMsxTutorial(
+  clientText: string,
+  historyPrompt = ''
+): boolean {
+  const client = normalize(clientText);
+  const history = normalize(historyPrompt);
+  const mentionsMsx = /media\s*station|\bmsx\b/;
+  const clientMsx = mentionsMsx.test(client);
+  const historyMsx = mentionsMsx.test(history);
+  if (!clientMsx && !historyMsx) return false;
+
+  // Tutorial já enviado nesta conversa: não reenvia, salvo se pedir de novo.
+  const tutorialAlreadySent = /msx-view\.com/.test(history);
+  const asksTutorialAgain =
+    /(tutorial|configur|como (faz|faco|configura|instala)|passo a passo|me (manda|passa|ensina))/.test(
+      client
+    );
+  if (tutorialAlreadySent && !asksTutorialAgain) return false;
+  if (asksTutorialAgain && (clientMsx || historyMsx)) return true;
+
+  const downloaded =
+    /(baixei|instalei|baixado|instalado|ja tenho|tenho ele|pronto|foi esse|esse ai|esse mesmo)/.test(
+      client
+    );
+  // Cliente nomeia o MSX como resposta (ex.: "media station x", "baixei o media station")
+  if (clientMsx && (downloaded || client.trim().split(/\s+/).length <= 5)) {
+    return true;
+  }
+  // "baixei esse" só vale se o histórico só ofereceu MSX (sem Zuxo junto,
+  // senão é ambíguo qual dos dois ele baixou).
+  if (downloaded && historyMsx && !/zuxo/.test(history)) return true;
+  return false;
+}
+
+export function buildMsxTutorialHint(): string {
+  return `\n[MEDIA STATION X - TUTORIAL AUTOMÁTICO]:\nO cliente baixou/escolheu o Media Station X e o tutorial completo de configuração (texto, ícone e vídeo cadastrados no painel) será enviado AUTOMATICAMENTE nesta resposta, sem depender de você. Responda curto confirmando e dizendo que segue o passo a passo; NÃO repita as etapas de configuração no seu texto e NÃO mande portal/link de navegador. Se ele já baixou, siga o roteiro normal do teste grátis.\n`;
+}
