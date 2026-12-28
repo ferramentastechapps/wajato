@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import GlobalSearch from './GlobalSearch';
 import Header from './Header';
 import MobileBottomNav from './MobileBottomNav';
 import Sidebar from './Sidebar';
@@ -209,6 +210,7 @@ export default function AppLayout({
       </div>
 
       <MobileBottomNav />
+      <GlobalSearch />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>
   );
