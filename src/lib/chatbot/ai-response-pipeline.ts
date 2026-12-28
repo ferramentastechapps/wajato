@@ -44,6 +44,11 @@ import { sendSystemAlert } from '../system-alert';
 import { replaceCheckoutLinks } from './checkout-link';
 import { isPhoneChatbotPaused } from '../chatbot-pause';
 import { isPositiveReactionOrEmoji } from './reactions';
+import {
+  buildTemplateNegativeHint,
+  enforceTemplateNegativeReply,
+  isTemplateNegativeReply,
+} from './template-negative-reply';
 import { normalizeZuxoBrandText } from './zuxo-branding';
 import {
   sanitizeAiUrls,
@@ -518,6 +523,7 @@ ${msxReferenceSection}
 ${companyKnowledgeSection}
 ${memoryPromptSection}
 ${reactionHint}
+${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : ''}
 ${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
@@ -632,9 +638,13 @@ export async function runChatbotAiResponse(params: {
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;
-  const cleanResponse = sanitizeAiUrls(
-    normalizeZuxoBrandText(
-      await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+  const cleanResponse = enforceTemplateNegativeReply(
+    text,
+    historyPrompt,
+    sanitizeAiUrls(
+      normalizeZuxoBrandText(
+        await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+      )
     )
   );
   const actionOutcome = await runSigmaActionFromMatches(
