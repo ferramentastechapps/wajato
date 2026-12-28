@@ -45,7 +45,7 @@ function parseRecommendations(raw: unknown): string[] {
   return raw.filter((item): item is string => typeof item === 'string');
 }
 
-function collapseBurstDuplicates<
+export function collapseBurstDuplicates<
   T extends {
     instanceName: string;
     disconnectedAt: Date;

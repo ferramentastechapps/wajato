@@ -12,8 +12,12 @@ const HEALTH_EVENTS_KEY = (instanceName: string) =>
   `chip:${instanceName}:health_events`;
 const DISCONNECT_ALERT_COOLDOWN_KEY = (instanceName: string) =>
   `chip:${instanceName}:disconnect_alert_cooldown`;
+const PRE_DISCONNECT_ALERT_COOLDOWN_KEY = (instanceName: string) =>
+  `chip:${instanceName}:pre_disconnect_alert_cooldown`;
 const DAILY_LIMIT_PAUSE_TTL_SECONDS = 25 * 60 * 60;
 const DISCONNECT_ALERT_COOLDOWN_SECONDS = 30 * 60;
+const PRE_DISCONNECT_HIGH_COOLDOWN_SECONDS = 4 * 60 * 60;
+const PRE_DISCONNECT_CRITICAL_COOLDOWN_SECONDS = 2 * 60 * 60;
 
 function getDateBRT(now: Date = new Date()): string {
   return new Date(now.getTime() - 3 * 60 * 60 * 1000)
@@ -247,6 +251,51 @@ export async function clearChipDisconnectAlertCooldown(
     await redisConnection.del(DISCONNECT_ALERT_COOLDOWN_KEY(instanceName));
   } catch (err: unknown) {
     logger.warn('[ChipTelemetry] Falha ao limpar cooldown de alerta:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+export async function claimPreDisconnectAlertCooldown(
+  instanceName: string,
+  level: 'HIGH' | 'CRITICAL'
+): Promise<boolean> {
+  if (
+    !instanceName ||
+    typeof redisConnection?.get !== 'function' ||
+    typeof redisConnection?.set !== 'function'
+  ) {
+    return true;
+  }
+  const key = PRE_DISCONNECT_ALERT_COOLDOWN_KEY(instanceName);
+  const ttlSeconds =
+    level === 'CRITICAL'
+      ? PRE_DISCONNECT_CRITICAL_COOLDOWN_SECONDS
+      : PRE_DISCONNECT_HIGH_COOLDOWN_SECONDS;
+  try {
+    const previous = await redisConnection.get(key);
+    if (previous === 'CRITICAL') return false;
+    if (previous === 'HIGH' && level === 'HIGH') return false;
+    await redisConnection.set(key, level, 'EX', ttlSeconds);
+    return true;
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao registrar cooldown pré-desconexão:', {
+      instanceName,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return true;
+  }
+}
+
+export async function clearPreDisconnectAlertCooldown(
+  instanceName: string
+): Promise<void> {
+  if (!instanceName || typeof redisConnection?.del !== 'function') return;
+  try {
+    await redisConnection.del(PRE_DISCONNECT_ALERT_COOLDOWN_KEY(instanceName));
+  } catch (err: unknown) {
+    logger.warn('[ChipTelemetry] Falha ao limpar cooldown pré-desconexão:', {
       instanceName,
       error: err instanceof Error ? err.message : String(err),
     });

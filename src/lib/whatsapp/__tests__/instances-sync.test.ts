@@ -220,4 +220,36 @@ describe('syncAndEnrichInstance avatar sync', () => {
       data: { warmupStage: 'EXPANSION' },
     });
   });
+
+  it('retorna inheritPreviousDayLimits como true por padrão e preserva false quando desativado', async () => {
+    mocks.fetchUserAvatar.mockResolvedValue(
+      'https://pps.whatsapp.net/alanjota.jpg'
+    );
+    const apiPayload = [
+      {
+        name: 'alanjota',
+        connectionStatus: 'open',
+        ownerJid: '5516982099178:13@s.whatsapp.net',
+        profileName: 'alanjota',
+        profilePicUrl: 'https://pps.whatsapp.net/alanjota.jpg',
+      },
+    ];
+
+    const withDefault = await syncAndEnrichInstance(
+      makeDbInstance({
+        profilePicUrl: 'https://pps.whatsapp.net/alanjota.jpg',
+      }),
+      apiPayload
+    );
+    const explicitlyDisabled = await syncAndEnrichInstance(
+      makeDbInstance({
+        profilePicUrl: 'https://pps.whatsapp.net/alanjota.jpg',
+        inheritPreviousDayLimits: false,
+      }),
+      apiPayload
+    );
+
+    expect(withDefault.inheritPreviousDayLimits).toBe(true);
+    expect(explicitlyDisabled.inheritPreviousDayLimits).toBe(false);
+  });
 });

@@ -221,6 +221,13 @@ export async function reportChipFailure(
           ? 'TRANSIENT'
           : 'SEND_ERROR',
     });
+    if (!shouldDisconnect && instance.status === 'CONNECTED') {
+      import('./chip-pre-disconnect-alert')
+        .then(({ checkChipPreDisconnectionRisk }) =>
+          checkChipPreDisconnectionRisk(instanceName)
+        )
+        .catch(() => {});
+    }
   } catch (error: unknown) {
     logger.error(
       '[ChipRouter] Erro ao reportar falha do chip:',

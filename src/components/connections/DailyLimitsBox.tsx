@@ -54,7 +54,7 @@ export function DailyLimitsBox({
 }) {
   const defaultCampaignLimit = inst.campaignDailyLimit ?? MAX_DAILY;
   const defaultWarmupLimit = inst.warmupDailyLimit ?? 100;
-  const defaultInheritPrevDay = Boolean(inst.inheritPreviousDayLimits);
+  const defaultInheritPrevDay = inst.inheritPreviousDayLimits ?? true;
 
   const [campaignLimit, setCampaignLimit] = useState<number | undefined>(
     undefined

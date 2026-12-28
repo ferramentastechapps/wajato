@@ -13,8 +13,8 @@ import {
   healStuckWarmupCampaigns,
   scheduleDailyUtcTask,
   syncWhatsAppInstancesWithEvolution,
-  monitorUnhealthyChips,
 } from './scheduler-healers';
+import { monitorPreDisconnectionRisks } from '../lib/chip-pre-disconnect-alert';
 import { startTrialExpiryAlertsLoop } from './trial-expiry-alerts';
 
 logger.info('Worker de agendamento de campanhas (Scheduler) iniciado.');
@@ -119,17 +119,17 @@ syncWhatsAppInstancesWithEvolution().catch((err) =>
 );
 setInterval(syncWhatsAppInstancesWithEvolution, 60_000);
 
-// Monitora chips com saúde crítica a cada 30 minutos
-monitorUnhealthyChips().catch((err) =>
-  logger.error('[Scheduler] Erro no monitoramento inicial de chips:', err)
+// Monitora padrões pré-desconexão e avisa no WhatsApp antes do chip cair (a cada 5 minutos)
+monitorPreDisconnectionRisks().catch((err) =>
+  logger.error('[Scheduler] Erro no monitoramento pré-desconexão inicial:', err)
 );
 setInterval(
   () => {
-    monitorUnhealthyChips().catch((err) =>
-      logger.error('[Scheduler] Erro no monitoramento de chips:', err)
+    monitorPreDisconnectionRisks().catch((err) =>
+      logger.error('[Scheduler] Erro no monitoramento pré-desconexão:', err)
     );
   },
-  30 * 60 * 1000
+  5 * 60 * 1000
 );
 
 runProxySelfHealer().catch((err) =>

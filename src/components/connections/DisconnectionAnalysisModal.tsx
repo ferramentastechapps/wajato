@@ -6,12 +6,15 @@ import type {
   DisconnectionAnalysisItem,
   DisconnectionSummaryStats,
 } from '@/lib/repositories/disconnection-analysis-repository';
+import type { ChipPreDisconnectionAssessment } from '@/lib/chip-disconnection-predictor';
 import { DisconnectionAnalysisRow } from './DisconnectionAnalysisRow';
+import { PreDisconnectionRiskPanel } from './PreDisconnectionRiskPanel';
 
 interface ApiResponse {
   analyses: DisconnectionAnalysisItem[];
   summary: DisconnectionSummaryStats;
   availableChips: string[];
+  predictiveRisks?: ChipPreDisconnectionAssessment[];
 }
 
 function SummaryCards({ summary }: { summary: DisconnectionSummaryStats }) {
@@ -300,6 +303,7 @@ export function DisconnectionAnalysisModal({
           </div>
 
           {data && <SummaryCards summary={data.summary} />}
+          {data && <PreDisconnectionRiskPanel risks={data.predictiveRisks} />}
           <ModalContentList loading={loading} error={error} data={data} />
         </div>
       </div>
