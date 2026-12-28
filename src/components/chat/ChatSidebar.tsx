@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useMemo } from 'react';
-import { MessageSquare } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, MessageSquare } from 'lucide-react';
+import { CHAT_LIST_PAGE_SIZE, paginateChats } from './chat-pagination';
 import { ChatListSkeleton } from './ChatPrimitives';
 import { ChatSidebarHeader, type ChatFilter } from './ChatSidebarHeader';
 import { ChatSidebarItem } from './ChatSidebarItem';
@@ -69,6 +70,12 @@ export function ChatSidebar({
     return list;
   }, [chats, search, filter]);
 
+  const [visibleCount, setVisibleCount] = useState(CHAT_LIST_PAGE_SIZE);
+  useEffect(() => {
+    setVisibleCount(CHAT_LIST_PAGE_SIZE);
+  }, [filter, search, selInstance]);
+  const page = paginateChats(filtered, visibleCount);
+
   const unreadCount = chats.filter((c) => (c.unreadCount || 0) > 0).length;
   const repliedCount = chats.filter((c) => c.hasReplied).length;
 
@@ -123,21 +130,60 @@ export function ChatSidebar({
             Nenhuma conversa encontrada neste filtro.
           </div>
         ) : (
-          filtered.map((chat) => {
-            const sel =
-              selChat?.id === chat.id &&
-              (selInstance !== 'all' ||
-                selChat?.instanceName === chat.instanceName);
-            return (
-              <ChatSidebarItem
-                key={`${chat.instanceName || selInstance}:${chat.id}`}
-                chat={chat}
-                selected={sel}
-                selInstance={selInstance}
-                onSelect={onOpenChat}
-              />
-            );
-          })
+          <>
+            {page.visible.map((chat) => {
+              const sel =
+                selChat?.id === chat.id &&
+                (selInstance !== 'all' ||
+                  selChat?.instanceName === chat.instanceName);
+              return (
+                <ChatSidebarItem
+                  key={`${chat.instanceName || selInstance}:${chat.id}`}
+                  chat={chat}
+                  selected={sel}
+                  selInstance={selInstance}
+                  onSelect={onOpenChat}
+                />
+              );
+            })}
+            {page.hasMore && (
+              <div style={{ padding: '0.9rem 1rem 1.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(page.nextCount)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    padding: '0.8rem 1rem',
+                    borderRadius: '999px',
+                    border: '1px solid rgba(255,255,255,0.14)',
+                    background: 'rgba(255,255,255,0.06)',
+                    color: '#fff',
+                    fontSize: '0.9rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Mostrar mais
+                  <ChevronDown size={18} />
+                </button>
+                <div
+                  style={{
+                    textAlign: 'center',
+                    marginTop: '0.55rem',
+                    color: 'rgba(255,255,255,0.45)',
+                    fontSize: '0.75rem',
+                  }}
+                >
+                  Mostrando {page.visible.length} de {filtered.length} ·{' '}
+                  {page.remaining} restantes
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
