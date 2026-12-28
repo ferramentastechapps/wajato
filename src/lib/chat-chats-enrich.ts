@@ -26,11 +26,18 @@ function mergeChatEntry(
   if (!existing.instanceName && incoming.instanceName) {
     existing.instanceName = incoming.instanceName;
   }
-  const existingTs = existing.conversationTimestamp || 0;
-  const currentTs = incoming.conversationTimestamp || 0;
+  const existingTs = Number.isFinite(existing.conversationTimestamp)
+    ? (existing.conversationTimestamp as number)
+    : 0;
+  const currentTs = Number.isFinite(incoming.conversationTimestamp)
+    ? (incoming.conversationTimestamp as number)
+    : 0;
   if (currentTs > existingTs) {
     existing.conversationTimestamp = currentTs;
     existing.lastMessage = incoming.lastMessage;
+    if (incoming.instanceName) existing.instanceName = incoming.instanceName;
+    if (incoming.name && !incoming.name.startsWith('+'))
+      existing.name = incoming.name;
   }
   if (incoming.hasInboundMessage) {
     existing.hasInboundMessage = true;
@@ -42,7 +49,9 @@ export function deduplicateNormalizedChats(
 ): NormalizedChatItem[] {
   const map = new Map<string, NormalizedChatItem>();
   for (const chat of items) {
-    const key = chat.phoneNumber || chat.id;
+    // Multichip: o mesmo cliente em dois chips são duas conversas.
+    // Mesclar só Evolution+local do MESMO chip, nunca entre chips.
+    const key = `${chat.instanceName || ''}|${chat.phoneNumber || chat.id}`;
     const existing = map.get(key);
     if (!existing) {
       map.set(key, { ...chat });
@@ -199,7 +208,8 @@ export async function enrichAndSortChats(
     };
   });
 
+  const ts = (v?: number) => (Number.isFinite(v) ? (v as number) : 0);
   return finalChats.sort(
-    (a, b) => (b.conversationTimestamp || 0) - (a.conversationTimestamp || 0)
+    (a, b) => ts(b.conversationTimestamp) - ts(a.conversationTimestamp)
   );
 }

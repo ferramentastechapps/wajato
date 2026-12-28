@@ -136,10 +136,13 @@ export async function getLocalChatSummaries(
 ): Promise<LocalChatSummary[]> {
   if (instanceNames.length === 0) return [];
 
+  // Sem corte por nº de mensagens: campanha dispara milhares e o corte
+  // de 2000 empurrava conversas respondidas pra fora da lista.
+  // distinct traz a última mensagem de cada conversa.
   const rows = await prisma.chatMessage.findMany({
     where: { instanceName: { in: instanceNames } },
-    orderBy: { timestamp: 'desc' },
-    take: 2000,
+    orderBy: [{ instanceName: 'asc' }, { remoteJid: 'asc' }, { timestamp: 'desc' }],
+    distinct: ['instanceName', 'remoteJid'],
   });
 
   const byChat = new Map<string, LocalChatSummary>();

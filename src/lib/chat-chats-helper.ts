@@ -15,7 +15,7 @@ export interface LastMessageShape {
     reactionMessage?: { text?: string };
   };
   text?: string;
-  messageTimestamp?: number | string;
+  messageTimestamp?: number | string | { low?: number; high?: number };
 }
 
 export type ChatWithInstance = EvolutionChatSummary & {
@@ -109,12 +109,29 @@ function extractLastMessageText(lastMsg: LastMessageShape | undefined): string {
   );
 }
 
+export function normalizeChatTimestamp(value: unknown): number | undefined {
+  let n: number;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string') n = Number(value);
+  else if (value && typeof value === 'object') {
+    const v = value as { low?: number; high?: number; toNumber?: () => number };
+    if (typeof v.toNumber === 'function') n = v.toNumber();
+    else if (typeof v.low === 'number')
+      n = v.low + (v.high || 0) * 4294967296;
+    else return undefined;
+  } else return undefined;
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  // Evolution/Baileys pode mandar ms; o resto do sistema usa segundos.
+  return n > 1e11 ? Math.floor(n / 1000) : Math.floor(n);
+}
+
 function extractTimestamp(chat: ChatWithInstance, lastMsg?: LastMessageShape) {
-  if (lastMsg?.messageTimestamp) return Number(lastMsg.messageTimestamp);
-  if (chat.updatedAt) {
-    return Math.floor(new Date(chat.updatedAt).getTime() / 1000);
-  }
-  return undefined;
+  return (
+    normalizeChatTimestamp(lastMsg?.messageTimestamp) ??
+    normalizeChatTimestamp(
+      chat.updatedAt ? new Date(chat.updatedAt).getTime() : undefined
+    )
+  );
 }
 
 function resolveLidPhone(
