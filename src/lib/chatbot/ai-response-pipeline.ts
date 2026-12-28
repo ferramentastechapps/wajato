@@ -54,6 +54,7 @@ import {
   buildRokuTvHint,
   enforceRokuTvReply,
   mentionsRokuTv,
+  shouldForceMsxTrial,
   shouldSendMsxTutorial,
 } from './roku-tv';
 import { normalizeZuxoBrandText } from './zuxo-branding';
@@ -673,6 +674,29 @@ export async function runChatbotAiResponse(params: {
       instanceName,
     }
   );
+  // Trava: baixou Media Station X = tutorial + teste grátis com dados
+  // reais logo em seguida, mesmo se a IA não emitiu CREATE_TRIAL
+  // (senão o tutorial pede usuário/senha e nada vai depois).
+  if (
+    !actionOutcome.trialData &&
+    shouldForceMsxTrial(text, historyPrompt)
+  ) {
+    const forced = await createTrialForLead(
+      phone,
+      'msx',
+      config.trialPanelConfig,
+      { instanceName }
+    );
+    if (forced.success && forced.data) {
+      actionOutcome.text = forced.message;
+      actionOutcome.trialData = forced.data;
+    } else if (forced.data?.alreadyExists) {
+      actionOutcome.text =
+        'Seu teste grátis neste aplicativo já foi gerado antes 😊 Usa o *usuário* e a *senha* que já te enviei por aqui. Se não achar, me fala que eu te ajudo.';
+    } else if (!actionOutcome.text) {
+      actionOutcome.text = forced.message;
+    }
+  }
   const actionResult = actionOutcome.text;
   const hasTrialCopyCard =
     extractTrialCopyButtonsFromData(actionOutcome.trialData).length > 0 &&

@@ -4,6 +4,7 @@ import {
   enforceRokuTvReply,
   isBadRokuReply,
   mentionsRokuTv,
+  shouldForceMsxTrial,
   shouldSendMsxTutorial,
   ROKU_TV_FALLBACK_REPLY,
 } from '../roku-tv';
@@ -54,6 +55,20 @@ describe('roku-tv', () => {
     expect(shouldSendMsxTutorial('baixei o zuxo player')).toBe(false);
     expect(shouldSendMsxTutorial('baixei esse', 'Zuxo Player ou Media Station X, qual baixou?')).toBe(false);
     expect(shouldSendMsxTutorial('minha tv é roku')).toBe(false);
+  });
+
+  it('baixou MSX força gerar teste grátis junto do tutorial', () => {
+    expect(shouldForceMsxTrial('baixei o media station x')).toBe(true);
+    expect(shouldForceMsxTrial('media station x', 'qual você baixou?')).toBe(true);
+    expect(shouldForceMsxTrial('baixei o zuxo player')).toBe(false);
+    expect(shouldForceMsxTrial('minha tv é roku')).toBe(false);
+  });
+
+  it('pedir tutorial de novo não gera teste novo', () => {
+    const hist = 'digite msx-view.com e clique Yes';
+    expect(
+      shouldForceMsxTrial('me manda o tutorial do media station x de novo', hist)
+    ).toBe(false);
   });
 
   it('não reenvia tutorial já enviado, salvo se pedir de novo', () => {

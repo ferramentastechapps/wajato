@@ -98,6 +98,30 @@ export function shouldSendMsxTutorial(
   return false;
 }
 
+/**
+ * Tutorial MSX vai junto com o teste grátis (caso Ricardinho, 28/12/2026):
+ * o tutorial pedia usuário/senha, mas se a IA não emitia CREATE_TRIAL
+ * nenhum dado ia depois e o placeholder ficava estranho. Cliente que
+ * baixou/escolheu o Media Station X = gerar o teste MSX na mesma
+ * resposta e mandar os dados reais logo em seguida, sem depender da IA.
+ * Pedir o tutorial de novo (já enviado) não gera teste novo.
+ */
+export function shouldForceMsxTrial(
+  clientText: string,
+  historyPrompt = ''
+): boolean {
+  if (!shouldSendMsxTutorial(clientText, historyPrompt)) return false;
+  const client = normalize(clientText);
+  const history = normalize(historyPrompt);
+  if (/msx-view\.com/.test(history)) return false;
+  const downloaded =
+    /(baixei|instalei|baixado|instalado|ja tenho|tenho ele|pronto|foi esse|esse ai|esse mesmo)/.test(
+      client
+    );
+  const clientMsx = /media\s*station|\bmsx\b/.test(client);
+  return downloaded || (clientMsx && client.trim().split(/\s+/).length <= 5);
+}
+
 export function buildMsxTutorialHint(): string {
-  return `\n[MEDIA STATION X - TUTORIAL AUTOMÁTICO]:\nO cliente baixou/escolheu o Media Station X e o tutorial completo de configuração (texto, ícone e vídeo cadastrados no painel) será enviado AUTOMATICAMENTE nesta resposta, sem depender de você. Responda curto confirmando e dizendo que segue o passo a passo; NÃO repita as etapas de configuração no seu texto e NÃO mande portal/link de navegador. Se ele já baixou, siga o roteiro normal do teste grátis.\n`;
+  return `\n[MEDIA STATION X - TUTORIAL AUTOMÁTICO]:\nO cliente baixou/escolheu o Media Station X e o tutorial completo de configuração (texto, ícone e vídeo cadastrados no painel) será enviado AUTOMATICAMENTE nesta resposta, sem depender de você. Responda curto confirmando e dizendo que segue o passo a passo; NÃO repita as etapas de configuração no seu texto e NÃO mande portal/link de navegador. O teste grátis do Media Station X também é gerado AUTOMATICAMENTE e os dados reais (usuário/senha) vão logo depois do tutorial — não escreva placeholder de usuário/senha nem prometa enviar depois.\n`;
 }

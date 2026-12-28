@@ -1,6 +1,7 @@
 import { evolutionApi, type WhatsAppInteractiveButton } from './evolution';
 import { parseAgentMedia, type AgentMedia } from './agent-media';
 import { logger } from './logger';
+import { sanitizeMsxTutorialText } from './msx-tutorial-text';
 
 export interface TrialCopyCredentials {
   serverCode?: string | null;
@@ -150,12 +151,13 @@ export async function sendMsxAssetBundle(params: {
 
   const result: SentMsxBundleResult = { tutorialText: null };
   if (media.msxTutorialText) {
+    const tutorialText = sanitizeMsxTutorialText(media.msxTutorialText);
     result.textMessageSent = await evolutionApi.sendTextMessage(
       params.instanceName,
       params.target,
-      media.msxTutorialText
+      tutorialText
     );
-    result.tutorialText = media.msxTutorialText;
+    result.tutorialText = tutorialText;
   }
   if (media.msxIconUrl) {
     await pauseBetweenMessages(800);
