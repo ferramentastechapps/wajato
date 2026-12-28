@@ -49,6 +49,11 @@ import {
   enforceTemplateNegativeReply,
   isTemplateNegativeReply,
 } from './template-negative-reply';
+import {
+  buildRokuTvHint,
+  enforceRokuTvReply,
+  mentionsRokuTv,
+} from './roku-tv';
 import { normalizeZuxoBrandText } from './zuxo-branding';
 import {
   sanitizeAiUrls,
@@ -524,6 +529,7 @@ ${companyKnowledgeSection}
 ${memoryPromptSection}
 ${reactionHint}
 ${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : ''}
+${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
 ${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
@@ -638,12 +644,16 @@ export async function runChatbotAiResponse(params: {
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;
-  const cleanResponse = enforceTemplateNegativeReply(
+  const cleanResponse = enforceRokuTvReply(
     text,
     historyPrompt,
-    sanitizeAiUrls(
-      normalizeZuxoBrandText(
-        await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+    enforceTemplateNegativeReply(
+      text,
+      historyPrompt,
+      sanitizeAiUrls(
+        normalizeZuxoBrandText(
+          await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+        )
       )
     )
   );
