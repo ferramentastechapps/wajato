@@ -41,7 +41,15 @@ import {
 } from './company-and-rules';
 import { buildChatHistoryPrompt } from './history-prompt';
 import { sendSystemAlert } from '../system-alert';
-import { replaceCheckoutLinks } from './checkout-link';
+import {
+  findConversationCheckoutLink,
+  replaceCheckoutLinks,
+} from './checkout-link';
+import {
+  buildSubscriptionLinkHint,
+  enforceSubscriptionLinkReply,
+  wantsToSubscribe,
+} from './subscription-link';
 import { isPhoneChatbotPaused } from '../chatbot-pause';
 import { isPositiveReactionOrEmoji } from './reactions';
 import {
@@ -74,17 +82,22 @@ import {
 import { syncTrialDownloadFollowupAfterAiReply } from '../template-followup-intent';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
-async function fixCheckoutLinksForPhone(
-  phone: string,
-  text: string
-): Promise<string> {
-  if (!/painelplus\.site\/#\/checkout\//i.test(text)) return text;
+async function findPayUrlForPhone(phone: string): Promise<string | null> {
   const sub = await prisma.subscription.findFirst({
     where: { phone: phone.replace(/\D/g, ''), payUrl: { not: null } },
     orderBy: { createdAt: 'desc' },
     select: { payUrl: true },
   });
-  return sub?.payUrl ? replaceCheckoutLinks(text, sub.payUrl) : text;
+  return sub?.payUrl || null;
+}
+
+async function fixCheckoutLinksForPhone(
+  phone: string,
+  text: string
+): Promise<string> {
+  if (!/painelplus\.site\/#\/checkout\//i.test(text)) return text;
+  const payUrl = await findPayUrlForPhone(phone);
+  return payUrl ? replaceCheckoutLinks(text, payUrl) : text;
 }
 
 const HUMAN_EMULATION_RULES = `
@@ -102,6 +115,7 @@ const HUMAN_EMULATION_RULES = `
    IMPORTANTE: para comprovante de pagamento válido enviado pelo cliente, NÃO use HUMAN_HANDOFF — use [[SIGMA_ACTION:CONFIRM_PAYMENT:...]] conforme a regra de comprovantes.
 6. Links de pagamento/renovação: copie EXATAMENTE como apareceram antes na conversa, sem acrescentar nada.
 7. Ao enviar qualquer link ou site (URL com http:// ou https://), NUNCA coloque ponto final, vírgula ou outra pontuação colada logo depois do link. Deixe o link em sua própria linha ou termine a frase antes dele.
+8. Cliente quer ASSINAR ou RENOVAR: mande o LINK de assinatura direto na resposta, pra ele escolher o plano e pagar. NUNCA chame atendente/equipe/dono por causa de assinatura e nunca use HUMAN_HANDOFF pra isso.
 `;
 
 interface OpenAiCompatPayload {
@@ -540,6 +554,7 @@ ${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : '
 ${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
 ${shouldSendMsxTutorial(text, historyPrompt) ? buildMsxTutorialHint() : ''}
 ${asksAdultUnlock(text, historyPrompt) ? buildAdultUnlockHint() : ''}
+${wantsToSubscribe(text, historyPrompt) ? buildSubscriptionLinkHint() : ''}
 ${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
@@ -653,8 +668,24 @@ export async function runChatbotAiResponse(params: {
   }
 
   const parsed = parseAiReplyAndActions(aiResponse);
-  const actions = parsed.actions;
-  const cleanResponse = enforceAdultUnlockReply(
+  // Trava: quer assinar = link direto; HUMAN_HANDOFF de assinatura não sai
+  // (caso Leu, 29/12: agente chamou atendente duas vezes, sem link).
+  const subscribeIntent = wantsToSubscribe(text, historyPrompt);
+  const actions = subscribeIntent
+    ? parsed.actions.filter(
+        (a) => a[1].toUpperCase() !== 'HUMAN_HANDOFF'
+      )
+    : parsed.actions;
+  const subscriptionPayUrl = subscribeIntent
+    ? (await findPayUrlForPhone(phone)) ||
+      (await findConversationCheckoutLink(phone, historyPrompt)) ||
+      // Sem checkout salvo (ex.: ainda não gerou teste): site com os planos.
+      'https://cineon.ftech-apps.com.br'
+    : null;
+  const cleanResponse = enforceSubscriptionLinkReply(
+    text,
+    historyPrompt,
+    enforceAdultUnlockReply(
     text,
     historyPrompt,
     enforceRokuTvReply(
@@ -669,7 +700,8 @@ export async function runChatbotAiResponse(params: {
         )
       )
     )
-    )
+    ),
+    subscriptionPayUrl
   );
   const actionOutcome = await runSigmaActionFromMatches(
     actions,
