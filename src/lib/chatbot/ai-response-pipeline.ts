@@ -59,6 +59,11 @@ import {
 } from './roku-tv';
 import { normalizeZuxoBrandText } from './zuxo-branding';
 import {
+  asksAdultUnlock,
+  buildAdultUnlockHint,
+  enforceAdultUnlockReply,
+} from './adult-content';
+import {
   sanitizeAiUrls,
   stripAiControlAndReasoningTags,
 } from './ai-output-sanitizer';
@@ -534,6 +539,7 @@ ${reactionHint}
 ${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : ''}
 ${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
 ${shouldSendMsxTutorial(text, historyPrompt) ? buildMsxTutorialHint() : ''}
+${asksAdultUnlock(text, historyPrompt) ? buildAdultUnlockHint() : ''}
 ${mediaHint}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
@@ -648,7 +654,10 @@ export async function runChatbotAiResponse(params: {
 
   const parsed = parseAiReplyAndActions(aiResponse);
   const actions = parsed.actions;
-  const cleanResponse = enforceRokuTvReply(
+  const cleanResponse = enforceAdultUnlockReply(
+    text,
+    historyPrompt,
+    enforceRokuTvReply(
     text,
     historyPrompt,
     enforceTemplateNegativeReply(
@@ -659,6 +668,7 @@ export async function runChatbotAiResponse(params: {
           await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
         )
       )
+    )
     )
   );
   const actionOutcome = await runSigmaActionFromMatches(
