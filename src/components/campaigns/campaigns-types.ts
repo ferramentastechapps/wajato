@@ -9,6 +9,10 @@ export interface CampaignItem {
   startHour?: number;
   endHour?: number;
   allowedDays?: number[];
+  saturdayStartHour?: number | null;
+  saturdayEndHour?: number | null;
+  sundayStartHour?: number | null;
+  sundayEndHour?: number | null;
   instanceMode?: string;
   instanceNames?: string[];
   messageVariants?: string[];
@@ -157,3 +161,18 @@ export function estimateCampaignDuration(
   };
   return { min: fmt(totalSec * 0.9), max: fmt(totalSec * 1.1) };
 }
+
+/** Horário próprio de sábado/domingo; nulo = usa o horário normal. */
+export interface WeekendHours {
+  saturdayStartHour: number | null;
+  saturdayEndHour: number | null;
+  sundayStartHour: number | null;
+  sundayEndHour: number | null;
+}
+
+export const EMPTY_WEEKEND_HOURS: WeekendHours = {
+  saturdayStartHour: null,
+  saturdayEndHour: null,
+  sundayStartHour: null,
+  sundayEndHour: null,
+};

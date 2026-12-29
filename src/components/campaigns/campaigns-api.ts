@@ -4,6 +4,7 @@ import type {
   CampaignInstanceOption,
   CampaignSegmentOption,
   CampaignTemplateOption,
+  type WeekendHours,
 } from './campaigns-types';
 
 export interface CreateCampaignInput {
@@ -20,6 +21,7 @@ export interface CreateCampaignInput {
   startHour: number;
   endHour: number;
   allowedDays: number[];
+  weekendHours: WeekendHours;
   instanceMode: 'AUTO_MATURE' | 'SPECIFIC';
   selectedInstances: string[];
   isScheduled: boolean;
@@ -51,6 +53,21 @@ export function validateCreateCampaignInput(
     !(input.startHour === 0 && input.endHour === 23)
   ) {
     return 'Horário de início deve ser menor que o horário de término.';
+  }
+  const w = input.weekendHours;
+  if (
+    w.saturdayStartHour != null &&
+    w.saturdayEndHour != null &&
+    w.saturdayStartHour >= w.saturdayEndHour
+  ) {
+    return 'Horário de sábado: início deve ser menor que o término.';
+  }
+  if (
+    w.sundayStartHour != null &&
+    w.sundayEndHour != null &&
+    w.sundayStartHour >= w.sundayEndHour
+  ) {
+    return 'Horário de domingo: início deve ser menor que o término.';
   }
   if (input.allowedDays.length === 0) {
     return 'Selecione ao menos um dia da semana permitido.';
@@ -85,6 +102,10 @@ export async function createCampaignRequest(
       startHour: input.startHour,
       endHour: input.endHour,
       allowedDays: input.allowedDays,
+      saturdayStartHour: input.weekendHours.saturdayStartHour,
+      saturdayEndHour: input.weekendHours.saturdayEndHour,
+      sundayStartHour: input.weekendHours.sundayStartHour,
+      sundayEndHour: input.weekendHours.sundayEndHour,
       instanceMode: input.instanceMode,
       instanceNames:
         input.instanceMode === 'SPECIFIC' ? input.selectedInstances : [],

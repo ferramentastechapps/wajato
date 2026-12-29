@@ -3,6 +3,12 @@ import { queueMessage } from '../lib/queue';
 import { logger } from '../lib/logger';
 import { sendSystemAlert } from '../lib/system-alert';
 import { buildDispatchablePendingWhere } from '../lib/campaign-hook-query';
+import {
+  getCampaignWindowForDay,
+  isWithinCampaignWindow,
+  nextCampaignWindowStart,
+  type CampaignWindowFields,
+} from '../lib/campaign-schedule-window';
 
 /**
  * Gera número aleatório entre min e max (inclusivo).
@@ -99,68 +105,32 @@ export async function scheduleNextInCampaign(
   }
 }
 
-function computeNextAllowedWindowDate(
-  nowBRT: Date,
-  startHour: number,
-  endHour: number,
-  allowedDays: number[]
-): Date {
-  const nextAllowedDate = new Date(nowBRT);
-  if (nowBRT.getHours() >= endHour) {
-    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  } else if (nowBRT.getHours() < startHour) {
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  }
-
-  while (!allowedDays.includes(nextAllowedDate.getDay())) {
-    nextAllowedDate.setDate(nextAllowedDate.getDate() + 1);
-    nextAllowedDate.setHours(startHour, 0, 0, 0);
-  }
-  return nextAllowedDate;
-}
-
 /**
  * Verifica se está dentro da janela permitida (hora e dias em BRT); se estiver fora,
  * re-agenda o job no BullMQ e retorna `true`.
  */
 export async function rescheduleIfOutsideWindow(params: {
-  campaign: {
-    startHour?: number | null;
-    endHour?: number | null;
-    allowedDays?: number[] | null;
-  };
+  campaign: CampaignWindowFields;
   campaignId: string;
   messageLogId: string;
   contactId: string;
   phone: string;
 }): Promise<boolean> {
   const { campaign, campaignId, messageLogId, contactId, phone } = params;
-  const startHour = campaign.startHour ?? 8;
-  const endHour = campaign.endHour ?? 20;
-  const allowedDays = campaign.allowedDays?.length
-    ? campaign.allowedDays
-    : [1, 2, 3, 4, 5, 6];
 
   const nowBRT = new Date(
     new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })
   );
-  const currentHour = nowBRT.getHours();
 
-  if (
-    allowedDays.includes(nowBRT.getDay()) &&
-    currentHour >= startHour &&
-    currentHour < endHour
-  ) {
+  if (isWithinCampaignWindow(campaign, nowBRT)) {
     return false;
   }
 
-  const nextAllowedDate = computeNextAllowedWindowDate(
-    nowBRT,
-    startHour,
-    endHour,
-    allowedDays
+  const { startHour, endHour } = getCampaignWindowForDay(
+    campaign,
+    nowBRT.getDay()
   );
+  const nextAllowedDate = nextCampaignWindowStart(campaign, nowBRT);
   const delayMs = Math.max(
     60_000,
     nextAllowedDate.getTime() - nowBRT.getTime()

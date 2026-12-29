@@ -105,6 +105,10 @@ export interface CreateCampaignRecordInput {
   startHour?: number;
   endHour?: number;
   allowedDays?: number[];
+  saturdayStartHour?: number | null;
+  saturdayEndHour?: number | null;
+  sundayStartHour?: number | null;
+  sundayEndHour?: number | null;
   instanceMode?: string;
   instanceNames?: string[];
   scheduledAt?: string | null;
@@ -120,6 +124,10 @@ function buildCampaignScheduleDefaults(data: CreateCampaignRecordInput) {
     startHour: data.startHour ?? 8,
     endHour: data.endHour ?? 20,
     allowedDays: data.allowedDays || [1, 2, 3, 4, 5, 6],
+    saturdayStartHour: data.saturdayStartHour ?? null,
+    saturdayEndHour: data.saturdayEndHour ?? null,
+    sundayStartHour: data.sundayStartHour ?? null,
+    sundayEndHour: data.sundayEndHour ?? null,
     instanceMode: data.instanceMode || 'AUTO_MATURE',
     instanceNames: data.instanceNames || [],
     scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
@@ -205,6 +213,10 @@ export async function updateCampaignRecord(
     startHour?: number;
     endHour?: number;
     allowedDays?: number[];
+    saturdayStartHour?: number | null;
+    saturdayEndHour?: number | null;
+    sundayStartHour?: number | null;
+    sundayEndHour?: number | null;
     instanceMode?: string;
     instanceNames?: string[];
   }
@@ -224,6 +236,10 @@ export async function updateCampaignRecord(
       startHour: data.startHour,
       endHour: data.endHour,
       allowedDays: data.allowedDays,
+      saturdayStartHour: data.saturdayStartHour,
+      saturdayEndHour: data.saturdayEndHour,
+      sundayStartHour: data.sundayStartHour,
+      sundayEndHour: data.sundayEndHour,
       instanceMode: data.instanceMode,
       instanceNames: data.instanceNames || [],
       updatedAt: new Date(),

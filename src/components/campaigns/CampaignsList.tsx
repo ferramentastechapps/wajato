@@ -190,6 +190,12 @@ export function CampaignsList({
                   >
                     ⏰ {String(camp.startHour ?? 8).padStart(2, '0')}h–
                     {String(camp.endHour ?? 20).padStart(2, '0')}h
+                    {camp.saturdayStartHour != null &&
+                      camp.saturdayEndHour != null &&
+                      ` · Sáb ${String(camp.saturdayStartHour).padStart(2, '0')}h–${String(camp.saturdayEndHour).padStart(2, '0')}h`}
+                    {camp.sundayStartHour != null &&
+                      camp.sundayEndHour != null &&
+                      ` · Dom ${String(camp.sundayStartHour).padStart(2, '0')}h–${String(camp.sundayEndHour).padStart(2, '0')}h`}
                   </span>
                   <span
                     style={{

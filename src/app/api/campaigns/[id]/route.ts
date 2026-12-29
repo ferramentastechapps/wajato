@@ -21,6 +21,10 @@ interface PatchCampaignBody {
   startHour?: number;
   endHour?: number;
   allowedDays?: number[];
+  saturdayStartHour?: number | null;
+  saturdayEndHour?: number | null;
+  sundayStartHour?: number | null;
+  sundayEndHour?: number | null;
   instanceMode?: string;
   instanceNames?: string[];
 }

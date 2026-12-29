@@ -66,6 +66,10 @@ export const campaignSchema = z.object({
   startHour: z.coerce.number().int().min(0).max(23).default(8),
   endHour: z.coerce.number().int().min(0).max(23).default(20),
   allowedDays: z.array(z.coerce.number().int().min(0).max(6)).default([1, 2, 3, 4, 5, 6]),
+  saturdayStartHour: z.coerce.number().int().min(0).max(23).nullable().optional(),
+  saturdayEndHour: z.coerce.number().int().min(0).max(23).nullable().optional(),
+  sundayStartHour: z.coerce.number().int().min(0).max(23).nullable().optional(),
+  sundayEndHour: z.coerce.number().int().min(0).max(23).nullable().optional(),
   instanceMode: z.enum(['AUTO_MATURE', 'SPECIFIC']).default('AUTO_MATURE'),
   instanceNames: z.array(z.string().trim()).default([]),
   scheduledAt: z.preprocess((val) => val === '' || val === null ? null : val, z.string().datetime().nullable().optional()),
@@ -75,6 +79,12 @@ export const campaignSchema = z.object({
 }).refine(data => data.startHour < data.endHour || (data.startHour === 0 && data.endHour === 23), {
   message: "O horário de início deve ser anterior ao horário de término",
   path: ["startHour"]
+}).refine(data => (data.saturdayStartHour == null) === (data.saturdayEndHour == null) && (data.saturdayStartHour == null || data.saturdayStartHour < data.saturdayEndHour!), {
+  message: "Horário de sábado: início deve ser anterior ao término",
+  path: ["saturdayStartHour"]
+}).refine(data => (data.sundayStartHour == null) === (data.sundayEndHour == null) && (data.sundayStartHour == null || data.sundayStartHour < data.sundayEndHour!), {
+  message: "Horário de domingo: início deve ser anterior ao término",
+  path: ["sundayStartHour"]
 });
 
 // Schema para Empresas / Base de Conhecimento de IA

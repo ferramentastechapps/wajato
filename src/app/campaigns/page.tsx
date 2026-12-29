@@ -148,6 +148,8 @@ export default function CampaignsPage() {
         }}
         allowedDays={s.allowedDays}
         onAllowedDaysChange={s.setAllowedDays}
+        weekendHours={s.weekendHours}
+        onWeekendHoursChange={s.setWeekendHours}
         isScheduled={s.isScheduled}
         onIsScheduledChange={(checked) => {
           s.setIsScheduled(checked);

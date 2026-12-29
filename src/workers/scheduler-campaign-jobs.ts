@@ -10,6 +10,10 @@ import {
 } from '../lib/campaign-hook-query';
 import { findBlockedContactIds } from '../lib/campaign-contact-block';
 import { logger } from '../lib/logger';
+import {
+  isWithinCampaignWindow,
+  type CampaignWindowFields,
+} from '../lib/campaign-schedule-window';
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -144,25 +148,18 @@ export async function dispatchScheduledCampaigns(): Promise<void> {
   }
 }
 
-async function healSingleRunningCampaign(camp: {
-  id: string;
-  name: string;
-  allowedDays: number[];
-  startHour: number | null;
-  endHour: number | null;
-  template: HookTemplateFlags | null;
-}): Promise<void> {
+async function healSingleRunningCampaign(
+  camp: {
+    id: string;
+    name: string;
+    template: HookTemplateFlags | null;
+  } & CampaignWindowFields
+): Promise<void> {
   const nowBRT = new Date(
     new Date().toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' })
   );
-  const currentHour = nowBRT.getHours();
-  const isDayAllowed = (camp.allowedDays || [1, 2, 3, 4, 5, 6]).includes(
-    nowBRT.getDay()
-  );
-  const isHourAllowed =
-    currentHour >= (camp.startHour ?? 8) && currentHour < (camp.endHour ?? 20);
 
-  if (!isDayAllowed || !isHourAllowed) return;
+  if (!isWithinCampaignWindow(camp, nowBRT)) return;
 
   const nextPending = await prisma.messageLog.findFirst({
     where: buildDispatchablePendingWhere(camp.id, camp.template),

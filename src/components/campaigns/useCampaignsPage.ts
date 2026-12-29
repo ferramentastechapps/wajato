@@ -18,7 +18,9 @@ import {
   type CampaignItem,
   type CampaignSegmentOption,
   type CampaignTemplateOption,
+  EMPTY_WEEKEND_HOURS,
   type HourPresetId,
+  type WeekendHours,
 } from './campaigns-types';
 
 export function useCampaignsPage() {
@@ -47,6 +49,8 @@ export function useCampaignsPage() {
   const [startHour, setStartHour] = useState(8);
   const [endHour, setEndHour] = useState(20);
   const [allowedDays, setAllowedDays] = useState<number[]>([1, 2, 3, 4, 5, 6]);
+  const [weekendHours, setWeekendHours] =
+    useState<WeekendHours>(EMPTY_WEEKEND_HOURS);
   const [hourPreset, setHourPreset] = useState<HourPresetId>('expanded');
   const [instanceMode, setInstanceMode] = useState<'AUTO_MATURE' | 'SPECIFIC'>(
     'AUTO_MATURE'
@@ -160,6 +164,7 @@ export function useCampaignsPage() {
     setStartHour(8);
     setEndHour(20);
     setAllowedDays([1, 2, 3, 4, 5, 6]);
+    setWeekendHours(EMPTY_WEEKEND_HOURS);
     setHourPreset('expanded');
     setInstanceMode('AUTO_MATURE');
     setSelectedInstances([]);
@@ -201,6 +206,7 @@ export function useCampaignsPage() {
       startHour,
       endHour,
       allowedDays,
+      weekendHours,
       instanceMode,
       selectedInstances,
       isScheduled,
@@ -304,6 +310,8 @@ export function useCampaignsPage() {
     setEndHour,
     allowedDays,
     setAllowedDays,
+    weekendHours,
+    setWeekendHours,
     hourPreset,
     setHourPreset,
     instanceMode,

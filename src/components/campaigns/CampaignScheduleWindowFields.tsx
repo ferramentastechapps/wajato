@@ -1,5 +1,5 @@
 import React from 'react';
-import type { HourPresetId } from './campaigns-types';
+import type { HourPresetId, WeekendHours } from './campaigns-types';
 import { CampaignAllowedDaysSection } from './CampaignAllowedDaysSection';
 
 interface CampaignScheduleWindowFieldsProps {
@@ -15,6 +15,8 @@ interface CampaignScheduleWindowFieldsProps {
   onEndHourChange: (val: number) => void;
   allowedDays: number[];
   onAllowedDaysChange: (days: number[]) => void;
+  weekendHours: WeekendHours;
+  onWeekendHoursChange: (v: WeekendHours) => void;
   isScheduled: boolean;
   onIsScheduledChange: (val: boolean) => void;
   scheduledAt: string;
@@ -30,6 +32,8 @@ export function CampaignScheduleWindowFields({
   onEndHourChange,
   allowedDays,
   onAllowedDaysChange,
+  weekendHours,
+  onWeekendHoursChange,
   isScheduled,
   onIsScheduledChange,
   scheduledAt,
@@ -195,6 +199,153 @@ export function CampaignScheduleWindowFields({
           startHour={startHour}
           endHour={endHour}
         />
+
+        <div
+          style={{
+            borderTop: '1px solid rgba(255,255,255,0.05)',
+            paddingTop: '0.75rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.75rem',
+          }}
+        >
+          <span
+            style={{ fontSize: '0.8rem', fontWeight: 600, color: '#e2e8f0' }}
+          >
+            🗓️ Horário diferente no fim de semana
+          </span>
+          {(
+            [
+              {
+                label: 'Sábado',
+                start: weekendHours.saturdayStartHour,
+                end: weekendHours.saturdayEndHour,
+                set: (start: number | null, end: number | null) =>
+                  onWeekendHoursChange({
+                    ...weekendHours,
+                    saturdayStartHour: start,
+                    saturdayEndHour: end,
+                  }),
+              },
+              {
+                label: 'Domingo',
+                start: weekendHours.sundayStartHour,
+                end: weekendHours.sundayEndHour,
+                set: (start: number | null, end: number | null) =>
+                  onWeekendHoursChange({
+                    ...weekendHours,
+                    sundayStartHour: start,
+                    sundayEndHour: end,
+                  }),
+              },
+            ] as const
+          ).map((day) => {
+            const enabled = day.start != null && day.end != null;
+            return (
+              <div key={day.label}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    cursor: 'pointer',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    color: '#f1f5f9',
+                    userSelect: 'none',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={enabled}
+                    onChange={(e) =>
+                      e.target.checked
+                        ? day.set(startHour, endHour)
+                        : day.set(null, null)
+                    }
+                    style={{ accentColor: '#3b82f6' }}
+                  />
+                  {day.label} com horário próprio
+                  {enabled && (
+                    <strong style={{ color: '#38bdf8' }}>
+                      {String(day.start).padStart(2, '0')}:00 às{' '}
+                      {String(day.end).padStart(2, '0')}:00
+                    </strong>
+                  )}
+                </label>
+                {enabled && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr 1fr',
+                      gap: '1rem',
+                      marginTop: '0.5rem',
+                    }}
+                  >
+                    <div>
+                      <label
+                        style={{
+                          fontSize: '0.68rem',
+                          color: '#94a3b8',
+                          display: 'block',
+                          marginBottom: '0.3rem',
+                        }}
+                      >
+                        Início no {day.label.toLowerCase()}
+                      </label>
+                      <input
+                        type="range"
+                        min={0}
+                        max={22}
+                        step={1}
+                        value={day.start ?? startHour}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value);
+                          day.set(
+                            v,
+                            Math.max(day.end ?? endHour, Math.min(23, v + 1))
+                          );
+                        }}
+                        style={{ width: '100%', accentColor: '#38bdf8' }}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        style={{
+                          fontSize: '0.68rem',
+                          color: '#94a3b8',
+                          display: 'block',
+                          marginBottom: '0.3rem',
+                        }}
+                      >
+                        Pausa no {day.label.toLowerCase()}
+                      </label>
+                      <input
+                        type="range"
+                        min={1}
+                        max={23}
+                        step={1}
+                        value={day.end ?? endHour}
+                        onChange={(e) => {
+                          const v = parseInt(e.target.value);
+                          day.set(
+                            Math.min(day.start ?? startHour, Math.max(0, v - 1)),
+                            v
+                          );
+                        }}
+                        style={{ width: '100%', accentColor: '#38bdf8' }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <span style={{ fontSize: '0.63rem', color: 'rgba(255,255,255,0.3)' }}>
+            Desmarcado, sábado e domingo usam o horário normal acima. Lembre
+            de marcar Sáb/Dom nos dias de envio.
+          </span>
+        </div>
       </div>
 
       <div

@@ -8,6 +8,7 @@ import {
   type CampaignTemplateOption,
   type DELAY_PRESETS,
   type HourPresetId,
+  type WeekendHours,
 } from './campaigns-types';
 import { CampaignGeneralInfoFields } from './CampaignGeneralInfoFields';
 import { CampaignInstancesSelector } from './CampaignInstancesSelector';
@@ -68,6 +69,8 @@ interface CampaignCreateModalProps {
   onEndHourChange: (v: number) => void;
   allowedDays: number[];
   onAllowedDaysChange: (days: number[]) => void;
+  weekendHours: WeekendHours;
+  onWeekendHoursChange: (v: WeekendHours) => void;
   isScheduled: boolean;
   onIsScheduledChange: (v: boolean) => void;
   scheduledAt: string;
@@ -133,6 +136,8 @@ export function CampaignCreateModal({
   onEndHourChange,
   allowedDays,
   onAllowedDaysChange,
+  weekendHours,
+  onWeekendHoursChange,
   isScheduled,
   onIsScheduledChange,
   scheduledAt,
@@ -272,6 +277,8 @@ export function CampaignCreateModal({
                 onEndHourChange={onEndHourChange}
                 allowedDays={allowedDays}
                 onAllowedDaysChange={onAllowedDaysChange}
+                weekendHours={weekendHours}
+                onWeekendHoursChange={onWeekendHoursChange}
                 isScheduled={isScheduled}
                 onIsScheduledChange={onIsScheduledChange}
                 scheduledAt={scheduledAt}

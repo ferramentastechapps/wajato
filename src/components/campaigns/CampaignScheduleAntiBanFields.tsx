@@ -4,6 +4,7 @@ import {
   BATCH_PRESETS,
   DELAY_PRESETS,
   type HourPresetId,
+  type WeekendHours,
 } from './campaigns-types';
 import { CampaignScheduleWindowFields } from './CampaignScheduleWindowFields';
 
@@ -32,6 +33,8 @@ interface CampaignScheduleAntiBanFieldsProps {
   onEndHourChange: (val: number) => void;
   allowedDays: number[];
   onAllowedDaysChange: (days: number[]) => void;
+  weekendHours: WeekendHours;
+  onWeekendHoursChange: (v: WeekendHours) => void;
   isScheduled: boolean;
   onIsScheduledChange: (val: boolean) => void;
   scheduledAt: string;
@@ -59,6 +62,8 @@ export function CampaignScheduleAntiBanFields({
   onEndHourChange,
   allowedDays,
   onAllowedDaysChange,
+  weekendHours,
+  onWeekendHoursChange,
   isScheduled,
   onIsScheduledChange,
   scheduledAt,
@@ -307,6 +312,8 @@ export function CampaignScheduleAntiBanFields({
         onEndHourChange={onEndHourChange}
         allowedDays={allowedDays}
         onAllowedDaysChange={onAllowedDaysChange}
+        weekendHours={weekendHours}
+        onWeekendHoursChange={onWeekendHoursChange}
         isScheduled={isScheduled}
         onIsScheduledChange={onIsScheduledChange}
         scheduledAt={scheduledAt}
