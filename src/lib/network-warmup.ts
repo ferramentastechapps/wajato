@@ -4,9 +4,14 @@ import { logger } from './logger';
 import { reportChipSuccess } from './chip-router';
 import { getChipCategoryDailyCount } from './warmup-rate-limiter';
 import {
+  allocateGlobalBudget,
   allowedContactsForDay,
+  GLOBAL_DAILY_MESSAGE_CAP,
+  MAX_CONTACTS_PER_CHIP,
   messagesPerPairForDay,
+  randomTimestampToday,
   selectActiveContacts,
+  seededRandom,
   warmupDateKey,
   warmupDay,
 } from './network-warmup-ramp';
@@ -14,10 +19,11 @@ import {
 /**
  * Network Warmup: Chips conversam entre si em padrão gradual
  *
- * Dia 1-2: Cada chip fala com 1 vizinho só, 1 mensagem/dia
- * Dia 3-4: 2 contatos, 2 mensagens por par/dia
- * Dia 5-6: 3 contatos, 3 mensagens por par/dia (teto)
- * Depois: +1 contato a cada 2 dias.
+ * Conversas sobem ALEATÓRIO (regra do dono 2026-12-29):
+ * dias 1-3 só 1, dia 4 duas, dia 5 nenhuma, dia 6 uma,
+ * dia 7+ sorteio até no máximo 12 chips.
+ * Teto GLOBAL de 150 mensagens/dia somando TODOS os chips.
+ * Horário de cada mensagem aleatório entre 00:00 e 23:59.
  *
  * Só participa chip com autoWarmup ligado (remetente e destinatário).
  * Agendamento é 1x por dia por chip e o envio é no máximo 1 mensagem
@@ -112,7 +118,7 @@ async function initialize(): Promise<void> {
   logger.info(`[NetworkWarmup] Inicializado para ${instances.length} chips`);
 }
 
-async function expandNetwork(chipName: string): Promise<void> {
+async function expandNetwork(chipName: string, dayKey: string): Promise<void> {
   const stateStr = await redis.get(`network_warmup:${chipName}`);
   if (!stateStr) return;
 
@@ -121,7 +127,11 @@ async function expandNetwork(chipName: string): Promise<void> {
   const day = state.startedAt
     ? warmupDay(new Date(state.startedAt))
     : state.currentDay;
-  if (state.activeContacts.length >= allowedContactsForDay(day)) return;
+  const allowed = Math.min(
+    MAX_CONTACTS_PER_CHIP,
+    allowedContactsForDay(day, `${chipName}:${dayKey}`)
+  );
+  if (state.activeContacts.length >= allowed) return;
 
   const allInstances = await prisma.whatsAppInstance.findMany({
     where: {
@@ -132,14 +142,23 @@ async function expandNetwork(chipName: string): Promise<void> {
     select: { phone: true },
   });
 
-  const nextContact = allInstances[0]?.phone;
-  if (!nextContact) {
+  // Novos contatos entram sorteados, nunca a lista inteira de uma vez.
+  const candidates = allInstances
+    .map((inst) => inst.phone)
+    .filter((phone): phone is string => Boolean(phone))
+    .sort(
+      (a, b) =>
+        seededRandom(`${chipName}:${dayKey}:expand:${a}`) -
+        seededRandom(`${chipName}:${dayKey}:expand:${b}`)
+    );
+  const toAdd = candidates.slice(0, allowed - state.activeContacts.length);
+  if (toAdd.length === 0) {
     logger.info(`[NetworkWarmup] ${chipName} já conversa com todos`);
     return;
   }
 
-  state.activeContacts.push(nextContact);
-  state.currentDay += EXPANSION_INTERVAL_DAYS;
+  state.activeContacts.push(...toAdd);
+  state.currentDay = day;
   state.nextExpansion = new Date(
     Date.now() + EXPANSION_INTERVAL_DAYS * 24 * 60 * 60 * 1000
   );
@@ -152,7 +171,7 @@ async function expandNetwork(chipName: string): Promise<void> {
   );
 
   logger.info(
-    `[NetworkWarmup] ${chipName} adicionou ${nextContact} na rede (dia ${state.currentDay})`
+    `[NetworkWarmup] ${chipName} adicionou ${toAdd.length} contato(s) na rede (dia ${day})`
   );
 }
 
@@ -168,6 +187,15 @@ async function scheduleToday(): Promise<void> {
 
   const dayKey = warmupDateKey();
 
+  // Primeiro monta o plano de todos os chips, depois reparte o teto
+  // GLOBAL de 150 mensagens/dia entre todos (nunca 150 por conversa).
+  interface ChipPlan {
+    chipName: string;
+    day: number;
+    jobs: Array<{ to: string; toPhone: string; idx: number }>;
+  }
+  const plans: ChipPlan[] = [];
+
   for (let i = 0; i < eligible.length; i++) {
     const chip = eligible[i];
 
@@ -182,7 +210,7 @@ async function scheduleToday(): Promise<void> {
     );
     if (!claimed) continue;
 
-    await expandNetwork(chip.name);
+    await expandNetwork(chip.name, dayKey);
 
     let stateStr = await redis.get(`network_warmup:${chip.name}`);
     if (!stateStr) {
@@ -211,33 +239,56 @@ async function scheduleToday(): Promise<void> {
     const day = state.startedAt
       ? warmupDay(new Date(state.startedAt))
       : state.currentDay;
-    const contacts = selectActiveContacts(state.activeContacts, day);
-    const msgsPerPair = messagesPerPairForDay(day);
+    const seedKey = `${chip.name}:${dayKey}`;
+    const contacts = selectActiveContacts(state.activeContacts, day, seedKey);
+    const msgsPerPair = messagesPerPairForDay(day, seedKey);
 
+    const jobs: ChipPlan['jobs'] = [];
     for (const targetPhone of contacts) {
       const targetInstance = eligible.find((inst) => inst.phone === targetPhone);
       if (!targetInstance) continue;
-
-      // Primeira mensagem só depois de 30-90 min; seguintes espaçadas.
-      const baseDelay = 30 * 60 + Math.random() * 60 * 60;
       for (let msgIdx = 0; msgIdx < msgsPerPair; msgIdx++) {
-        const delay = baseDelay + msgIdx * 2 * 60 * 60;
-        // Membro determinístico: reagendar o mesmo dia não duplica.
-        await redis.zadd(
-          'network_warmup:queue',
-          Date.now() + delay * 1000,
-          JSON.stringify({
-            from: chip.name,
-            to: targetInstance.name,
-            toPhone: targetPhone,
-            dayKey,
-            idx: msgIdx,
-          })
-        );
+        jobs.push({ to: targetInstance.name, toPhone: targetPhone, idx: msgIdx });
       }
     }
+    plans.push({ chipName: chip.name, day, jobs });
+  }
+
+  const granted = allocateGlobalBudget(
+    plans.map((plan) => plan.jobs.length),
+    GLOBAL_DAILY_MESSAGE_CAP
+  );
+
+  let totalScheduled = 0;
+  for (let i = 0; i < plans.length; i++) {
+    const plan = plans[i];
+    const jobs = plan.jobs.slice(0, granted[i]);
+    for (const job of jobs) {
+      // Horário aleatório entre 00:00 e 23:59 de hoje (São Paulo).
+      const when = randomTimestampToday(
+        dayKey,
+        `${plan.chipName}:${job.toPhone}:${job.idx}`
+      );
+      await redis.zadd(
+        'network_warmup:queue',
+        when,
+        JSON.stringify({
+          from: plan.chipName,
+          to: job.to,
+          toPhone: job.toPhone,
+          dayKey,
+          idx: job.idx,
+        })
+      );
+    }
+    totalScheduled += jobs.length;
     logger.info(
-      `[NetworkWarmup] ${chip.name}: dia ${day}, ${contacts.length} conversa(s), ${msgsPerPair} msg/par`
+      `[NetworkWarmup] ${plan.chipName}: dia ${plan.day}, ${jobs.length} msg agendada(s) em horário aleatório`
+    );
+  }
+  if (plans.length > 0) {
+    logger.info(
+      `[NetworkWarmup] Total do dia entre todos os chips: ${totalScheduled}/${GLOBAL_DAILY_MESSAGE_CAP}`
     );
   }
 }
@@ -305,6 +356,18 @@ async function processQueue(): Promise<void> {
           await redis.zrem('network_warmup:queue', item);
           continue;
         }
+      }
+      // Trava dura do teto global: 150/dia somando todos os chips,
+      // mesmo se fila antiga/duplicada tentar passar disso.
+      const globalKey = `network_warmup:sent:${job.dayKey}`;
+      const sentToday = await redis.incr(globalKey);
+      if (sentToday === 1) await redis.expire(globalKey, 36 * 60 * 60);
+      if (sentToday > GLOBAL_DAILY_MESSAGE_CAP) {
+        logger.info(
+          `[NetworkWarmup] Teto global de ${GLOBAL_DAILY_MESSAGE_CAP} mensagens/dia atingido; descartando excedente.`
+        );
+        await redis.zrem('network_warmup:queue', item);
+        continue;
       }
       await sendWarmupMessage(job.from, job.toPhone);
       sentThisRun += 1;
