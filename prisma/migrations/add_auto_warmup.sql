@@ -1,0 +1,2 @@
+ALTER TABLE "WhatsAppInstance"
+ADD COLUMN IF NOT EXISTS "autoWarmup" BOOLEAN NOT NULL DEFAULT false;

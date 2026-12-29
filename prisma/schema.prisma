@@ -195,6 +195,7 @@ model WhatsAppInstance {
   campaignDailyLimit       Int      @default(200)
   warmupDailyLimit         Int      @default(100)
   inheritPreviousDayLimits Boolean  @default(true)
+  autoWarmup               Boolean  @default(false)
   warmupStage              String   @default("FOUNDATION")
   updatedAt             DateTime @updatedAt
   companyId             String?
