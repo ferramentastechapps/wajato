@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { Instance } from './connections-types';
+import { NumericLimitStepper } from './NumericLimitStepper';
 
 export function UnrepliedProtectionBox({
   inst,
@@ -54,23 +55,24 @@ export function UnrepliedProtectionBox({
   return (
     <div
       style={{
-        padding: '0.65rem 0.8rem',
+        padding: '0.75rem 0.85rem',
         background: 'rgba(255, 255, 255, 0.02)',
-        border: '1px solid rgba(255, 255, 255, 0.05)',
-        borderRadius: '8px',
+        border: '1px solid rgba(255, 255, 255, 0.06)',
+        borderRadius: '10px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.4rem',
+        gap: '0.65rem',
       }}
     >
       <label
         style={{
-          fontSize: '0.72rem',
-          color: 'rgba(255,255,255,0.6)',
+          fontSize: '0.75rem',
+          fontWeight: 600,
+          color: 'var(--text-primary)',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
-          gap: '5px',
+          gap: '6px',
           margin: 0,
         }}
       >
@@ -86,52 +88,33 @@ export function UnrepliedProtectionBox({
       </label>
 
       {effectiveEnabled && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '0.5rem',
-            marginTop: 2,
-          }}
-        >
-          <span
-            style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}
-          >
-            Limite de disparos sem resposta:
-          </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-            <input
-              type="number"
-              min="1"
-              max="1000"
-              className="form-input"
-              style={{
-                width: '50px',
-                padding: '0.15rem 0.3rem',
-                fontSize: '0.72rem',
-                textAlign: 'center',
-                height: '24px',
-              }}
-              value={effectiveLimit}
-              onChange={(e) => setProtLimit(parseInt(e.target.value) || 20)}
-            />
+        <>
+          <NumericLimitStepper
+            label="⚠️ Limite de disparos sem resposta:"
+            value={effectiveLimit}
+            onChange={setProtLimit}
+            min={1}
+            max={1000}
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
               type="button"
               className="btn btn-primary"
               style={{
-                padding: '0.15rem 0.4rem',
-                fontSize: '0.68rem',
-                height: '24px',
+                padding: '0.4rem 1rem',
+                fontSize: '0.76rem',
+                minHeight: '38px',
                 whiteSpace: 'nowrap',
+                touchAction: 'manipulation',
               }}
               onClick={handleSaveProtection}
               disabled={savingProtection}
             >
-              {savingProtection ? 'Salvar...' : 'Salvar'}
+              {savingProtection ? 'Salvando...' : 'Salvar'}
             </button>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

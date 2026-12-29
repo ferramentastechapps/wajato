@@ -2,112 +2,7 @@
 
 import React, { useState } from 'react';
 import { MAX_DAILY, type Instance } from './connections-types';
-
-const STEPPER_DELTAS = [
-  { delta: -10, label: '−10', primary: false },
-  { delta: -1, label: '−', primary: false },
-] as const;
-
-const STEPPER_INCREMENTS = [
-  { delta: 1, label: '+', primary: false },
-  { delta: 10, label: '+10', primary: true },
-  { delta: 20, label: '+20', primary: true },
-] as const;
-
-function DailyLimitInputRow({
-  label,
-  value,
-  onChange,
-  min = 1,
-  max = 2000,
-}: {
-  label: string;
-  value: number;
-  onChange: (next: number) => void;
-  min?: number;
-  max?: number;
-}) {
-  const clamp = (next: number) => onChange(Math.max(min, Math.min(max, next)));
-
-  const baseBtnStyle: React.CSSProperties = {
-    minWidth: '40px',
-    height: '44px',
-    padding: '0 0.5rem',
-    borderRadius: '10px',
-    border: '1px solid var(--border)',
-    background: 'var(--bg-input)',
-    color: 'var(--text-primary)',
-    fontWeight: 700,
-    fontSize: '0.85rem',
-    cursor: 'pointer',
-    touchAction: 'manipulation',
-  };
-
-  const primaryBtnStyle: React.CSSProperties = {
-    ...baseBtnStyle,
-    background: '#2563eb',
-    borderColor: '#2563eb',
-    color: '#ffffff',
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-      <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-        {label}
-      </span>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.35rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        {STEPPER_DELTAS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            aria-label={`Diminuir ${label} em ${Math.abs(item.delta)}`}
-            style={baseBtnStyle}
-            onClick={() => clamp(value + item.delta)}
-          >
-            {item.label}
-          </button>
-        ))}
-        <input
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          aria-label={label}
-          className="form-input"
-          style={{
-            width: '68px',
-            height: '44px',
-            padding: '0.2rem 0.35rem',
-            fontSize: '0.95rem',
-            fontWeight: 700,
-            textAlign: 'center',
-            borderRadius: '10px',
-          }}
-          value={value}
-          onChange={(e) => clamp(parseInt(e.target.value, 10) || min)}
-        />
-        {STEPPER_INCREMENTS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            aria-label={`Aumentar ${label} em ${item.delta}`}
-            style={item.primary ? primaryBtnStyle : baseBtnStyle}
-            onClick={() => clamp(value + item.delta)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
+import { NumericLimitStepper } from './NumericLimitStepper';
 
 export function DailyLimitsBox({
   inst,
@@ -167,68 +62,79 @@ export function DailyLimitsBox({
   return (
     <div
       style={{
-        padding: '0.65rem 0.8rem',
+        padding: '0.75rem 0.85rem',
         background: 'rgba(255, 255, 255, 0.02)',
-        border: '1px solid rgba(255, 255, 255, 0.05)',
-        borderRadius: '8px',
+        border: '1px solid rgba(255, 255, 255, 0.06)',
+        borderRadius: '10px',
         display: 'flex',
         flexDirection: 'column',
-        gap: '0.45rem',
+        gap: '0.65rem',
       }}
     >
       <div
         style={{
-          fontSize: '0.72rem',
+          fontSize: '0.75rem',
           fontWeight: 600,
-          color: 'rgba(255,255,255,0.65)',
+          color: 'var(--text-primary)',
         }}
       >
         Limites Diários (Disparo vs Aquecimento)
       </div>
 
-      <DailyLimitInputRow
+      <NumericLimitStepper
         label="🚀 Limite de Disparo/dia:"
         value={effectiveCampaignLimit}
         onChange={setCampaignLimit}
+        min={1}
+        max={2000}
       />
 
-      <DailyLimitInputRow
+      <NumericLimitStepper
         label="🔥 Limite de Aquecimento/dia:"
         value={effectiveWarmupLimit}
         onChange={setWarmupLimit}
+        min={1}
+        max={2000}
       />
 
-      <label
+      <div
         style={{
-          fontSize: '0.68rem',
-          color: 'rgba(255,255,255,0.6)',
-          cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
-          gap: '5px',
-          marginTop: 2,
-          marginBottom: 0,
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '0.5rem',
+          paddingTop: '0.2rem',
         }}
-        title="Na virada do dia (00:05 BRT), inicia os limites de hoje com a quantidade de disparos e aquecimento enviada ontem (se ontem foi 0, mantém o limite atual). Você continua podendo alterar normalmente durante o dia."
       >
-        <input
-          type="checkbox"
-          checked={effectiveInheritPrevDay}
-          onChange={(e) => setInheritPrevDay(e.target.checked)}
-        />
-        Começar o dia com o enviado ontem
-      </label>
+        <label
+          style={{
+            fontSize: '0.72rem',
+            color: 'var(--text-secondary)',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            margin: 0,
+          }}
+          title="Na virada do dia (00:05 BRT), inicia os limites de hoje com a quantidade de disparos e aquecimento enviada ontem (se ontem foi 0, mantém o limite atual). Você continua podendo alterar normalmente durante o dia."
+        >
+          <input
+            type="checkbox"
+            checked={effectiveInheritPrevDay}
+            onChange={(e) => setInheritPrevDay(e.target.checked)}
+          />
+          Começar o dia com o enviado ontem
+        </label>
 
-      <div
-        style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}
-      >
         <button
           type="button"
           className="btn btn-primary"
           style={{
-            padding: '0.45rem 0.9rem',
-            fontSize: '0.78rem',
-            minHeight: '40px',
+            padding: '0.4rem 1rem',
+            fontSize: '0.76rem',
+            minHeight: '38px',
+            marginLeft: 'auto',
             whiteSpace: 'nowrap',
             touchAction: 'manipulation',
           }}
