@@ -5,9 +5,11 @@ import React, { useState } from 'react';
 const DECREMENT_BUTTONS = [
   { delta: -10, label: '−10' },
   { delta: -5, label: '−5' },
+  { delta: -1, label: '−' },
 ] as const;
 
 const INCREMENT_BUTTONS = [
+  { delta: 1, label: '+' },
   { delta: 5, label: '+5' },
   { delta: 10, label: '+10' },
 ] as const;
@@ -21,7 +23,7 @@ interface NumericLimitStepperProps {
 }
 
 /**
- * Shared mobile-friendly numeric stepper (-10, -5, input without spinners, +5, +10).
+ * Shared mobile-friendly numeric stepper (-10, -5, -, input without spinners, +, +5, +10).
  */
 export function NumericLimitStepper({
   label,
@@ -42,12 +44,13 @@ export function NumericLimitStepper({
     background: 'var(--bg-input)',
     color: 'var(--text-primary)',
     fontWeight: 700,
-    fontSize: '0.82rem',
+    fontSize: '0.78rem',
     cursor: 'pointer',
     touchAction: 'manipulation',
+    minWidth: 0,
   };
 
-  const incrementButtonStyle: React.CSSProperties = {
+  const accentButtonStyle: React.CSSProperties = {
     ...baseButtonStyle,
     background: '#2563eb',
     borderColor: '#2563eb',
@@ -62,8 +65,9 @@ export function NumericLimitStepper({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: '1fr 1fr minmax(58px, 1.3fr) 1fr 1fr',
-          gap: '0.35rem',
+          gridTemplateColumns:
+            'repeat(3, minmax(0, 1fr)) minmax(50px, 1.35fr) repeat(3, minmax(0, 1fr))',
+          gap: '0.25rem',
           alignItems: 'center',
         }}
       >
@@ -91,11 +95,12 @@ export function NumericLimitStepper({
           className="input-control no-spinner"
           style={{
             height: '40px',
-            padding: '0.2rem 0.35rem',
-            fontSize: '0.95rem',
+            padding: '0.2rem 0.25rem',
+            fontSize: '0.92rem',
             fontWeight: 700,
             textAlign: 'center',
             borderRadius: '10px',
+            minWidth: 0,
           }}
           value={draft ?? String(value)}
           onFocus={() => setDraft(String(value))}
@@ -114,7 +119,7 @@ export function NumericLimitStepper({
             key={item.label}
             type="button"
             aria-label={`Aumentar ${label} em ${item.delta}`}
-            style={incrementButtonStyle}
+            style={item.delta >= 5 ? accentButtonStyle : baseButtonStyle}
             onClick={() => {
               setDraft(null);
               clamp(value + item.delta);
