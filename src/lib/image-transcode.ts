@@ -68,6 +68,104 @@ export function isJpegBuffer(buf: Buffer): boolean {
   );
 }
 
+export interface ImageDimensions { width: number; height: number }
+
+/** Dimensões de JPEG/PNG/WebP lidas do cabeçalho, sem depender de lib externa. */
+export function getImageDimensions(buf: Buffer): ImageDimensions | null {
+  // PNG: IHDR
+  if (buf.length >= 24 && buf.subarray(1, 4).toString('ascii') === 'PNG') {
+    return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+  }
+  // WebP
+  if (isWebpBuffer(buf) && buf.length >= 30) {
+    const kind = buf.subarray(12, 16).toString('ascii');
+    if (kind === 'VP8X') {
+      return {
+        width: 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16)),
+        height: 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16)),
+      };
+    }
+    if (kind === 'VP8L' && buf.length >= 25) {
+      const b = buf.readUInt32LE(21);
+      return { width: 1 + (b & 0x3fff), height: 1 + ((b >> 14) & 0x3fff) };
+    }
+    if (kind === 'VP8 ' && buf.length >= 30) {
+      return {
+        width: buf.readUInt16LE(26) & 0x3fff,
+        height: buf.readUInt16LE(28) & 0x3fff,
+      };
+    }
+    return null;
+  }
+  // JPEG: procura marcador SOF0/SOF2
+  if (isJpegBuffer(buf)) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i++; continue; }
+      const marker = buf[i + 1];
+      if (marker === 0xc0 || marker === 0xc2) {
+        return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+      }
+      if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { i += 2; continue; }
+      const len = buf.readUInt16BE(i + 2);
+      if (len < 2) return null;
+      i += 2 + len;
+    }
+  }
+  return null;
+}
+
+/**
+ * O WhatsApp corta as laterais (ou topo/base) da prévia de imagem com legenda
+ * quando a proporção foge do quadrado — foi o corte do template CineON/Zuxo.
+ * Imagem quase quadrada passa direto; o resto ganha padding, nunca corte.
+ */
+export function needsWhatsAppPadding(d: ImageDimensions | null): boolean {
+  if (!d || d.width <= 0 || d.height <= 0) return false;
+  const ratio = d.width / d.height;
+  return ratio > 1.05 || ratio < 0.95;
+}
+
+const WHATSAPP_PAD_FILTER =
+  "scale='min(1600,iw)':'min(1600,ih)':force_original_aspect_ratio=decrease," +
+  "pad=w='max(iw,ih)':h='max(iw,ih)':x='(ow-iw)/2':y='(oh-ih)/2':color=black";
+
+function whatsappJpegArgs(inputIsWebp: boolean): string[] {
+  return [
+    '-y', '-loglevel', 'error',
+    ...(inputIsWebp ? ['-f', 'webp_pipe'] : []),
+    '-i', 'pipe:0',
+    '-frames:v', '1',
+    '-vf', WHATSAPP_PAD_FILTER,
+    '-q:v', '3',
+    '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1',
+  ];
+}
+
+/** JPEG quadrado com padding (imagem inteira visível), via ffmpeg local/container. */
+export async function normalizeImageBufferForWhatsApp(
+  inputBuffer: Buffer
+): Promise<Buffer | null> {
+  if (inputBuffer.length === 0) return null;
+  const args = whatsappJpegArgs(isWebpBuffer(inputBuffer));
+  const localFfmpeg = process.env.FFMPEG_PATH?.trim() || 'ffmpeg';
+  try {
+    const out = await runFfmpegPipe(localFfmpeg, args, inputBuffer);
+    if (isJpegBuffer(out)) return out;
+  } catch { /* fallback container */ }
+  const containerName =
+    process.env.EVOLUTION_DOCKER_CONTAINER?.trim() || 'wajato-evolution';
+  try {
+    const out = await runFfmpegPipe('docker', ['exec', '-i', containerName, 'ffmpeg', ...args], inputBuffer);
+    if (isJpegBuffer(out)) return out;
+  } catch (err: unknown) {
+    logger.warn('[ImageTranscode] Falha ao normalizar imagem p/ WhatsApp', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return null;
+}
+
 /**
  * Converte um buffer WebP para JPEG via ffmpeg (local ou container wajato-evolution).
  * Evita que o WhatsApp receba ImageMessage em WebP sem thumbnail/dimensões e corte em 1:1.
@@ -134,84 +232,86 @@ function replaceUrlWebpWithJpg(mediaUrl: string, jpgFilename: string): string {
   return parsed.toString();
 }
 
-async function convertLocalUploadWebp(
+async function normalizeLocalUpload(
   mediaUrl: string,
-  webpFilename: string
+  filename: string
 ): Promise<string> {
   const uploadsDir = getUploadsDir();
-  const webpPath = path.join(uploadsDir, webpFilename);
-  const jpgFilename = webpFilename.replace(/\.webp$/i, '.jpg');
+  const srcPath = path.join(uploadsDir, filename);
+  const jpgFilename = filename.replace(/\.[^.]+$/, '') + '_wa.jpg';
   const jpgPath = path.join(uploadsDir, jpgFilename);
 
   if (fs.existsSync(jpgPath) && fs.statSync(jpgPath).size > 0) {
     return replaceUrlWebpWithJpg(mediaUrl, jpgFilename);
   }
-  if (!fs.existsSync(webpPath)) {
+  if (!fs.existsSync(srcPath)) return mediaUrl;
+
+  const buf = fs.readFileSync(srcPath);
+  const dims = getImageDimensions(buf);
+  // JPEG quase quadrado já abre inteiro: não mexe.
+  if (isJpegBuffer(buf) && dims && !needsWhatsAppPadding(dims)) return mediaUrl;
+
+  const jpegBuf = await normalizeImageBufferForWhatsApp(buf);
+  if (!jpegBuf) {
+    // Fallback antigo: pelo menos WebP vira JPEG.
+    if (isWebpBuffer(buf)) {
+      const fallback = await convertWebpBufferToJpeg(buf);
+      if (fallback) {
+        const fbName = filename.replace(/\.webp$/i, '.jpg');
+        fs.writeFileSync(path.join(uploadsDir, fbName), fallback);
+        return replaceUrlWebpWithJpg(mediaUrl, fbName);
+      }
+    }
     return mediaUrl;
   }
-
-  const webpBuf = fs.readFileSync(webpPath);
-  const jpegBuf = await convertWebpBufferToJpeg(webpBuf);
-  if (!jpegBuf) return mediaUrl;
-
   fs.writeFileSync(jpgPath, jpegBuf);
   return replaceUrlWebpWithJpg(mediaUrl, jpgFilename);
 }
 
-async function convertExternalWebpUrl(mediaUrl: string): Promise<string> {
-  const hash = crypto
-    .createHash('sha256')
-    .update(mediaUrl)
-    .digest('hex')
-    .slice(0, 16);
-  const jpgFilename = `ext_webp_${hash}.jpg`;
+async function normalizeExternalImageUrl(mediaUrl: string): Promise<string> {
+  const hash = crypto.createHash('sha256').update(mediaUrl).digest('hex').slice(0, 16);
+  const jpgFilename = `ext_img_${hash}_wa.jpg`;
   const uploadsDir = getUploadsDir();
   const jpgPath = path.join(uploadsDir, jpgFilename);
 
   if (fs.existsSync(jpgPath) && fs.statSync(jpgPath).size > 0) {
     return resolvePublicMediaUrl(`/api/uploads/${jpgFilename}`);
   }
-
   const res = await fetch(mediaUrl, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) return mediaUrl;
+  const buf = Buffer.from(await res.arrayBuffer());
+  const dims = getImageDimensions(buf);
+  if (isJpegBuffer(buf) && dims && !needsWhatsAppPadding(dims)) return mediaUrl;
 
-  const webpBuf = Buffer.from(await res.arrayBuffer());
-  const jpegBuf = await convertWebpBufferToJpeg(webpBuf);
+  const jpegBuf = await normalizeImageBufferForWhatsApp(buf);
   if (!jpegBuf) return mediaUrl;
-
-  if (!fs.existsSync(uploadsDir)) {
-    fs.mkdirSync(uploadsDir, { recursive: true });
-  }
+  if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
   fs.writeFileSync(jpgPath, jpegBuf);
   return resolvePublicMediaUrl(`/api/uploads/${jpgFilename}`);
 }
 
 /**
- * Garante que imagens `.webp` sejam enviadas ao WhatsApp como `.jpg`
- * (com cache em `public/uploads`), evitando o corte em 1:1 no iOS/Android.
+ * Garante imagem inteira na prévia do WhatsApp, qualquer formato de origem:
+ * WebP/PNG viram JPEG e imagem larga/alta ganha padding até quadrada
+ * (cache `_wa.jpg` em public/uploads) — nunca corte lateral.
+ * O conserto de 24/12 só convertia WebP; JPG largo de template passava
+ * direto e o WhatsApp cortava as laterais na legenda.
  */
 export async function ensureJpegUrlForWhatsApp(
   mediaUrl: string
 ): Promise<string> {
   const cleanPath = mediaUrl.split('?')[0].toLowerCase();
-  if (!cleanPath.endsWith('.webp')) {
-    return mediaUrl;
-  }
+  if (!/\.(webp|jpe?g|png)$/.test(cleanPath)) return mediaUrl;
 
   try {
     const localFilename = extractLocalUploadFilename(mediaUrl);
-    if (localFilename && /\.webp$/i.test(localFilename)) {
-      return await convertLocalUploadWebp(mediaUrl, localFilename);
-    }
-    if (/^https?:\/\//i.test(mediaUrl)) {
-      return await convertExternalWebpUrl(mediaUrl);
-    }
+    if (localFilename) return await normalizeLocalUpload(mediaUrl, localFilename);
+    if (/^https?:\/\//i.test(mediaUrl)) return await normalizeExternalImageUrl(mediaUrl);
   } catch (err: unknown) {
     logger.warn('[ImageTranscode] Erro ao preparar imagem JPEG para envio', {
       mediaUrl,
       error: err instanceof Error ? err.message : String(err),
     });
   }
-
   return mediaUrl;
 }
