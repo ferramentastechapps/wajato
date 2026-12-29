@@ -3,44 +3,108 @@
 import React, { useState } from 'react';
 import { MAX_DAILY, type Instance } from './connections-types';
 
+const STEPPER_DELTAS = [
+  { delta: -10, label: '−10', primary: false },
+  { delta: -1, label: '−', primary: false },
+] as const;
+
+const STEPPER_INCREMENTS = [
+  { delta: 1, label: '+', primary: false },
+  { delta: 10, label: '+10', primary: true },
+  { delta: 20, label: '+20', primary: true },
+] as const;
+
 function DailyLimitInputRow({
   label,
   value,
   onChange,
+  min = 1,
+  max = 2000,
 }: {
   label: string;
   value: number;
   onChange: (next: number) => void;
+  min?: number;
+  max?: number;
 }) {
+  const clamp = (next: number) => onChange(Math.max(min, Math.min(max, next)));
+
+  const baseBtnStyle: React.CSSProperties = {
+    minWidth: '40px',
+    height: '44px',
+    padding: '0 0.5rem',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    background: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    fontWeight: 700,
+    fontSize: '0.85rem',
+    cursor: 'pointer',
+    touchAction: 'manipulation',
+  };
+
+  const primaryBtnStyle: React.CSSProperties = {
+    ...baseBtnStyle,
+    background: '#2563eb',
+    borderColor: '#2563eb',
+    color: '#ffffff',
+  };
+
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '0.5rem',
-      }}
-    >
-      <span style={{ fontSize: '0.68rem', color: 'rgba(255,255,255,0.45)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+      <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
         {label}
       </span>
-      <input
-        type="number"
-        min="1"
-        max="2000"
-        className="form-input"
+      <div
         style={{
-          width: '64px',
-          padding: '0.15rem 0.3rem',
-          fontSize: '0.72rem',
-          textAlign: 'center',
-          height: '24px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.35rem',
+          flexWrap: 'wrap',
         }}
-        value={value}
-        onChange={(e) =>
-          onChange(Math.max(1, parseInt(e.target.value, 10) || 1))
-        }
-      />
+      >
+        {STEPPER_DELTAS.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            aria-label={`Diminuir ${label} em ${Math.abs(item.delta)}`}
+            style={baseBtnStyle}
+            onClick={() => clamp(value + item.delta)}
+          >
+            {item.label}
+          </button>
+        ))}
+        <input
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          aria-label={label}
+          className="form-input"
+          style={{
+            width: '68px',
+            height: '44px',
+            padding: '0.2rem 0.35rem',
+            fontSize: '0.95rem',
+            fontWeight: 700,
+            textAlign: 'center',
+            borderRadius: '10px',
+          }}
+          value={value}
+          onChange={(e) => clamp(parseInt(e.target.value, 10) || min)}
+        />
+        {STEPPER_INCREMENTS.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            aria-label={`Aumentar ${label} em ${item.delta}`}
+            style={item.primary ? primaryBtnStyle : baseBtnStyle}
+            onClick={() => clamp(value + item.delta)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -162,10 +226,11 @@ export function DailyLimitsBox({
           type="button"
           className="btn btn-primary"
           style={{
-            padding: '0.18rem 0.65rem',
-            fontSize: '0.68rem',
-            height: '24px',
+            padding: '0.45rem 0.9rem',
+            fontSize: '0.78rem',
+            minHeight: '40px',
             whiteSpace: 'nowrap',
+            touchAction: 'manipulation',
           }}
           onClick={handleSaveLimits}
           disabled={saving}
