@@ -80,6 +80,10 @@ import {
   executeConfirmPaymentAction,
 } from './payment-receipt';
 import { syncTrialDownloadFollowupAfterAiReply } from '../template-followup-intent';
+import {
+  buildCurrentTimeHint,
+  enforceGreetingTime,
+} from './greeting-time';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
 async function findPayUrlForPhone(phone: string): Promise<string | null> {
@@ -555,7 +559,7 @@ ${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
 ${shouldSendMsxTutorial(text, historyPrompt) ? buildMsxTutorialHint() : ''}
 ${asksAdultUnlock(text, historyPrompt) ? buildAdultUnlockHint() : ''}
 ${wantsToSubscribe(text, historyPrompt) ? buildSubscriptionLinkHint() : ''}
-${mediaHint}
+${mediaHint}${buildCurrentTimeHint()}
 Histórico da conversa recente com o cliente:
 ${historyPrompt || 'Nenhuma conversa anterior registrada.'}
 
@@ -682,7 +686,8 @@ export async function runChatbotAiResponse(params: {
       // Sem checkout salvo (ex.: ainda não gerou teste): site com os planos.
       'https://cineon.ftech-apps.com.br'
     : null;
-  const cleanResponse = enforceSubscriptionLinkReply(
+  const cleanResponse = enforceGreetingTime(
+    enforceSubscriptionLinkReply(
     text,
     historyPrompt,
     enforceAdultUnlockReply(
@@ -702,6 +707,7 @@ export async function runChatbotAiResponse(params: {
     )
     ),
     subscriptionPayUrl
+    )
   );
   const actionOutcome = await runSigmaActionFromMatches(
     actions,
