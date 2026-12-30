@@ -120,6 +120,7 @@ export function WarmupCampaignRow({
   isLast,
   isBaseContact,
   isLoading,
+  chipStatus,
   onSelectCampaign,
   onEditCampaign,
   onQuickAction,
@@ -131,6 +132,7 @@ export function WarmupCampaignRow({
   isLast: boolean;
   isBaseContact: boolean;
   isLoading: boolean;
+  chipStatus?: string;
   onSelectCampaign: (id: string) => void;
   onEditCampaign: (id: string) => void;
   onQuickAction: (id: string, action: 'pause' | 'resume' | 'stop') => void;
@@ -140,6 +142,7 @@ export function WarmupCampaignRow({
   const isMatured = camp.currentDay >= camp.totalDays;
   const hasConsecutiveFailures = (camp.stats?.consecutiveFailures ?? 0) >= 3;
   const lastMessage = camp.stats?.lastMessage;
+  const chipOnline = chipStatus === 'CONNECTED';
 
   return (
     <div
@@ -210,6 +213,16 @@ export function WarmupCampaignRow({
           >
             {statusCfg.label}
           </span>
+
+          {!chipOnline && (
+            <span
+              className="badge badge-error"
+              style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
+              title="Este chip não está conectado. Conecte em Conexões para poder retomar o aquecimento."
+            >
+              {chipStatus === 'INITIALIZING' ? '● Conectando' : '● Offline'}
+            </span>
+          )}
 
           <span
             style={{
@@ -297,6 +310,7 @@ export function WarmupCampaignRow({
       <WarmupCampaignActions
         camp={camp}
         isLoading={isLoading}
+        chipOnline={chipOnline}
         onSelectCampaign={onSelectCampaign}
         onEditCampaign={onEditCampaign}
         onQuickAction={onQuickAction}

@@ -20,6 +20,7 @@ const compactBtnStyle: React.CSSProperties = {
 export function WarmupCampaignActions({
   camp,
   isLoading,
+  chipOnline = true,
   onSelectCampaign,
   onEditCampaign,
   onQuickAction,
@@ -27,6 +28,7 @@ export function WarmupCampaignActions({
 }: {
   camp: WarmupCampaign;
   isLoading: boolean;
+  chipOnline?: boolean;
   onSelectCampaign: (id: string) => void;
   onEditCampaign: (id: string) => void;
   onQuickAction: (id: string, action: 'pause' | 'resume' | 'stop') => void;
@@ -71,10 +73,19 @@ export function WarmupCampaignActions({
         <button
           type="button"
           className="btn btn-primary"
-          style={compactBtnStyle}
+          style={
+            chipOnline
+              ? compactBtnStyle
+              : { ...compactBtnStyle, opacity: 0.45, cursor: 'not-allowed' }
+          }
           onClick={() => onQuickAction(camp.id, 'resume')}
-          disabled={isLoading}
-          title="Retomar"
+          disabled={isLoading || !chipOnline}
+          title={
+            chipOnline
+              ? 'Retomar'
+              : 'Chip offline — conecte em Conexões para retomar'
+          }
+          aria-label={chipOnline ? 'Retomar' : 'Chip offline, não dá para retomar'}
         >
           {isLoading ? '…' : <Play size={13} />}
         </button>
@@ -86,8 +97,12 @@ export function WarmupCampaignActions({
           className="btn btn-primary"
           style={compactBtnStyle}
           onClick={() => onQuickAction(camp.id, 'resume')}
-          disabled={isLoading}
-          title="Continuar Aquecendo em Modo Manutenção Perpétua"
+          disabled={isLoading || !chipOnline}
+          title={
+            chipOnline
+              ? 'Continuar Aquecendo em Modo Manutenção Perpétua'
+              : 'Chip offline — conecte em Conexões para continuar'
+          }
         >
           {isLoading ? '…' : <RotateCw size={11} />}
           <span>Continuar</span>
