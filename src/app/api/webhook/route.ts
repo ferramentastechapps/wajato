@@ -25,6 +25,7 @@ import { recordChatMessage } from '@/lib/chat-store';
 import { extractInboundMediaMeta, persistInboundMedia } from '@/lib/chat-media';
 import type { ChatbotMediaAttachment } from '@/lib/chatbot/types';
 import { detectOptOutRequest } from '@/lib/opt-out';
+import { detectAlreadyHasApp } from '@/lib/chatbot/hook-reply-intent';
 import {
   decideOwnerAlert,
   resolveOwnerAlertPhoneChain,
@@ -948,7 +949,30 @@ export async function POST(request: Request) {
                       orderBy: { hookSentAt: 'desc' },
                     });
 
+                    // Cliente leu o gancho e respondeu que JÁ TEM o
+                    // aplicativo (30/12): NÃO disparar o template de
+                    // apresentação — marca o log e deixa o agente ler a
+                    // mensagem e responder conforme (hookHandled segue
+                    // false e cai no chatbot abaixo).
                     if (
+                      pendingHookLog &&
+                      pendingHookLog.campaign.status === 'SENDING' &&
+                      detectAlreadyHasApp(messageText)
+                    ) {
+                      console.log(
+                        `[Webhook] 📱 Contato ${phone} já tem o aplicativo ("${messageText}") — template principal NÃO enviado, agente responde conforme.`
+                      );
+                      await prisma.messageLog.update({
+                        where: { id: pendingHookLog.id },
+                        data: {
+                          hookStatus: 'REPLIED',
+                          hookRepliedAt: new Date(),
+                          status: 'FAILED',
+                          error:
+                            'Template não enviado: cliente já tem o aplicativo',
+                        },
+                      });
+                    } else if (
                       pendingHookLog &&
                       pendingHookLog.campaign.status === 'SENDING'
                     ) {
