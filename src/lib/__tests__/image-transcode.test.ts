@@ -79,7 +79,7 @@ describe('image-transcode', () => {
     expect(fsMocks.existsSync).not.toHaveBeenCalled();
   });
 
-  it('lê dimensões JPEG/PNG e decide padding sem corte', () => {
+  it('lê dimensões JPEG/PNG e decide preenchimento sem corte', () => {
     // JPEG mínimo com SOF0 1920x1080
     const jpg = Buffer.concat([
       Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]),
@@ -96,19 +96,19 @@ describe('image-transcode', () => {
     expect(getImageDimensions(png)).toEqual({ width: 800, height: 600 });
   });
 
-  it('reaproveita cache _wa.jpg já normalizado', async () => {
+  it('reaproveita cache _wab.jpg já normalizado (blur-fill)', async () => {
     fsMocks.existsSync.mockImplementation((p: string) =>
-      String(p).endsWith('banner_wa.jpg')
+      String(p).endsWith('banner_wab.jpg')
     );
     fsMocks.statSync.mockReturnValue({ size: 12345 });
     const out = await ensureJpegUrlForWhatsApp(
       'https://wajato.ftech-apps.com.br/api/uploads/banner.jpg'
     );
-    expect(out).toBe('https://wajato.ftech-apps.com.br/api/uploads/banner_wa.jpg');
+    expect(out).toBe('https://wajato.ftech-apps.com.br/api/uploads/banner_wab.jpg');
     expect(execFileMock).not.toHaveBeenCalled();
   });
 
-  it('JPG largo de template ganha padding (_wa.jpg), não passa direto cortado', async () => {
+  it('JPG largo de template ganha blur-fill (_wab.jpg), sem corte e sem borda preta', async () => {
     const wideJpg = Buffer.concat([
       Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08]),
       Buffer.from([0x04, 0x38, 0x07, 0x80, 0x03]),
@@ -122,18 +122,20 @@ describe('image-transcode', () => {
       makeFakeFfmpegChild(jpegHeader, 0)
     );
     const out = await ensureJpegUrlForWhatsApp('/api/uploads/banner.jpg');
-    expect(out).toBe('/api/uploads/banner_wa.jpg');
-    // ffmpeg chamado com filtro pad (sem crop)
+    expect(out).toBe('/api/uploads/banner_wab.jpg');
+    // ffmpeg chamado com blur-fill da própria imagem: sem pad preto
     const args = execFileMock.mock.calls[0][1] as string[];
-    expect(args.join(' ')).toContain('pad=');
-    expect(args.join(' ')).not.toContain('crop');
+    expect(args.join(' ')).toContain('gblur');
+    expect(args.join(' ')).toContain('overlay');
+    expect(args.join(' ')).not.toContain('color=black');
+    expect(args.join(' ')).not.toContain('pad=');
     expect(fsMocks.writeFileSync).toHaveBeenCalledWith(
-      expect.stringMatching(/banner_wa\.jpg$/),
+      expect.stringMatching(/banner_wab\.jpg$/),
       jpegHeader
     );
   });
 
-  it('converte upload local .webp largo para _wa.jpg via ffmpeg', async () => {
+  it('converte upload local .webp largo para _wab.jpg via ffmpeg', async () => {
     fsMocks.existsSync.mockImplementation((p: string) =>
       String(p).endsWith('banner.webp')
     );
@@ -142,7 +144,7 @@ describe('image-transcode', () => {
       makeFakeFfmpegChild(jpegHeader, 0)
     );
     const out = await ensureJpegUrlForWhatsApp('/api/uploads/banner.webp');
-    expect(out).toBe('/api/uploads/banner_wa.jpg');
+    expect(out).toBe('/api/uploads/banner_wab.jpg');
   });
 
   it('retorna null se ffmpeg falhar ao converter buffer WebP', async () => {
