@@ -61,6 +61,7 @@ const makeInstance = (
   inheritPreviousDayLimits: false,
   warmupStage: 'FOUNDATION',
   companyId: null,
+  autoWarmup: false,
   isOfficial: false,
   updatedAt: new Date(),
   ...overrides,

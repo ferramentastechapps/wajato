@@ -708,7 +708,7 @@ export async function runChatbotAiResponse(params: {
     ),
     subscriptionPayUrl
     )
-  );
+  ));
   const actionOutcome = await runSigmaActionFromMatches(
     actions,
     phone,
