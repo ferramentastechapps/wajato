@@ -4,7 +4,7 @@ import type {
   CampaignInstanceOption,
   CampaignSegmentOption,
   CampaignTemplateOption,
-  type WeekendHours,
+  WeekendHours,
 } from './campaigns-types';
 
 export interface CreateCampaignInput {

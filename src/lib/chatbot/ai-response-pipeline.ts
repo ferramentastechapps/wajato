@@ -688,25 +688,26 @@ export async function runChatbotAiResponse(params: {
     : null;
   const cleanResponse = enforceGreetingTime(
     enforceSubscriptionLinkReply(
-    text,
-    historyPrompt,
-    enforceAdultUnlockReply(
-    text,
-    historyPrompt,
-    enforceRokuTvReply(
-    text,
-    historyPrompt,
-    enforceTemplateNegativeReply(
       text,
       historyPrompt,
-      sanitizeAiUrls(
-        normalizeZuxoBrandText(
-          await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+      enforceAdultUnlockReply(
+        text,
+        historyPrompt,
+        enforceRokuTvReply(
+          text,
+          historyPrompt,
+          enforceTemplateNegativeReply(
+            text,
+            historyPrompt,
+            sanitizeAiUrls(
+              normalizeZuxoBrandText(
+                await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+              )
+            )
+          )
         )
-      )
-    )
-    ),
-    subscriptionPayUrl
+      ),
+      subscriptionPayUrl
     )
   );
   const actionOutcome = await runSigmaActionFromMatches(

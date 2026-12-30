@@ -59,6 +59,7 @@ const makeInstance = (
   campaignDailyLimit: 200,
   warmupDailyLimit: 100,
   inheritPreviousDayLimits: false,
+  autoWarmup: false,
   warmupStage: 'FOUNDATION',
   companyId: null,
   isOfficial: false,
