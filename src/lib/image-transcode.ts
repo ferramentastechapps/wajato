@@ -116,19 +116,14 @@ export function getImageDimensions(buf: Buffer): ImageDimensions | null {
 }
 
 /**
- * O WhatsApp corta as laterais (ou topo/base) da prévia de imagem com legenda
- * quando a proporção foge do quadrado — foi o corte do template CineON/Zuxo.
- * Imagem quase quadrada passa direto; o resto ganha padding, nunca corte.
+ * Imagem vai só ela, no tamanho/proporção normal (retangular continua
+ * retangular): re-encoda pra JPEG limitando o maior lado a 1600px e
+ * mantendo a proporção original — sem preencher quadrado, sem blur,
+ * sem borda e sem corte. O re-encode também limpa EXIF/orientação que
+ * fazia o WhatsApp montar a prévia quadrada e cortar as laterais.
  */
-export function needsWhatsAppPadding(d: ImageDimensions | null): boolean {
-  if (!d || d.width <= 0 || d.height <= 0) return false;
-  const ratio = d.width / d.height;
-  return ratio > 1.05 || ratio < 0.95;
-}
-
-const WHATSAPP_PAD_FILTER =
-  "scale='min(1600,iw)':'min(1600,ih)':force_original_aspect_ratio=decrease," +
-  "pad=w='max(iw,ih)':h='max(iw,ih)':x='(ow-iw)/2':y='(oh-ih)/2':color=black";
+const WHATSAPP_IMAGE_FILTER =
+  "scale=w='min(1600,iw)':h='min(1600,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuvj420p";
 
 function whatsappJpegArgs(inputIsWebp: boolean): string[] {
   return [
@@ -136,13 +131,13 @@ function whatsappJpegArgs(inputIsWebp: boolean): string[] {
     ...(inputIsWebp ? ['-f', 'webp_pipe'] : []),
     '-i', 'pipe:0',
     '-frames:v', '1',
-    '-vf', WHATSAPP_PAD_FILTER,
+    '-vf', WHATSAPP_IMAGE_FILTER,
     '-q:v', '3',
     '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1',
   ];
 }
 
-/** JPEG quadrado com padding (imagem inteira visível), via ffmpeg local/container. */
+/** JPEG na proporção original (só a imagem, sem preenchimento), via ffmpeg local/container. */
 export async function normalizeImageBufferForWhatsApp(
   inputBuffer: Buffer
 ): Promise<Buffer | null> {
@@ -238,7 +233,7 @@ async function normalizeLocalUpload(
 ): Promise<string> {
   const uploadsDir = getUploadsDir();
   const srcPath = path.join(uploadsDir, filename);
-  const jpgFilename = filename.replace(/\.[^.]+$/, '') + '_wa.jpg';
+  const jpgFilename = filename.replace(/\.[^.]+$/, '') + '_wan.jpg';
   const jpgPath = path.join(uploadsDir, jpgFilename);
 
   if (fs.existsSync(jpgPath) && fs.statSync(jpgPath).size > 0) {
@@ -247,9 +242,6 @@ async function normalizeLocalUpload(
   if (!fs.existsSync(srcPath)) return mediaUrl;
 
   const buf = fs.readFileSync(srcPath);
-  const dims = getImageDimensions(buf);
-  // JPEG quase quadrado já abre inteiro: não mexe.
-  if (isJpegBuffer(buf) && dims && !needsWhatsAppPadding(dims)) return mediaUrl;
 
   const jpegBuf = await normalizeImageBufferForWhatsApp(buf);
   if (!jpegBuf) {
@@ -270,7 +262,7 @@ async function normalizeLocalUpload(
 
 async function normalizeExternalImageUrl(mediaUrl: string): Promise<string> {
   const hash = crypto.createHash('sha256').update(mediaUrl).digest('hex').slice(0, 16);
-  const jpgFilename = `ext_img_${hash}_wa.jpg`;
+  const jpgFilename = `ext_img_${hash}_wan.jpg`;
   const uploadsDir = getUploadsDir();
   const jpgPath = path.join(uploadsDir, jpgFilename);
 
@@ -280,8 +272,6 @@ async function normalizeExternalImageUrl(mediaUrl: string): Promise<string> {
   const res = await fetch(mediaUrl, { signal: AbortSignal.timeout(10_000) });
   if (!res.ok) return mediaUrl;
   const buf = Buffer.from(await res.arrayBuffer());
-  const dims = getImageDimensions(buf);
-  if (isJpegBuffer(buf) && dims && !needsWhatsAppPadding(dims)) return mediaUrl;
 
   const jpegBuf = await normalizeImageBufferForWhatsApp(buf);
   if (!jpegBuf) return mediaUrl;
@@ -292,10 +282,9 @@ async function normalizeExternalImageUrl(mediaUrl: string): Promise<string> {
 
 /**
  * Garante imagem inteira na prévia do WhatsApp, qualquer formato de origem:
- * WebP/PNG viram JPEG e imagem larga/alta ganha padding até quadrada
- * (cache `_wa.jpg` em public/uploads) — nunca corte lateral.
- * O conserto de 24/12 só convertia WebP; JPG largo de template passava
- * direto e o WhatsApp cortava as laterais na legenda.
+ * vira JPEG só com a imagem, na proporção original (retangular normal),
+ * maior lado até 1600px (cache `_wan.jpg` em public/uploads) — sem
+ * preenchimento quadrado, sem blur, sem borda e sem corte lateral.
  */
 export async function ensureJpegUrlForWhatsApp(
   mediaUrl: string

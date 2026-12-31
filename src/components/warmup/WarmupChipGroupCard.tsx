@@ -275,6 +275,7 @@ export function WarmupChipGroupCard({
               isLast={idx === rows.length - 1}
               isBaseContact={row.isBaseContact}
               isLoading={actionLoading === row.campaign.id}
+              chipStatus={inst?.status}
               onSelectCampaign={onSelectCampaign}
               onEditCampaign={onEditCampaign}
               onQuickAction={onQuickAction}

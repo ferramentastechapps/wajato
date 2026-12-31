@@ -26,6 +26,7 @@ import {
   resolveCompany,
 } from './chatbot/company-and-rules';
 import { runChatbotAiResponse } from './chatbot/ai-response-pipeline';
+import { OPT_OUT_REPLY, detectOptOut } from './chatbot/opt-out';
 import { enrichInboundTextWithMedia } from './chatbot/media-understanding';
 import { expandBrazilianPhoneVariants } from './chat-phone';
 import { advanceContactCrmStage } from './crm-pipeline';
@@ -150,6 +151,50 @@ async function handleOptedOutContact(params: {
       error: getErrorMessage(optInErr),
     });
   }
+}
+
+// Opt-out automático (30/12): "não tenho interesse" e variações registram
+// opt-out na hora, antes de regra/IA — campanha já respeita optOut no
+// message-worker. Registra mesmo com chatbot pausado (humano atendendo),
+// mas só responde o encerramento se não estiver pausado.
+async function handleOptOutRequest(params: {
+  phone: string;
+  text: string;
+  instanceName: string;
+  contactRecord: ContactRecordLike | null;
+  paused: boolean;
+}): Promise<boolean> {
+  const { phone, text, instanceName, contactRecord, paused } = params;
+  if (contactRecord?.optOut || !detectOptOut(text)) return false;
+
+  try {
+    await prisma.contact.upsert({
+      where: { phone },
+      update: { optOut: true, optOutAt: new Date() },
+      create: {
+        phone,
+        name: contactRecord?.name || null,
+        optOut: true,
+        optOutAt: new Date(),
+      },
+    });
+    await applyTagsToContact(phone, ['opt-out']);
+    logger.info('[Chatbot] Opt-out automático registrado', { phone, text });
+  } catch (optErr: unknown) {
+    logger.error('[Chatbot] Erro ao registrar opt-out automático', {
+      phone,
+      error: getErrorMessage(optErr),
+    });
+    return false;
+  }
+
+  if (!paused) {
+    await evolutionApi.sendTextMessage(instanceName, phone, OPT_OUT_REPLY);
+    await prisma.chatbotLog.create({
+      data: { phone, messageIn: text, messageOut: OPT_OUT_REPLY, source: 'RULE' },
+    });
+  }
+  return true;
 }
 
 async function dispatchAiFallback(params: {
@@ -287,6 +332,19 @@ export async function handleChatbotIncoming(
   inFlightPhones.add(normPhone);
   try {
     const { contactRecord, paused } = await loadContactAndCheckPause(phone);
+
+    if (
+      await handleOptOutRequest({
+        phone,
+        text,
+        instanceName,
+        contactRecord,
+        paused,
+      })
+    ) {
+      return;
+    }
+
     if (paused) return;
 
     if (contactRecord?.optOut) {

@@ -72,6 +72,7 @@ const makeInstance = (overrides: Partial<WhatsAppInstanceRow> = {}) => ({
   autoWarmup: false,
   warmupStage: 'FOUNDATION', // fase de aquecimento (schema atual)
   companyId: null, // empresa vinculada à instância (schema atual)
+  autoWarmup: false,
   isOfficial: false, // campo adicionado no schema
   updatedAt: new Date(),
   ...overrides,

@@ -84,6 +84,11 @@ import {
   buildCurrentTimeHint,
   enforceGreetingTime,
 } from './greeting-time';
+import {
+  buildAlreadyHasAppHint,
+  detectAlreadyHasApp,
+  enforceAlreadyHasAppReply,
+} from './hook-reply-intent';
 
 // A IA às vezes "remenda" o link de checkout copiado do histórico; troca pelo link real salvo.
 async function findPayUrlForPhone(phone: string): Promise<string | null> {
@@ -555,6 +560,7 @@ ${companyKnowledgeSection}
 ${memoryPromptSection}
 ${reactionHint}
 ${isTemplateNegativeReply(text, historyPrompt) ? buildTemplateNegativeHint() : ''}
+${detectAlreadyHasApp(text) ? buildAlreadyHasAppHint() : ''}
 ${mentionsRokuTv(text, historyPrompt) ? buildRokuTvHint() : ''}
 ${shouldSendMsxTutorial(text, historyPrompt) ? buildMsxTutorialHint() : ''}
 ${asksAdultUnlock(text, historyPrompt) ? buildAdultUnlockHint() : ''}
@@ -696,12 +702,15 @@ export async function runChatbotAiResponse(params: {
         enforceRokuTvReply(
           text,
           historyPrompt,
-          enforceTemplateNegativeReply(
+          enforceAlreadyHasAppReply(
             text,
-            historyPrompt,
-            sanitizeAiUrls(
-              normalizeZuxoBrandText(
-                await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+            enforceTemplateNegativeReply(
+              text,
+              historyPrompt,
+              sanitizeAiUrls(
+                normalizeZuxoBrandText(
+                  await fixCheckoutLinksForPhone(phone, parsed.cleanResponse)
+                )
               )
             )
           )
