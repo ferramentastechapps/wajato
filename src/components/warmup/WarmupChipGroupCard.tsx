@@ -97,6 +97,7 @@ export function WarmupChipGroupCard({
   ownCampaigns,
   summary,
   inst,
+  instances,
   isCollapsed,
   actionLoading,
   onToggleCollapse,
@@ -111,6 +112,7 @@ export function WarmupChipGroupCard({
   ownCampaigns: WarmupCampaign[];
   summary: ChipGroupSummary;
   inst: WhatsAppInst | undefined;
+  instances: WhatsAppInst[];
   isCollapsed: boolean;
   actionLoading: string | null;
   onToggleCollapse: () => void;
@@ -275,7 +277,7 @@ export function WarmupChipGroupCard({
               isLast={idx === rows.length - 1}
               isBaseContact={row.isBaseContact}
               isLoading={actionLoading === row.campaign.id}
-              chipStatus={inst?.status}
+              instances={instances}
               onSelectCampaign={onSelectCampaign}
               onEditCampaign={onEditCampaign}
               onQuickAction={onQuickAction}

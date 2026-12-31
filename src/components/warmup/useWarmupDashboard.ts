@@ -119,7 +119,12 @@ export function useWarmupDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
-      if (res.ok) await fetchCampaigns();
+      if (res.ok) {
+        await fetchCampaigns();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Não foi possível executar esta ação.');
+      }
     } finally {
       setActionLoading(null);
     }

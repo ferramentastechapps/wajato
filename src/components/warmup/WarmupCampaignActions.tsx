@@ -21,6 +21,7 @@ export function WarmupCampaignActions({
   camp,
   isLoading,
   chipOnline = true,
+  offlineTooltip,
   onSelectCampaign,
   onEditCampaign,
   onQuickAction,
@@ -29,11 +30,14 @@ export function WarmupCampaignActions({
   camp: WarmupCampaign;
   isLoading: boolean;
   chipOnline?: boolean;
+  offlineTooltip?: string;
   onSelectCampaign: (id: string) => void;
   onEditCampaign: (id: string) => void;
   onQuickAction: (id: string, action: 'pause' | 'resume' | 'stop') => void;
   onDeleteCampaign: (id: string) => void;
 }) {
+  const resumeBlockedTooltip =
+    offlineTooltip || 'Chip offline — conecte em Conexões para retomar';
   return (
     <div style={{ display: 'flex', gap: '0.4rem', flexShrink: 0 }}>
       <button
@@ -80,12 +84,8 @@ export function WarmupCampaignActions({
           }
           onClick={() => onQuickAction(camp.id, 'resume')}
           disabled={isLoading || !chipOnline}
-          title={
-            chipOnline
-              ? 'Retomar'
-              : 'Chip offline — conecte em Conexões para retomar'
-          }
-          aria-label={chipOnline ? 'Retomar' : 'Chip offline, não dá para retomar'}
+          title={chipOnline ? 'Retomar' : resumeBlockedTooltip}
+          aria-label={chipOnline ? 'Retomar' : resumeBlockedTooltip}
         >
           {isLoading ? '…' : <Play size={13} />}
         </button>
@@ -95,13 +95,22 @@ export function WarmupCampaignActions({
         <button
           type="button"
           className="btn btn-primary"
-          style={compactBtnStyle}
+          style={
+            chipOnline
+              ? compactBtnStyle
+              : { ...compactBtnStyle, opacity: 0.45, cursor: 'not-allowed' }
+          }
           onClick={() => onQuickAction(camp.id, 'resume')}
           disabled={isLoading || !chipOnline}
           title={
             chipOnline
               ? 'Continuar Aquecendo em Modo Manutenção Perpétua'
-              : 'Chip offline — conecte em Conexões para continuar'
+              : resumeBlockedTooltip
+          }
+          aria-label={
+            chipOnline
+              ? 'Continuar Aquecendo em Modo Manutenção Perpétua'
+              : resumeBlockedTooltip
           }
         >
           {isLoading ? '…' : <RotateCw size={11} />}

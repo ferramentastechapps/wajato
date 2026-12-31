@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
+import { evolutionApi } from '@/lib/evolution';
 import {
   deleteWarmupCampaignRecord,
   findWarmupCampaignById,
   findWarmupCampaignDetails,
+  findWarmupChipsConnectionStatus,
   updateWarmupCampaignRecord,
 } from '@/lib/repositories/warmup-repository';
 import {
@@ -35,6 +37,41 @@ async function handlePauseCampaign(id: string, campaign: CampaignRecord) {
   });
 }
 
+async function validateChipsOnlineForResume(
+  campaign: CampaignRecord
+): Promise<string | null> {
+  const required = [campaign.sourceInstance];
+  if (
+    campaign.targetInstance &&
+    !campaign.isGroup &&
+    campaign.targetInstance !== campaign.sourceInstance
+  ) {
+    required.push(campaign.targetInstance);
+  }
+
+  const dbChips = await findWarmupChipsConnectionStatus(required);
+  const dbStatusByName = new Map(dbChips.map((c) => [c.name, c.status]));
+
+  const offlineNames: string[] = [];
+  for (const name of required) {
+    const dbStatus = dbStatusByName.get(name);
+    if (dbStatus !== 'CONNECTED') {
+      offlineNames.push(name);
+      continue;
+    }
+    const liveState = await evolutionApi
+      .getConnectionState(name)
+      .catch(() => 'DISCONNECTED');
+    if (liveState !== 'CONNECTED') {
+      offlineNames.push(name);
+    }
+  }
+
+  if (offlineNames.length === 0) return null;
+  const label = offlineNames.join(' e ');
+  return `Chip offline (${label}) — conecte em Conexões antes de retomar este aquecimento.`;
+}
+
 async function handleResumeCampaign(
   id: string,
   campaign: CampaignRecord,
@@ -46,6 +83,11 @@ async function handleResumeCampaign(
       { error: 'Campanha já está em execução' },
       { status: 400 }
     );
+  }
+
+  const offlineError = await validateChipsOnlineForResume(campaign);
+  if (offlineError) {
+    return NextResponse.json({ error: offlineError }, { status: 400 });
   }
 
   const isReactivating =

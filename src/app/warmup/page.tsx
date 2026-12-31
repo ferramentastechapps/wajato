@@ -237,6 +237,7 @@ export default function WarmupPage() {
                 ownCampaigns={ownCampaigns}
                 summary={summary}
                 inst={instances.find((i) => i.name === instanceName)}
+                instances={instances}
                 isCollapsed={!expandedChips.has(instanceName)}
                 actionLoading={actionLoading}
                 onToggleCollapse={() => toggleChip(instanceName)}
@@ -347,6 +348,7 @@ export default function WarmupPage() {
       {selectedCampaign && (
         <WarmupChatViewer
           campaignId={selectedCampaign}
+          instances={instances}
           onClose={() => setSelectedCampaign(null)}
           onStatusChange={fetchCampaigns}
         />

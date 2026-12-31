@@ -6,7 +6,9 @@ import {
   STATUS_CONFIG,
   TYPE_ICONS,
   type WarmupCampaign,
+  type WhatsAppInst,
 } from './warmup-page-types';
+import { getCampaignChipConnectivity } from './warmup-chip-status';
 import { WarmupCampaignActions } from './WarmupCampaignActions';
 
 function RoleAndStageBadge({
@@ -120,7 +122,7 @@ export function WarmupCampaignRow({
   isLast,
   isBaseContact,
   isLoading,
-  chipStatus,
+  instances,
   onSelectCampaign,
   onEditCampaign,
   onQuickAction,
@@ -132,7 +134,7 @@ export function WarmupCampaignRow({
   isLast: boolean;
   isBaseContact: boolean;
   isLoading: boolean;
-  chipStatus?: string;
+  instances: WhatsAppInst[];
   onSelectCampaign: (id: string) => void;
   onEditCampaign: (id: string) => void;
   onQuickAction: (id: string, action: 'pause' | 'resume' | 'stop') => void;
@@ -142,7 +144,7 @@ export function WarmupCampaignRow({
   const isMatured = camp.currentDay >= camp.totalDays;
   const hasConsecutiveFailures = (camp.stats?.consecutiveFailures ?? 0) >= 3;
   const lastMessage = camp.stats?.lastMessage;
-  const chipOnline = chipStatus === 'CONNECTED';
+  const connectivity = getCampaignChipConnectivity(camp, instances);
 
   return (
     <div
@@ -214,13 +216,13 @@ export function WarmupCampaignRow({
             {statusCfg.label}
           </span>
 
-          {!chipOnline && (
+          {!connectivity.canResume && (
             <span
               className="badge badge-error"
               style={{ fontSize: '0.64rem', padding: '0.12rem 0.5rem' }}
-              title="Este chip não está conectado. Conecte em Conexões para poder retomar o aquecimento."
+              title={connectivity.tooltip}
             >
-              {chipStatus === 'INITIALIZING' ? '● Conectando' : '● Offline'}
+              {connectivity.badgeLabel}
             </span>
           )}
 
@@ -310,7 +312,8 @@ export function WarmupCampaignRow({
       <WarmupCampaignActions
         camp={camp}
         isLoading={isLoading}
-        chipOnline={chipOnline}
+        chipOnline={connectivity.canResume}
+        offlineTooltip={connectivity.tooltip}
         onSelectCampaign={onSelectCampaign}
         onEditCampaign={onEditCampaign}
         onQuickAction={onQuickAction}

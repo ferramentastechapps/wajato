@@ -16,6 +16,7 @@ export interface WarmupChatCampaign {
   id: string;
   name?: string;
   sourceInstance: string;
+  targetInstance?: string | null;
   targetPhone: string;
   targetPhones?: string;
   isGroup?: boolean;

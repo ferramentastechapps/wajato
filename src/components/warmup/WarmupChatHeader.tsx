@@ -13,6 +13,9 @@ interface WarmupChatHeaderProps {
   subTitle: string;
   loading: boolean;
   actionLoading: boolean;
+  chipOnline?: boolean;
+  offlineLabel?: string;
+  offlineTooltip?: string;
   unrepliedCount: number;
   totalLogsCount: number;
   onAction: (action: 'pause' | 'resume' | 'stop') => void;
@@ -41,6 +44,9 @@ export function WarmupChatHeader({
   subTitle,
   loading,
   actionLoading,
+  chipOnline = true,
+  offlineLabel,
+  offlineTooltip,
   unrepliedCount,
   totalLogsCount,
   onAction,
@@ -126,6 +132,21 @@ export function WarmupChatHeader({
                 • {subTitle}
               </span>
             )}
+            {!chipOnline && offlineLabel && (
+              <span
+                style={{
+                  background: 'rgba(239,68,68,0.28)',
+                  color: '#fecaca',
+                  padding: '0.08rem 0.4rem',
+                  borderRadius: '999px',
+                  fontSize: '0.64rem',
+                  fontWeight: 700,
+                }}
+                title={offlineTooltip}
+              >
+                {offlineLabel}
+              </span>
+            )}
             {loading && (
               <RefreshCw
                 size={10}
@@ -149,9 +170,18 @@ export function WarmupChatHeader({
           {campaign?.status === 'PAUSED' && (
             <button
               onClick={() => onAction('resume')}
-              disabled={actionLoading}
-              title="Retomar"
-              style={iconBtn({ background: 'rgba(16,185,129,0.3)' })}
+              disabled={actionLoading || !chipOnline}
+              title={
+                chipOnline
+                  ? 'Retomar'
+                  : offlineTooltip ||
+                    'Chip offline — conecte em Conexões para retomar'
+              }
+              style={iconBtn({
+                background: 'rgba(16,185,129,0.3)',
+                opacity: chipOnline ? 1 : 0.45,
+                cursor: chipOnline ? 'pointer' : 'not-allowed',
+              })}
             >
               <Play size={16} />
             </button>

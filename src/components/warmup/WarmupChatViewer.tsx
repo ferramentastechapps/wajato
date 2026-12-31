@@ -10,14 +10,19 @@ import {
 import { WarmupChatHeader } from '@/components/warmup/WarmupChatHeader';
 import { WarmupChatMessages } from '@/components/warmup/WarmupChatMessages';
 
+import { getCampaignChipConnectivity } from '@/components/warmup/warmup-chip-status';
+import type { WhatsAppInst } from '@/components/warmup/warmup-page-types';
+
 interface Props {
   campaignId: string;
+  instances?: WhatsAppInst[];
   onClose: () => void;
   onStatusChange?: () => void;
 }
 
 export default function WarmupChatViewer({
   campaignId,
+  instances = [],
   onClose,
   onStatusChange,
 }: Props) {
@@ -99,6 +104,9 @@ export default function WarmupChatViewer({
       if (res.ok) {
         await fetchData();
         onStatusChange?.();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || 'Não foi possível executar esta ação.');
       }
     } finally {
       setActionLoading(false);
@@ -154,6 +162,17 @@ export default function WarmupChatViewer({
     else last.messages.push(log);
   }
 
+  const connectivity = campaign
+    ? getCampaignChipConnectivity(
+        {
+          sourceInstance: campaign.sourceInstance,
+          targetInstance: campaign.targetInstance,
+          isGroup: campaign.isGroup,
+        },
+        instances
+      )
+    : { canResume: true, badgeLabel: '', tooltip: '', offlineChips: [] };
+
   return (
     <div className="modal-overlay">
       <div
@@ -174,6 +193,9 @@ export default function WarmupChatViewer({
           subTitle={subTitle}
           loading={loading}
           actionLoading={actionLoading}
+          chipOnline={instances.length === 0 ? true : connectivity.canResume}
+          offlineLabel={connectivity.badgeLabel}
+          offlineTooltip={connectivity.tooltip}
           unrepliedCount={unrepliedCount}
           totalLogsCount={logs.length}
           onAction={handleAction}

@@ -126,3 +126,11 @@ export async function createWarmupCampaignRecord(
 ) {
   return prisma.warmupCampaign.create({ data });
 }
+
+export async function findWarmupChipsConnectionStatus(names: string[]) {
+  if (names.length === 0) return [];
+  return prisma.whatsAppInstance.findMany({
+    where: { name: { in: names } },
+    select: { name: true, status: true },
+  });
+}
