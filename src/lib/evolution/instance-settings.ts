@@ -6,12 +6,16 @@ import {
   getInstanceToken,
   parseProxyUrl,
 } from './client';
+import { fetchInstances } from './instance-lifecycle';
 import {
   readAxiosStatus,
   toEvolutionErrorMeta,
   toLogMeta,
   type EvolutionApiResponse,
 } from './types';
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function subscribeEvolutionGoWebhook(
   instanceName: string,
@@ -157,18 +161,81 @@ export async function updateProfilePicture(
   }
 }
 
+async function resolveEvolutionGoInstanceId(
+  instanceName: string
+): Promise<string | null> {
+  if (UUID_RE.test(instanceName)) return instanceName;
+  try {
+    const instances = await fetchInstances();
+    const found = instances.find(
+      (i) =>
+        (i.name && i.name.toLowerCase() === instanceName.toLowerCase()) ||
+        i.id === instanceName
+    );
+    if (found?.id && UUID_RE.test(found.id)) {
+      return found.id;
+    }
+  } catch {
+    // fallback para Evolution Node
+  }
+  return null;
+}
+
+async function clearEvolutionProxy(
+  instanceName: string,
+  goInstanceId: string | null
+): Promise<void> {
+  if (goInstanceId) {
+    try {
+      await evolutionClient.delete(`/instance/proxy/${goInstanceId}`);
+      return;
+    } catch (goErr: unknown) {
+      if (readAxiosStatus(goErr) !== 404) throw goErr;
+    }
+  }
+  try {
+    await evolutionClient.post(`/proxy/set/${instanceName}`, {
+      enabled: false,
+    });
+  } catch (nodeErr: unknown) {
+    if (!goInstanceId || readAxiosStatus(nodeErr) !== 404) throw nodeErr;
+  }
+}
+
+async function applyEvolutionProxy(
+  instanceName: string,
+  goInstanceId: string | null,
+  parsed: NonNullable<ReturnType<typeof parseProxyUrl>>
+): Promise<void> {
+  if (goInstanceId) {
+    const goPayload = {
+      host: parsed.host,
+      port: parsed.port,
+      protocol: parsed.protocol,
+      ...(parsed.username ? { username: parsed.username } : {}),
+      ...(parsed.password ? { password: parsed.password } : {}),
+    };
+    try {
+      await evolutionClient.post(`/instance/proxy/${goInstanceId}`, goPayload);
+      return;
+    } catch (goErr: unknown) {
+      if (readAxiosStatus(goErr) !== 404) throw goErr;
+    }
+  }
+  await evolutionClient.post(`/proxy/set/${instanceName}`, parsed);
+}
+
 /**
- * Define as configurações de Proxy para uma instância do Evolution API
+ * Define as configurações de Proxy para uma instância do Evolution API (Go e Node)
  */
 export async function setInstanceProxy(
   instanceName: string,
   proxyUrl: string | null
 ): Promise<void> {
   try {
+    const goInstanceId = await resolveEvolutionGoInstanceId(instanceName);
     if (!proxyUrl) {
-      await evolutionClient.post(`/proxy/set/${instanceName}`, {
-        enabled: false,
-      });
+      await clearEvolutionProxy(instanceName, goInstanceId);
       return;
     }
 
@@ -178,8 +245,7 @@ export async function setInstanceProxy(
         'Formato de Proxy inválido. Use o padrão http://usuario:senha@ip:porta'
       );
     }
-
-    await evolutionClient.post(`/proxy/set/${instanceName}`, parsed);
+    await applyEvolutionProxy(instanceName, goInstanceId, parsed);
   } catch (error: unknown) {
     logger.error(
       `Erro ao definir proxy para instância ${instanceName}`,

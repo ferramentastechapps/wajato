@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
+import { findProxyConflict } from '@/lib/proxy-allocation';
 import {
   deleteProxyById,
   findProxyById,
@@ -78,11 +79,11 @@ export async function DELETE(
         { status: 404 }
       );
     }
-    if (proxy.inUse) {
+    const conflict = await findProxyConflict(proxy.url);
+    if (conflict) {
       return NextResponse.json(
         {
-          error:
-            'Não é possível remover proxy em uso. Desconecte a instância primeiro.',
+          error: `Não é possível remover proxy em uso pela instância "${conflict.instanceName}". Desconecte ou troque o proxy da instância primeiro.`,
         },
         { status: 400 }
       );

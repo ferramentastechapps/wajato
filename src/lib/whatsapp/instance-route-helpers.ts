@@ -158,9 +158,10 @@ export async function syncGatewayProfileUpdates(
     }
   }
 
-  if (body.proxy !== undefined && body.proxy !== null) {
+  if (body.proxy !== undefined) {
+    const targetProxy = body.proxy ? String(body.proxy) : null;
     try {
-      await evolutionApi.setInstanceProxy(name, String(body.proxy));
+      await evolutionApi.setInstanceProxy(name, targetProxy);
       logger.info(
         `[PATCH Instance] Proxy atualizado com sucesso no gateway para ${name}`
       );

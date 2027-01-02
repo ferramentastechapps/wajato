@@ -27,9 +27,16 @@ export function NewInstanceModal({
       return;
     }
     let finalProxy = proxy.trim();
-    if (selectedProxyId === 'auto') {
-      const freeProxy = availableProxies.find((p) => !p.inUse);
-      if (freeProxy) finalProxy = freeProxy.url;
+    const autoAssignProxy = selectedProxyId === 'auto';
+    if (autoAssignProxy) {
+      const freeCount = availableProxies.filter((p) => !p.inUse).length;
+      if (freeCount === 0) {
+        setModalError(
+          'Nenhum proxy livre disponível. Cadastre novos proxies primeiro.'
+        );
+        return;
+      }
+      finalProxy = '';
     } else if (selectedProxyId) {
       const selected = availableProxies.find((p) => p.id === selectedProxyId);
       if (selected) finalProxy = selected.url;
@@ -42,7 +49,8 @@ export function NewInstanceModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: newInstanceName.trim(),
-          proxy: finalProxy || null,
+          proxy: autoAssignProxy ? 'AUTO' : finalProxy || null,
+          autoAssignProxy,
         }),
       });
       const data = await res.json();

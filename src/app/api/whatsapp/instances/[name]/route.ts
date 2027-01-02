@@ -4,6 +4,12 @@ import { clearChipDailyLimitPausedAt } from '@/lib/chip-protection-telemetry';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import {
+  findProxyConflict,
+  normalizeProxyUrl,
+  syncProxyInUseFlags,
+  withProxyAllocationLock,
+} from '@/lib/proxy-allocation';
+import {
   clearOtherOfficialInstances,
   deleteInstanceRecordByName,
   findInstanceByName,
@@ -120,6 +126,9 @@ export async function DELETE(_req: Request, { params }: Params) {
     }
 
     await deleteInstanceRecordByName(name);
+    if (dbInst.proxy) {
+      await syncProxyInUseFlags();
+    }
     return NextResponse.json({
       success: true,
       message: 'Instância excluída com sucesso',
@@ -152,6 +161,87 @@ async function clearDailyLimitPauseIfRecovered(
   }
 }
 
+async function validateAndNormalizePatchProxy(
+  name: string,
+  rawProxy: unknown
+): Promise<{ proxy: string | null } | { error: NextResponse }> {
+  const normalizedProxy =
+    typeof rawProxy === 'string' && rawProxy.trim()
+      ? normalizeProxyUrl(rawProxy)
+      : null;
+
+  if (!normalizedProxy) {
+    return { proxy: null };
+  }
+
+  if (!normalizedProxy.match(/^(https?|socks5):\/\/.+/i)) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'Formato de proxy inválido. Use http://, https:// ou socks5://',
+        },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const conflict = await findProxyConflict(normalizedProxy, name);
+  if (conflict) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `Este proxy já está em uso pela instância "${conflict.instanceName}". Cada instância deve usar um proxy exclusivo.`,
+        },
+        { status: 409 }
+      ),
+    };
+  }
+
+  return { proxy: normalizedProxy };
+}
+
+async function applyInstancePatch(
+  name: string,
+  body: Record<string, unknown>
+): Promise<NextResponse> {
+  const dbInst = await findInstanceByName(name);
+  if (!dbInst) {
+    return NextResponse.json(
+      { error: 'Instância não encontrada' },
+      { status: 404 }
+    );
+  }
+
+  if (body.proxy !== undefined) {
+    const validated = await validateAndNormalizePatchProxy(name, body.proxy);
+    if ('error' in validated) return validated.error;
+    body.proxy = validated.proxy;
+  }
+
+  const gatewayError = await syncGatewayProfileUpdates(name, body);
+  if (gatewayError) return gatewayError;
+
+  const effectiveCompanyId =
+    body.companyId !== undefined
+      ? (body.companyId as string | null) || null
+      : dbInst.companyId;
+  if (Boolean(body.isOfficial) && effectiveCompanyId) {
+    await clearOtherOfficialInstances(effectiveCompanyId, name);
+  }
+  if (body.profilePic !== undefined) invalidateInstanceAvatarCache(name);
+
+  const updatedInst = await updateInstanceFieldsByName(
+    name,
+    buildPatchDatabaseFields(body, dbInst)
+  );
+  if (body.proxy !== undefined) {
+    await syncProxyInUseFlags();
+  }
+  await clearDailyLimitPauseIfRecovered(name, updatedInst);
+  return NextResponse.json({ success: true, instance: updatedInst });
+}
+
 // PATCH — Atualiza configurações da instância (proxy, perfil, etc.)
 export async function PATCH(req: Request, { params }: Params) {
   try {
@@ -162,32 +252,8 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const { name } = await params;
     const body = (await req.json()) as Record<string, unknown>;
-    const dbInst = await findInstanceByName(name);
-    if (!dbInst) {
-      return NextResponse.json(
-        { error: 'Instância não encontrada' },
-        { status: 404 }
-      );
-    }
 
-    const gatewayError = await syncGatewayProfileUpdates(name, body);
-    if (gatewayError) return gatewayError;
-
-    const effectiveCompanyId =
-      body.companyId !== undefined
-        ? (body.companyId as string | null) || null
-        : dbInst.companyId;
-    if (Boolean(body.isOfficial) && effectiveCompanyId) {
-      await clearOtherOfficialInstances(effectiveCompanyId, name);
-    }
-    if (body.profilePic !== undefined) invalidateInstanceAvatarCache(name);
-
-    const updatedInst = await updateInstanceFieldsByName(
-      name,
-      buildPatchDatabaseFields(body, dbInst)
-    );
-    await clearDailyLimitPauseIfRecovered(name, updatedInst);
-    return NextResponse.json({ success: true, instance: updatedInst });
+    return await withProxyAllocationLock(() => applyInstancePatch(name, body));
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Erro interno';
     logger.error('Erro ao atualizar instância', { message });

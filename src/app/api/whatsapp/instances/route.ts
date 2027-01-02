@@ -3,6 +3,13 @@ import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import {
+  allocateUniqueFreeProxy,
+  findProxyConflict,
+  normalizeProxyUrl,
+  syncProxyInUseFlags,
+  withProxyAllocationLock,
+} from '@/lib/proxy-allocation';
+import {
   createWhatsAppInstanceRecord,
   findInstanceByName,
   listInstancesForSession,
@@ -93,37 +100,102 @@ async function configureInstanceProxyAndWebhook(
   }
 }
 
+async function resolveRequestedProxy(
+  proxy: unknown,
+  autoAssignProxy: boolean
+): Promise<{ proxy: string | null } | { error: NextResponse }> {
+  if (autoAssignProxy || proxy === 'AUTO') {
+    const freeProxy = await allocateUniqueFreeProxy();
+    if (!freeProxy) {
+      return {
+        error: NextResponse.json(
+          {
+            error:
+              'Nenhum proxy livre disponível. Cadastre novos proxies em Configurações > Proxies.',
+          },
+          { status: 409 }
+        ),
+      };
+    }
+    return { proxy: freeProxy.url };
+  }
+
+  if (typeof proxy !== 'string' || !proxy.trim()) {
+    return { proxy: null };
+  }
+
+  const normalized = normalizeProxyUrl(proxy);
+  if (!normalized.match(/^(https?|socks5):\/\/.+/i)) {
+    return {
+      error: NextResponse.json(
+        {
+          error:
+            'Formato de proxy inválido. Use http://, https:// ou socks5://',
+        },
+        { status: 400 }
+      ),
+    };
+  }
+
+  const conflict = await findProxyConflict(normalized);
+  if (conflict) {
+    return {
+      error: NextResponse.json(
+        {
+          error: `Este proxy já está em uso pela instância "${conflict.instanceName}". Cada instância deve usar um proxy exclusivo.`,
+        },
+        { status: 409 }
+      ),
+    };
+  }
+
+  return { proxy: normalized };
+}
+
 async function createAndRegisterInstance(
   cleanName: string,
-  proxy: string | undefined,
+  proxy: unknown,
+  autoAssignProxy: boolean,
   companyId: string | null
 ) {
-  const existing = await findInstanceByName(cleanName);
-  if (existing) {
+  return withProxyAllocationLock(async () => {
+    const existing = await findInstanceByName(cleanName);
+    if (existing) {
+      return NextResponse.json(
+        { error: 'Já existe uma instância cadastrada com este nome' },
+        { status: 400 }
+      );
+    }
+
+    const proxyResolution = await resolveRequestedProxy(proxy, autoAssignProxy);
+    if ('error' in proxyResolution) {
+      return proxyResolution.error;
+    }
+    const resolvedProxy = proxyResolution.proxy;
+
+    const gateway = await provisionGatewayInstance(cleanName);
+    if ('error' in gateway) {
+      return NextResponse.json({ error: gateway.error }, { status: 500 });
+    }
+
+    const newInst = await createWhatsAppInstanceRecord({
+      name: cleanName,
+      status: gateway.connectionState,
+      qrCode: gateway.qrCodeBase64,
+      proxy: resolvedProxy,
+      companyId,
+    });
+
+    if (resolvedProxy) {
+      await syncProxyInUseFlags();
+    }
+
+    await configureInstanceProxyAndWebhook(cleanName, resolvedProxy);
     return NextResponse.json(
-      { error: 'Já existe uma instância cadastrada com este nome' },
-      { status: 400 }
+      { success: true, instance: newInst },
+      { status: 201 }
     );
-  }
-
-  const gateway = await provisionGatewayInstance(cleanName);
-  if ('error' in gateway) {
-    return NextResponse.json({ error: gateway.error }, { status: 500 });
-  }
-
-  const newInst = await createWhatsAppInstanceRecord({
-    name: cleanName,
-    status: gateway.connectionState,
-    qrCode: gateway.qrCodeBase64,
-    proxy: proxy || null,
-    companyId,
   });
-
-  await configureInstanceProxyAndWebhook(cleanName, proxy);
-  return NextResponse.json(
-    { success: true, instance: newInst },
-    { status: 201 }
-  );
 }
 
 // GET — Lista e sincroniza todas as instâncias do banco local com a Evolution API
@@ -172,7 +244,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ message: 'Não autorizado' }, { status: 401 });
     }
 
-    const { name, proxy } = await req.json();
+    const { name, proxy, autoAssignProxy } = await req.json();
     if (!name || typeof name !== 'string') {
       return NextResponse.json(
         { error: 'O nome da instância é obrigatório' },
@@ -194,6 +266,7 @@ export async function POST(req: Request) {
     return await createAndRegisterInstance(
       cleanName,
       proxy,
+      Boolean(autoAssignProxy),
       user.companyId || null
     );
   } catch (error: unknown) {

@@ -167,10 +167,11 @@ export function useConnectionsData() {
         body: JSON.stringify({ proxy: formattedProxy || null }),
       });
       if (res.ok) {
-        await fetchInstances();
+        await Promise.all([fetchInstances(), fetchAvailableProxies()]);
         return true;
       }
-      alert('Erro ao atualizar proxy da conexão.');
+      const errData = await res.json().catch(() => ({}));
+      alert(errData?.error || 'Erro ao atualizar proxy da conexão.');
     } catch (err) {
       logger.error('Erro ao atualizar proxy:', toLogError(err));
       alert('Erro de conexão ao atualizar proxy.');
@@ -220,7 +221,7 @@ export function useConnectionsData() {
     setActionLoading(name);
     try {
       await fetch(`/api/whatsapp/instances/${name}`, { method: 'DELETE' });
-      await fetchInstances();
+      await Promise.all([fetchInstances(), fetchAvailableProxies()]);
     } catch (err) {
       logger.error('Erro ao excluir instância:', toLogError(err));
     } finally {

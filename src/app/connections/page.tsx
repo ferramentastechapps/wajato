@@ -236,6 +236,11 @@ export default function ConnectionsPage() {
     (i) => i.status !== 'CONNECTED'
   ).length;
 
+  const openCreateModal = () => {
+    void data.fetchAvailableProxies();
+    setIsModalOpen(true);
+  };
+
   return (
     <AppLayout title="Conexões WhatsApp">
       <ConnectionsHeader
@@ -244,7 +249,7 @@ export default function ConnectionsPage() {
         reconnectingAll={data.reconnectingAll}
         onReconnectAll={data.handleReconnectAll}
         onOpenDisconnectionHistory={() => setDisconnectionHistoryChip('')}
-        onOpenCreate={() => setIsModalOpen(true)}
+        onOpenCreate={openCreateModal}
       />
 
       {data.reconnectFeedback && (
@@ -272,7 +277,7 @@ export default function ConnectionsPage() {
       <ConnectionsBody
         data={data}
         filteredInstances={filteredInstances}
-        onOpenCreate={() => setIsModalOpen(true)}
+        onOpenCreate={openCreateModal}
         onClearFilters={() =>
           setFilters({ ...DEFAULT_CONNECTIONS_FILTERS, sortBy: filters.sortBy })
         }

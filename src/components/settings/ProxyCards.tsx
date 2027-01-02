@@ -11,6 +11,7 @@ export interface ProxyItem {
   isActive: boolean;
   inUse: boolean;
   usedBy: string | null;
+  isDuplicate?: boolean;
   createdAt: string;
 }
 

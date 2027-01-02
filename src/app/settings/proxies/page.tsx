@@ -12,11 +12,26 @@ import {
 import { ProxyListCard } from '@/components/settings/ProxyListCard';
 import { logger } from '@/lib/logger';
 
+function parseBulkProxyUrls(bulkText: string): string[] {
+  return bulkText
+    .trim()
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((line) => {
+      const parts = line.trim().split(':');
+      if (parts.length === 4) {
+        return `http://${parts[2]}:${parts[3]}@${parts[0]}:${parts[1]}`;
+      }
+      return line.trim();
+    });
+}
+
 export default function ProxiesPage() {
   const [proxies, setProxies] = useState<ProxyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [bulkText, setBulkText] = useState('');
   const [importing, setImporting] = useState(false);
+  const [deduplicating, setDeduplicating] = useState(false);
   const [importResult, setImportResult] = useState<ImportProxyResult | null>(
     null
   );
@@ -43,17 +58,7 @@ export default function ProxiesPage() {
     setImporting(true);
     setImportResult(null);
     try {
-      const urls = bulkText
-        .trim()
-        .split('\n')
-        .filter((l) => l.trim())
-        .map((line) => {
-          const parts = line.trim().split(':');
-          if (parts.length === 4) {
-            return `http://${parts[2]}:${parts[3]}@${parts[0]}:${parts[1]}`;
-          }
-          return line.trim();
-        });
+      const urls = parseBulkProxyUrls(bulkText);
 
       const res = await fetch('/api/proxies', {
         method: 'POST',
@@ -98,8 +103,42 @@ export default function ProxiesPage() {
     }
   };
 
+  const handleDeduplicate = async () => {
+    if (
+      !confirm(
+        'Remover proxies repetidos e redistribuir instâncias que estiverem usando o mesmo proxy?'
+      )
+    ) {
+      return;
+    }
+    setDeduplicating(true);
+    try {
+      const res = await fetch('/api/proxies/deduplicate', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || 'Erro ao remover proxies repetidos');
+        return;
+      }
+      const reassignedCount = Array.isArray(data.reassignedInstances)
+        ? data.reassignedInstances.length
+        : 0;
+      alert(
+        `${data.removedProxies ?? 0} proxies repetidos removidos` +
+          (reassignedCount > 0
+            ? ` e ${reassignedCount} instância(s) movida(s) para proxies exclusivos.`
+            : '.')
+      );
+      await fetchProxies();
+    } catch {
+      alert('Erro ao remover proxies repetidos');
+    } finally {
+      setDeduplicating(false);
+    }
+  };
+
   const freeProxies = proxies.filter((p) => !p.inUse && p.isActive);
   const usedProxies = proxies.filter((p) => p.inUse);
+  const duplicateCount = proxies.filter((p) => p.isDuplicate).length;
 
   return (
     <AppLayout title="Gerenciar Proxies">
@@ -134,8 +173,11 @@ export default function ProxiesPage() {
         proxies={proxies}
         loading={loading}
         freeCount={freeProxies.length}
+        duplicateCount={duplicateCount}
+        deduplicating={deduplicating}
         onDelete={handleDelete}
         onDeleteUnused={handleDeleteUnused}
+        onDeduplicate={handleDeduplicate}
       />
     </AppLayout>
   );
