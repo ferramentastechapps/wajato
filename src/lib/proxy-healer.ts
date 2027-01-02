@@ -1,5 +1,3 @@
-import http from 'http';
-import net from 'net';
 import { evolutionApi } from './evolution';
 import { prisma } from './prisma';
 import { logger } from './logger';
@@ -12,131 +10,41 @@ import {
   syncProxyInUseFlags,
   withProxyAllocationLock,
 } from './proxy-allocation';
+import {
+  clearLocalProxyCooldowns,
+  isProxyInCooldown,
+  markProxyCooldown,
+  testProxyConnection,
+  testProxyStability,
+} from './proxy-probe';
 
-function parseProxyTarget(
-  proxyUrlOrHost: string,
-  port?: number
-): { host: string; targetPort: number; authHeader: string; isSocks: boolean } {
-  if (
-    proxyUrlOrHost.startsWith('http://') ||
-    proxyUrlOrHost.startsWith('https://') ||
-    proxyUrlOrHost.startsWith('socks5://') ||
-    proxyUrlOrHost.startsWith('socks4://')
-  ) {
-    const parsed = new URL(proxyUrlOrHost);
-    const isSocks = parsed.protocol.startsWith('socks');
-    const authHeader =
-      !isSocks && parsed.username && parsed.password
-        ? 'Basic ' +
-          Buffer.from(
-            `${decodeURIComponent(parsed.username)}:${decodeURIComponent(parsed.password)}`
-          ).toString('base64')
-        : '';
-    return {
-      host: parsed.hostname,
-      targetPort: Number(parsed.port),
-      authHeader,
-      isSocks,
-    };
-  }
-  return {
-    host: proxyUrlOrHost,
-    targetPort: port || 80,
-    authHeader: '',
-    isSocks: false,
-  };
-}
-
-function testSocketFallback(
-  host: string,
-  targetPort: number,
-  timeout: number
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = new net.Socket();
-    socket.setTimeout(timeout);
-    socket.connect(targetPort, host, () => {
-      socket.destroy();
-      resolve(true);
-    });
-    socket.on('error', () => {
-      socket.destroy();
-      resolve(false);
-    });
-    socket.on('timeout', () => {
-      socket.destroy();
-      resolve(false);
-    });
-  });
-}
-
-function testHttpConnectTunnel(
-  host: string,
-  targetPort: number,
-  authHeader: string,
-  timeout: number
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const req = http.request({
-      host,
-      port: targetPort,
-      method: 'CONNECT',
-      path: 'web.whatsapp.com:443',
-      headers: authHeader ? { 'Proxy-Authorization': authHeader } : {},
-      timeout,
-    });
-
-    let resolved = false;
-    const finish = (ok: boolean) => {
-      if (resolved) return;
-      resolved = true;
-      req.destroy();
-      resolve(ok);
-    };
-
-    req.on('connect', (res, socket) => {
-      socket.destroy();
-      finish(res.statusCode === 200);
-    });
-    req.on('timeout', () => finish(false));
-    req.on('error', () => finish(false));
-    req.end();
-  });
-}
+export { clearLocalProxyCooldowns, testProxyConnection, testProxyStability };
 
 /**
- * Testa se um proxy HTTP está respondendo e permitindo estabelecer túnel HTTPS autenticado (CONNECT).
- * Isso detecta proxies offline, timeouts e erros 407 (Proxy Authentication Required).
- */
-export async function testProxyConnection(
-  proxyUrlOrHost: string,
-  port?: number,
-  timeout = 3000
-): Promise<boolean> {
-  try {
-    const { host, targetPort, authHeader, isSocks } = parseProxyTarget(
-      proxyUrlOrHost,
-      port
-    );
-    if (isSocks || !targetPort || isNaN(targetPort)) {
-      return await testSocketFallback(host, targetPort, timeout);
-    }
-    return await testHttpConnectTunnel(host, targetPort, authHeader, timeout);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Busca próximo proxy disponível que não está em uso por nenhuma instância
+ * Busca próximo proxy disponível que não está em uso por nenhuma instância,
+ * priorizando proxies fora de cooldown e validando estabilidade dupla.
  */
 async function getNextAvailableProxy(
   claimedKeys: Set<string>
 ): Promise<string | null> {
-  const proxy = await allocateUniqueFreeProxy({
+  const verifyCandidate = async (url: string): Promise<boolean> => {
+    if (await isProxyInCooldown(url)) return false;
+    return testProxyStability(url);
+  };
+
+  let proxy = await allocateUniqueFreeProxy({
     excludeKeys: claimedKeys,
-    verifyConnection: testProxyConnection,
+    verifyConnection: verifyCandidate,
   });
+
+  // Fallback caso todos os candidatos livres estejam em cooldown recente
+  if (!proxy) {
+    proxy = await allocateUniqueFreeProxy({
+      excludeKeys: claimedKeys,
+      verifyConnection: (url) => testProxyStability(url),
+    });
+  }
+
   if (!proxy) return null;
 
   if (!proxy.country || !proxy.city) {
@@ -158,7 +66,7 @@ async function getNextAvailableProxy(
  * Rotaciona proxy de um chip automaticamente garantindo exclusividade
  */
 async function rotateChipProxy(
-  instanceName: string,
+  inst: { name: string; status?: string; phone?: string | null },
   oldProxyUrl: string,
   claimedKeys: Set<string>
 ): Promise<boolean> {
@@ -166,12 +74,12 @@ async function rotateChipProxy(
     const nextProxy = await getNextAvailableProxy(claimedKeys);
     if (!nextProxy) {
       logger.warn(
-        `[ProxyHealer] Nenhum proxy disponível para rotacionar chip ${instanceName}`
+        `[ProxyHealer] Nenhum proxy disponível para rotacionar chip ${inst.name}`
       );
       return false;
     }
 
-    const conflict = await findProxyConflict(nextProxy, instanceName);
+    const conflict = await findProxyConflict(nextProxy, inst.name);
     if (conflict) {
       logger.warn(
         `[ProxyHealer] Proxy ${getProxyIdentityKey(nextProxy)} já em uso por ${conflict.instanceName}; abortando rotação duplicada.`
@@ -181,7 +89,7 @@ async function rotateChipProxy(
     }
 
     await prisma.whatsAppInstance.update({
-      where: { name: instanceName },
+      where: { name: inst.name },
       data: { proxy: nextProxy },
     });
 
@@ -191,10 +99,13 @@ async function rotateChipProxy(
     await syncProxyInUseFlags();
 
     try {
-      await evolutionApi.setInstanceProxy(instanceName, nextProxy);
+      await evolutionApi.setInstanceProxy(inst.name, nextProxy);
+      if (inst.status && inst.status !== 'CONNECTED' && inst.phone) {
+        await evolutionApi.forceReconnectInstance?.(inst.name, inst.phone);
+      }
     } catch (gatewayErr: unknown) {
       logger.warn(
-        `[ProxyHealer] Falha ao aplicar novo proxy no gateway para ${instanceName}`,
+        `[ProxyHealer] Falha ao aplicar novo proxy no gateway para ${inst.name}`,
         {
           error:
             gatewayErr instanceof Error
@@ -205,14 +116,19 @@ async function rotateChipProxy(
     }
 
     logger.info(
-      `[ProxyHealer] Proxy rotacionado para chip ${instanceName}: ${getProxyIdentityKey(oldProxyUrl)} → ${nextKey}`
+      `[ProxyHealer] Proxy rotacionado para chip ${inst.name}: ${getProxyIdentityKey(oldProxyUrl)} → ${nextKey}`
     );
     return true;
   });
 }
 
 async function checkAndHealInstanceProxy(
-  inst: { name: string; proxy: string | null },
+  inst: {
+    name: string;
+    proxy: string | null;
+    status?: string;
+    phone?: string | null;
+  },
   claimedKeys: Set<string>,
   failedProxies: Array<{ chip: string; proxy: string }>
 ): Promise<void> {
@@ -230,8 +146,9 @@ async function checkAndHealInstanceProxy(
   logger.warn(
     `[ProxyHealer] ⚠️ Proxy OFFLINE detectado para a instância ${inst.name} (${currentKey}). Tentando rotação automática...`
   );
+  await markProxyCooldown(inst.proxy);
 
-  const rotated = await rotateChipProxy(inst.name, inst.proxy, claimedKeys);
+  const rotated = await rotateChipProxy(inst, inst.proxy, claimedKeys);
   if (rotated) {
     logger.info(`[ProxyHealer] Rotação bem-sucedida para ${inst.name}`);
   } else {

@@ -276,3 +276,39 @@ export async function restartInstance(
     return null;
   }
 }
+
+/**
+ * Força reconexão de uma instância presa em estado desconectado/Reconnecting
+ * após troca de proxy (Evolution Go usa /instance/forcereconnect/{uuid}).
+ */
+export async function forceReconnectInstance(
+  instanceName: string,
+  phone?: string | null
+): Promise<boolean> {
+  try {
+    const goInstanceId = await resolveEvolutionGoInstanceId(instanceName);
+    if (goInstanceId && phone) {
+      try {
+        await evolutionClient.post(`/instance/forcereconnect/${goInstanceId}`, {
+          number: phone,
+        });
+        return true;
+      } catch (goErr: unknown) {
+        // Evolution Go frequentemente retorna HTTP 500 enquanto o login assíncrono conclui em 1-3s
+        logger.warn(
+          `[Evolution Go] Resposta de forcereconnect para ${instanceName}`,
+          toLogMeta(goErr)
+        );
+        return true;
+      }
+    }
+    await restartInstance(instanceName);
+    return true;
+  } catch (error: unknown) {
+    logger.warn(
+      `Erro ao forçar reconexão da instância ${instanceName}`,
+      toLogMeta(error)
+    );
+    return false;
+  }
+}

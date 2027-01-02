@@ -20,6 +20,7 @@ import {
   logoutInstance,
 } from './evolution/instance-lifecycle';
 import {
+  forceReconnectInstance,
   restartInstance,
   setInstanceProxy,
   setWebhook,
@@ -99,6 +100,7 @@ export const evolutionApi = {
   sendLocationMessage,
   setInstanceProxy,
   restartInstance,
+  forceReconnectInstance,
   fetchGroups,
   fetchGroupsWithParticipants,
   fetchGroupParticipants,
