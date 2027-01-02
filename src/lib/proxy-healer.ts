@@ -24,9 +24,14 @@ export { clearLocalProxyCooldowns, testProxyConnection, testProxyStability };
  * Busca próximo proxy disponível que não está em uso por nenhuma instância,
  * priorizando proxies fora de cooldown e validando estabilidade dupla.
  */
-async function getNextAvailableProxy(
-  claimedKeys: Set<string>
-): Promise<string | null> {
+export async function findHealthyUniqueFreeProxy(
+  claimedKeys: Set<string> = new Set()
+): Promise<{
+  id: string;
+  url: string;
+  country: string | null;
+  city: string | null;
+} | null> {
   const verifyCandidate = async (url: string): Promise<boolean> => {
     if (await isProxyInCooldown(url)) return false;
     return testProxyStability(url);
@@ -45,6 +50,13 @@ async function getNextAvailableProxy(
     });
   }
 
+  return proxy;
+}
+
+async function getNextAvailableProxy(
+  claimedKeys: Set<string>
+): Promise<string | null> {
+  const proxy = await findHealthyUniqueFreeProxy(claimedKeys);
   if (!proxy) return null;
 
   if (!proxy.country || !proxy.city) {

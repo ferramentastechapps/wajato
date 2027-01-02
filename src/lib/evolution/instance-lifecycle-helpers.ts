@@ -2,6 +2,7 @@ import {
   evolutionClient,
   formatPhone,
   getInstanceToken,
+  parseProxyUrl,
   type CreateInstanceResponse,
 } from './client';
 import type { EvolutionInstanceSummary } from './types';
@@ -25,6 +26,13 @@ export interface CreateInstancePayload {
   integration: string;
   number?: string;
   phone?: string;
+  proxy?: {
+    host: string;
+    port: string;
+    protocol: string;
+    username?: string;
+    password?: string;
+  };
 }
 
 export interface RawCreateInstanceData {
@@ -46,7 +54,8 @@ export interface RawCreateInstanceData {
 export function buildCreateInstancePayload(
   instanceName: string,
   token: string,
-  number?: string
+  number?: string,
+  proxyUrl?: string | null
 ): CreateInstancePayload {
   const payload: CreateInstancePayload = {
     name: instanceName,
@@ -58,6 +67,18 @@ export function buildCreateInstancePayload(
   if (number) {
     payload.number = formatPhone(number);
     payload.phone = formatPhone(number);
+  }
+  if (proxyUrl) {
+    const parsed = parseProxyUrl(proxyUrl);
+    if (parsed) {
+      payload.proxy = {
+        host: parsed.host,
+        port: parsed.port,
+        protocol: parsed.protocol,
+        ...(parsed.username ? { username: parsed.username } : {}),
+        ...(parsed.password ? { password: parsed.password } : {}),
+      };
+    }
   }
   return payload;
 }

@@ -44,6 +44,10 @@ async function applyRecreatedWebhookAndProxy(
   }
 }
 
+function extractRawQr(res: QrResponseWithNested | null): string | null {
+  return res?.base64 || res?.qrcode?.base64 || null;
+}
+
 async function recreateInstanceForQr(
   name: string,
   proxy: string | null
@@ -52,17 +56,22 @@ async function recreateInstanceForQr(
     logger.info(
       `[GET Instance] Forçando recriação da instância ${name} no gateway para obter novo QR Code...`
     );
-    try {
-      await evolutionApi.deleteInstance(name);
-    } catch {
-      // ignore if absent on gateway
-    }
+    await evolutionApi.deleteInstance(name).catch(() => undefined);
     const createData = (await evolutionApi.createInstance(
-      name
+      name,
+      true,
+      undefined,
+      proxy
     )) as QrResponseWithNested | null;
-    const base64 = createData?.qrcode?.base64 || createData?.base64 || null;
     await applyRecreatedWebhookAndProxy(name, proxy);
-    return base64;
+
+    const directQr = extractRawQr(createData);
+    if (directQr) return directQr;
+
+    const qrData = (await evolutionApi
+      .getQRCode(name)
+      .catch(() => null)) as QrResponseWithNested | null;
+    return extractRawQr(qrData);
   } catch (err: unknown) {
     logger.error(`Erro ao recriar instância ${name}`, {
       message: err instanceof Error ? err.message : String(err),

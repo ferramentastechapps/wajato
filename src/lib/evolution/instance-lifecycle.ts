@@ -52,11 +52,17 @@ function handleCreateInstanceError(
 export async function createInstance(
   instanceName: string,
   _qrcode = true,
-  number?: string
+  number?: string,
+  proxyUrl?: string | null
 ): Promise<CreateInstanceResponse> {
   const token = getInstanceToken(instanceName);
   try {
-    const payload = buildCreateInstancePayload(instanceName, token, number);
+    const payload = buildCreateInstancePayload(
+      instanceName,
+      token,
+      number,
+      proxyUrl
+    );
     const response = await evolutionClient.post<RawCreateInstanceData>(
       '/instance/create',
       payload
@@ -97,17 +103,12 @@ export async function fetchInstances(): Promise<EvolutionInstanceSummary[]> {
   }
 }
 
-/**
- * Obtém o QR Code atual para conexão
- */
-export async function getQRCode(
-  instanceName: string
-): Promise<{ base64?: string; code?: string; count?: number }> {
-  const token = getInstanceToken(instanceName);
-  try {
+async function pollEvolutionGoQrCode(
+  instanceName: string,
+  token: string
+): Promise<{ base64?: string; code?: string; count?: number } | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      await tryEnsureInstanceCreated(createInstance, instanceName);
-
       const goRes = await evolutionClient.get<{
         data?: { qrcode?: string; code?: string };
       }>('/instance/qr', {
@@ -118,9 +119,39 @@ export async function getQRCode(
         return { base64: data.qrcode, code: data.code };
       }
     } catch (goErr: unknown) {
-      if (readAxiosStatus(goErr) === 400) {
-        return { count: 1 };
+      if (readAxiosStatus(goErr) !== 400) {
+        return null;
       }
+    }
+
+    const instances = await fetchInstances().catch(() => []);
+    const matched = instances.find(
+      (i) => i.name?.toLowerCase() === instanceName.toLowerCase()
+    );
+    if (matched?.qrcode?.base64) {
+      return { base64: matched.qrcode.base64 };
+    }
+
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  return { count: 1 };
+}
+
+/**
+ * Obtém o QR Code atual para conexão
+ */
+export async function getQRCode(
+  instanceName: string
+): Promise<{ base64?: string; code?: string; count?: number }> {
+  const token = getInstanceToken(instanceName);
+  try {
+    await tryEnsureInstanceCreated(createInstance, instanceName);
+
+    const goQr = await pollEvolutionGoQrCode(instanceName, token);
+    if (goQr && (goQr.base64 || goQr.count)) {
+      return goQr;
     }
 
     const response = await evolutionClient.get<{

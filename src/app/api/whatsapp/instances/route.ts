@@ -3,12 +3,12 @@ import { getSessionUser } from '@/lib/auth';
 import { evolutionApi } from '@/lib/evolution';
 import { logger } from '@/lib/logger';
 import {
-  allocateUniqueFreeProxy,
   findProxyConflict,
   normalizeProxyUrl,
   syncProxyInUseFlags,
   withProxyAllocationLock,
 } from '@/lib/proxy-allocation';
+import { findHealthyUniqueFreeProxy } from '@/lib/proxy-healer';
 import {
   createWhatsAppInstanceRecord,
   findInstanceByName,
@@ -31,7 +31,19 @@ function inferCreatedConnectionState(
   return qrCodeBase64 ? 'DISCONNECTED' : 'INITIALIZING';
 }
 
-async function provisionGatewayInstance(cleanName: string): Promise<
+async function fetchInitialQrSafe(cleanName: string): Promise<string | null> {
+  try {
+    const qrData = await evolutionApi.getQRCode(cleanName);
+    return qrData?.base64 || null;
+  } catch {
+    return null;
+  }
+}
+
+async function provisionGatewayInstance(
+  cleanName: string,
+  proxy?: string | null
+): Promise<
   | {
       qrCodeBase64: string | null;
       connectionState: 'CONNECTED' | 'INITIALIZING' | 'DISCONNECTED';
@@ -39,29 +51,31 @@ async function provisionGatewayInstance(cleanName: string): Promise<
   | { error: string }
 > {
   try {
-    const createData = await evolutionApi.createInstance(cleanName);
-    const qrCodeBase64 = createData?.qrcode?.base64 || null;
+    const createData = await evolutionApi.createInstance(
+      cleanName,
+      true,
+      undefined,
+      proxy
+    );
+    const status = createData?.instance?.status;
+    let qrCodeBase64 = createData?.qrcode?.base64 || null;
+    if (!qrCodeBase64 && status !== 'open') {
+      qrCodeBase64 = await fetchInitialQrSafe(cleanName);
+    }
     return {
       qrCodeBase64,
-      connectionState: inferCreatedConnectionState(
-        createData?.instance?.status,
-        qrCodeBase64
-      ),
+      connectionState: inferCreatedConnectionState(status, qrCodeBase64),
     };
   } catch (err: unknown) {
-    try {
-      const qrData = await evolutionApi.getQRCode(cleanName);
-      return {
-        qrCodeBase64: qrData?.base64 || null,
-        connectionState: 'DISCONNECTED',
-      };
-    } catch {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Erro ao criar instância na API Evolution';
-      return { error: msg };
+    const qrCodeBase64 = await fetchInitialQrSafe(cleanName);
+    if (qrCodeBase64) {
+      return { qrCodeBase64, connectionState: 'DISCONNECTED' };
     }
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Erro ao criar instância na API Evolution';
+    return { error: msg };
   }
 }
 
@@ -105,13 +119,13 @@ async function resolveRequestedProxy(
   autoAssignProxy: boolean
 ): Promise<{ proxy: string | null } | { error: NextResponse }> {
   if (autoAssignProxy || proxy === 'AUTO') {
-    const freeProxy = await allocateUniqueFreeProxy();
+    const freeProxy = await findHealthyUniqueFreeProxy();
     if (!freeProxy) {
       return {
         error: NextResponse.json(
           {
             error:
-              'Nenhum proxy livre disponível. Cadastre novos proxies em Configurações > Proxies.',
+              'Nenhum proxy livre e online disponível. Cadastre ou verifique seus proxies em Configurações > Proxies.',
           },
           { status: 409 }
         ),
@@ -173,7 +187,7 @@ async function createAndRegisterInstance(
     }
     const resolvedProxy = proxyResolution.proxy;
 
-    const gateway = await provisionGatewayInstance(cleanName);
+    const gateway = await provisionGatewayInstance(cleanName, resolvedProxy);
     if ('error' in gateway) {
       return NextResponse.json({ error: gateway.error }, { status: 500 });
     }
